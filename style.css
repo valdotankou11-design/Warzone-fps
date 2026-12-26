@@ -39,3 +39,4 @@ body{touch-action:none}#menu{overflow:auto;touch-action:pan-y;z-index:5}
 .swap #touch #pause{transform:none}
 .aim #cross{scale:.55}
 #hint{position:fixed;left:50%;top:62%;transform:translateX(-50%);text-shadow:0 1px 3px #000;white-space:nowrap;pointer-events:none}
+body:not(.on) .p,body:not(.on) #map,body:not(.on) #cross,body:not(.on) #hint{display:none}
