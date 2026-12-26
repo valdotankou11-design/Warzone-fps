@@ -22,9 +22,12 @@ export class Online {
   private open() {
     const url = import.meta.env.VITE_SERVER_URL || `ws://${location.hostname}:8080`;
     this.form('Connexion…');
-    const ws = new WebSocket(url);
+    const say = (t: string) => { const p = this.box.querySelector('p'); if (p) p.textContent = `${t} (${url})`; };
+    let ws: WebSocket;
+    try { ws = new WebSocket(url); } catch { say('Adresse refusée : une page https exige un serveur wss'); return; }
+    say('Connexion au serveur…');
     ws.onopen = () => { this.net.connect({ send: r => ws.readyState === 1 && ws.send(r), onData: null, close: () => ws.close() }, 'joueur'); ws.onmessage = e => { this.net.receive(e.data); }; this.net.on = m => this.receive(m.type, m.data); this.form(''); this.net.send('list', {}); };
-    ws.onclose = () => { if (this.active) this.hooks.end('Connexion interrompue.'); this.quit(); this.home(); this.el('p', 'Connexion interrompue.'); };
+    ws.onclose = () => { if (this.active) this.hooks.end('Connexion interrompue.'); this.quit(); this.home(); this.el('p', `Serveur injoignable ou connexion coupée (${url})`); };
   }
   private list: any[] = [];
   private form(note: string) {
