@@ -19,6 +19,7 @@ import { createPickups } from './pickups';
 import { ObjectiveHUD } from './objectivehud';
 import { PlayerManager, LocalPlayer, NetworkManager, NET } from './net';
 import { buildShell, menuScene, record } from './shell';
+import { enterFullscreen, watchViewport } from './mobile';
 import { Online } from './online';
 import { Arena } from './arena';
 import { bindDirector } from './director';
@@ -42,8 +43,8 @@ const $ = (id: string) => document.getElementById(id) as any;
 const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.shadowMap.enabled = true;
 renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.35 : 1.75)); document.body.prepend(renderer.domElement);
 const cam = new THREE.PerspectiveCamera(75, 1, .05, 200); cam.rotation.order = 'YXZ'; scene.add(cam);
-const resize = () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
-addEventListener('resize', resize); resize();
+const resize = () => { const c = renderer.domElement, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+resize();
 const view = createViewmodel(cam);
 bake();
 const supplies = new SupplyManager();
@@ -239,13 +240,14 @@ function look(dx: number, dy: number) {
   cam.rotation.y -= dx * s; cam.rotation.x = THREE.MathUtils.clamp(cam.rotation.x - dy * s * (settings.invert ? -1 : 1), -1.5, 1.5);
 }
 function setPlaying(on: boolean) {
+  if (!on && touch) try { (screen.orientation as any).unlock?.(); } catch { /* non pris en charge */ }
   input.playing = on; arena.match?.pause(!on); $('menu').style.display = on ? 'none' : 'flex'; document.body.classList.toggle('on', on); $('scope').style.display = 'none'; clearInput();
   if (!on && !over) { $('msg').textContent = mission ? `Jeu en pause\n${mission.objective.step.title}\n${mission.mission.secondary.map(x => `• ${x.title}`).join('  ')}` : 'Jeu en pause'; showMenu(); }
 }
 $('play').onclick = () => {
   audio ??= new AudioContext(); if (!online.active && (over || !started || running !== selected)) reset();
   if (!touch) return renderer.domElement.requestPointerLock();
-  setPlaying(true); document.documentElement.requestFullscreen?.().then(() => (screen.orientation as any).lock?.('landscape')).catch(() => {});
+  setPlaying(true); enterFullscreen().then(ok => ok && (screen.orientation as any).lock?.('landscape')).catch(() => {});
 };
 document.addEventListener('pointerlockchange', () => setPlaying(!!document.pointerLockElement));
 document.addEventListener('visibilitychange', () => { if (document.hidden && input.playing) setPlaying(false); });
@@ -340,6 +342,7 @@ function update(dt: number) {
 
 }
 place(SPAWNS[0]); showMenu(); buildShell();
+watchViewport(resize);
 const stage = menuScene(scene); let hd = -1;
 setTimeout(() => document.getElementById('boot')?.classList.add('done'), 1100);
 let last = performance.now();
