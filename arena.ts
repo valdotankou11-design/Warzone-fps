@@ -46,6 +46,7 @@ export class Arena {
   private fighterOf(e: Enemy) { for (const [id, b] of this.bots) if (b === e) return this.match!.get(id); }
   playerHit(e: Enemy, killed: boolean) {
     e.alertTo(this.me());
+    const v = this.fighterOf(e); if (v) this.match!.hit('p1', v.id);
     if (killed) this.match!.kill(this.match!.fighters[0], this.fighterOf(e)!);
   }
   playerDied(by: string) { const m = this.match!; m.kill(m.fighters.find(f => f.name === by), m.fighters[0]); }
@@ -62,17 +63,19 @@ export class Arena {
       if (f) { m.pending--; this.deploy(f); }
     }
     for (const f of m.fighters.slice(1)) {
-      const e = this.bots.get(f.id)!;
+      const e = this.bots.get(f.id); if (!e) continue; // joueur humain : pas d'IA
       if (!f.alive) { if (f.respawn <= 0 && m.cfg.mode !== 'surv') this.deploy(f); else e.update(dt, new THREE.Vector3(), false, () => {}); continue; }
       // cible : l'adversaire visible le plus proche
       let t: Fighter | undefined, best = 1e9;
       for (const o of m.fighters) { const d = Math.hypot(o.x - f.x, o.z - f.z) + (e.sees(o) ? 0 : 100); if (o.alive && m.hostile(f, o) && d < best) { best = d; t = o; } }
       const goal = m.goal(f); const cur = e.mind.order; if (!goal) { if (cur) e.mind.setOrder(null); } else if (!cur || cur.type !== goal.type || Math.hypot(cur.x - goal.x, cur.z - goal.z) > 3) e.order(goal);
-      const mates = m.fighters.filter(o => o.team === f.team && o !== me).map(o => this.bots.get(o.id)!.mind);
+      const mates = m.fighters.filter(o => o.team === f.team && o !== me).map(o => this.bots.get(o.id)?.mind).filter(b => !!b);
       e.update(dt, new THREE.Vector3(t?.x ?? 0, 1.65, t?.z ?? 0), !!t, d => {
         shot(); if (!d || !t) return;
+        m.hit(f.id, t.id);
         if (t === me) return this.hurtMe(d, e);
-        const r = applyDamage({ source: { name: f.name }, target: this.bots.get(t.id)!, amount: d, type: 'bullet', point: { x: f.x, y: 1.3, z: f.z } });
+        const victim = this.bots.get(t.id); if (!victim) return; // validé plus tard par le serveur
+        const r = applyDamage({ source: { name: f.name }, target: victim, amount: d, type: 'bullet', point: { x: f.x, y: 1.3, z: f.z } });
         if (r?.killed) m.kill(f, t);
       }, mates);
       f.x = e.x; f.z = e.z;
@@ -92,8 +95,8 @@ export class Arena {
     $('top').textContent = s;
     this.board.textContent = m.ranking().slice(0, 5).map(f => this.row(f)).join('\n');
   }
-  private row(f: Fighter) { return `${f.name}${this.match!.teams ? ` [${TEAM[f.team].name}]` : ''}  ${f.kills}/${f.deaths}  R ${(f.kills / Math.max(1, f.deaths)).toFixed(1)}  ${f.score}`; }
-  results() { const m = this.match!, r = m.ranking(); return `${m.winner}\n${m.teams ? `Score ${m.teamScore.join(' – ')} · ` : ''}Durée ${Math.round(m.time)} s · Meilleur : ${r[0].name}\nÉlim./Morts · Ratio · Score\n${r.map(f => this.row(f)).join('\n')}`; }
+  private row(f: Fighter) { return `${f.name}${this.match!.teams ? ` [${TEAM[f.team].name}]` : ''}  ${f.kills}/${f.deaths}/${f.assists}  R ${(f.kills / Math.max(1, f.deaths)).toFixed(1)}  ${f.score}`; }
+  results() { const m = this.match!, r = m.ranking(); return `${m.winner}\n${m.teams ? `Score ${m.teamScore.join(' – ')} · ` : ''}Durée ${Math.round(m.time)} s · Meilleur : ${r[0].name}\nÉlim./Morts/Assist. · Ratio · Score\n${r.map(f => this.row(f)).join('\n')}`; }
 
   menu(box: HTMLElement, chosen: () => void) {
     const sel = (label: string, values: [number, string][], v: number, set: (n: number) => void) => {

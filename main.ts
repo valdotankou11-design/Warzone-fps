@@ -17,6 +17,7 @@ import { RewardManager } from './rewards';
 import { SupplyManager, LABELS, Owner } from './supplies';
 import { createPickups } from './pickups';
 import { ObjectiveHUD } from './objectivehud';
+import { PlayerManager, LocalPlayer, NetworkManager, NET } from './net';
 import { Arena } from './arena';
 import { bindDirector } from './director';
 import { createViewmodel } from './viewmodel';
@@ -108,6 +109,21 @@ function spawn() {
 }
 // accès des objectifs au terrain
 const arena = new Arena(enemies, () => ({ x: pos.x, z: pos.z, alive: state.canAct }), (d, e) => hurt({ name: arena.nameOf(e) }, d, 'bullet', { x: e.x, y: 1.3, z: e.z }));
+const players = new PlayerManager(), local = new LocalPlayer('p1', 'Vous'), net = new NetworkManager(players);
+players.add(local);
+if (import.meta.env.DEV) import('./netdebug').then(d => d.networkDebugPanel(net));
+let syncIn = 0;
+// reflète le joueur local et le match dans le registre multijoueur, à fréquence limitée
+function syncPlayers(dt: number) {
+  if ((syncIn -= dt) > 0) return; syncIn = 1 / NET.hz;
+  players.syncMatch(arena.match);
+  local.x = pos.x; local.y = y; local.z = pos.z; local.yaw = cam.rotation.y; local.pitch = cam.rotation.x;
+  local.hp = health.hp; local.armor = armor.value; local.alive = state.canAct;
+  local.weapon = guns.w.name; local.ammo = guns.ammo[guns.i]; local.reserve = guns.res[guns.i];
+  const k = input.keys, moving = k.KeyW || k.KeyA || k.KeyS || k.KeyD || input.jx || input.jy;
+  local.move = vy ? 'jump' : k.KeyC || k.ControlLeft ? 'crouch' : !moving ? 'idle' : k.ShiftLeft || input.sprint ? 'sprint' : 'walk';
+  local.combat = guns.reloading > 0 ? 'reloading' : input.firing ? 'firing' : input.aiming ? 'aiming' : 'idle';
+}
 const bridge = {
   player: () => ({ x: pos.x, z: pos.z, alive: state.canAct }),
   soldiers: () => field.active.map(e => ({ x: e.x, z: e.z, dead: e.dead > 0, tag: e.tag })),
@@ -315,6 +331,6 @@ place(SPAWNS[0]); showMenu();
 let last = performance.now();
 renderer.setAnimationLoop((now: number) => {
   const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now;
-  if (input.playing && !over) { update(dt); if (!over) hud(dt); }
+  if (input.playing && !over) { update(dt); syncPlayers(dt); if (!over) hud(dt); }
   renderer.render(scene, cam);
 });

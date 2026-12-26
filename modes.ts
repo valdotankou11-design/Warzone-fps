@@ -2,7 +2,7 @@
 export type Vec = { x: number; z: number };
 export type ModeId = 'ffa' | 'tdm' | 'dom' | 'ctf' | 'surv';
 export type MatchState = 'WAITING' | 'COUNTDOWN' | 'PLAYING' | 'PAUSED' | 'FINISHED';
-export type Fighter = { id: string; name: string; team: number; x: number; z: number; alive: boolean; respawn: number; kills: number; deaths: number; score: number };
+export type Fighter = { id: string; name: string; team: number; x: number; z: number; alive: boolean; respawn: number; kills: number; deaths: number; score: number; assists: number };
 export type Config = { mode: ModeId; duration: number; target: number; bots: number; difficulty: number; friendlyFire?: boolean };
 export type Flag = { team: number; home: Vec; x: number; z: number; carrier: string | null; idle: number };
 export type Zone = Vec & { name: string; owner: number; side: number; gauge: number; contested: boolean };
@@ -29,7 +29,21 @@ export class Match {
     const n = surv ? 1 : teams ? Math.max(2, cfg.bots + 1 + ((cfg.bots + 1) % 2)) : Math.max(2, cfg.bots + 1);
     for (let i = 0; i < n; i++) this.add(i ? `bot${i}` : 'p1', i ? `Bot ${i}` : 'Vous', teams ? (surv ? 0 : i % 2) : i);
   }
-  add(id: string, name: string, team: number) { const f = { id, name, team, x: 0, z: 0, alive: true, respawn: 0, kills: 0, deaths: 0, score: 0 }; this.fighters.push(f); return f; }
+  add(id: string, name: string, team: number) { const f = { id, name, team, x: 0, z: 0, alive: true, respawn: 0, kills: 0, deaths: 0, score: 0, assists: 0 }; this.fighters.push(f); return f; }
+  private hurtBy = new Map<string, Map<string, number>>();
+  hit(from: string, to: string) { let h = this.hurtBy.get(to); if (!h) this.hurtBy.set(to, h = new Map()); h.set(from, this.time); }
+  // arrivée et départ d'un joueur humain en cours de partie
+  join(id: string, name: string) {
+    if (this.state === 'FINISHED' || this.get(id)) return null;
+    const blue = this.fighters.filter(f => f.team === 0).length;
+    const team = this.cfg.mode === 'surv' ? 0 : this.teams ? (blue * 2 <= this.fighters.length ? 0 : 1) : Math.max(...this.fighters.map(f => f.team)) + 1;
+    const f = this.add(id, name, team); f.alive = false; return f;
+  }
+  leave(id: string) {
+    if (id === 'p1') return;
+    for (const f of this.flags) if (f.carrier === id) { f.carrier = null; f.idle = 0; }
+    this.fighters = this.fighters.filter(f => f.id !== id); this.hurtBy.delete(id);
+  }
   get(id: string | null) { return this.fighters.find(f => f.id === id); }
   get teams() { return MODES[this.cfg.mode].teams; }
   hostile(a: Fighter, b: Fighter) { return a !== b && (a.team !== b.team || !!this.cfg.friendlyFire); }
@@ -45,6 +59,8 @@ export class Match {
       killer.kills++; killer.score += 100;
       if (this.cfg.mode === 'tdm') this.teamScore[killer.team]++;
     }
+    for (const [id, t] of this.hurtBy.get(victim.id) ?? []) { const a = this.get(id); if (a && a !== killer && a.team !== victim.team && this.time - t < 10) { a.assists++; a.score += 50; } }
+    this.hurtBy.delete(victim.id);
     this.check();
   }
   tick(dt: number) {
