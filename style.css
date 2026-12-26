@@ -27,3 +27,4 @@ body{touch-action:none}#menu{overflow:auto;touch-action:pan-y;z-index:5}
 #feed{position:fixed;right:14px;top:175px;text-align:right;font-size:13px;text-shadow:0 1px 3px #000;pointer-events:none}
 @media (pointer:coarse){#feed{top:auto;bottom:auto;right:130px;top:12px}}
 .p{border:1px solid #ffffff2e}
+#scope{display:none;position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at center,transparent 0 34vh,#111 35vh 36vh,#000 36.5vh)}

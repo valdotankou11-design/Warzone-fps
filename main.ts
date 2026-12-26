@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import './style.css';
 import { scene, solids, boxes, box } from './world';
+import './terrain';
+import './buildings';
+import './vehicles';
 import { bake, animateProps } from './props';
 import { Enemy, free } from './enemy';
 import { weapons } from './config';
@@ -72,7 +75,7 @@ function throwNade() {
 
 function setPlaying(on: boolean) {
   playing = on; $('menu').style.display = on ? 'none' : 'flex'; document.body.classList.toggle('on', on);
-  firing = aiming = false; jx = jy = 0; $('knob').style.transform = ''; for (const k in keys) keys[k] = false;
+  firing = aiming = false; $('scope').style.display = 'none'; jx = jy = 0; $('knob').style.transform = ''; for (const k in keys) keys[k] = false;
   if (!on && !over) { $('msg').textContent = 'Jeu en pause'; $('play').textContent = '▶ REPRENDRE'; }
 }
 $('play').onclick = () => {
@@ -156,7 +159,9 @@ function update(dt: number) {
   if (touch && alive && (firing || aiming)) assist(dt);
   const moving = alive && (keys.KeyW || keys.KeyS || keys.KeyA || keys.KeyD || jx || jy) ? (jy < -.92 || keys.ShiftLeft ? 8 : 5) : .4;
   view.update(dt, w, weapons[w].len, aiming, moving, reloading > 0);
-  cam.children.forEach(c => c.visible = alive); animateProps(time); cam.updateMatrixWorld();
+  const scoped = alive && aiming && w === 2 && reloading <= 0;
+  cam.children.forEach(c => c.visible = alive && !scoped); $('scope').style.display = scoped ? 'block' : 'none';
+  if (alive && !ammo[w]) reload(); animateProps(time); cam.updateMatrixWorld();
   for (const e of enemies) e.update(dt, cam.position, enemies, d => { sound(160, .08); hurt(d); });
   for (let i = grenades.length - 1; i >= 0; i--) {
     const n = grenades[i]; n.v.y -= 15 * dt;
