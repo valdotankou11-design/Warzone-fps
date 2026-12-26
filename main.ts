@@ -17,6 +17,7 @@ import { RewardManager } from './rewards';
 import { SupplyManager, LABELS, Owner } from './supplies';
 import { createPickups } from './pickups';
 import { ObjectiveHUD } from './objectivehud';
+import { Arena } from './arena';
 import { bindDirector } from './director';
 import { createViewmodel } from './viewmodel';
 import { hitmarker, feed } from './effects';
@@ -84,10 +85,11 @@ const player: Damageable = {
 function die(source: Source) {
   const name = source === player ? 'votre propre grenade' : source.weapon ? `${source.name} (${source.weapon})` : source.name;
   if (!death.die(name)) return;
+  arena.match && arena.playerDied(source.name);
   deathSpot = { x: pos.x, z: pos.z }; fall = 0; vy = 0;
   clearInput(); guns.reloading = 0; guns.switching = 0;
   mission?.playerDied();
-  if (death.final && !mission) ending = 3;
+  if (death.final && !mission && !arena.match) ending = 3;
 }
 const hurt = (source: Source, amount: number, type: DamageType, point: Point) => applyDamage({ source, target: player, amount, type, point });
 // place le joueur et remet caméra, vitals et capacités à neuf
@@ -99,11 +101,13 @@ function place(p: Spot) {
   cam.position.set(p.x, 1.65, p.z); cam.fov = 75; cam.updateProjectionMatrix();
 }
 function spawn() {
+  if (arena.match) return place(arena.spawnPoint(arena.match.fighters[0]));
   const alive = field.active.filter(e => !e.dead);
   place(chooseSpawn(SPAWNS, alive, p => free(p.x, p.z), lineOfSight, deathSpot));
   for (const e of alive) e.forget();
 }
 // accès des objectifs au terrain
+const arena = new Arena(enemies, () => ({ x: pos.x, z: pos.z, alive: state.canAct }), (d, e) => hurt({ name: arena.nameOf(e) }, d, 'bullet', { x: e.x, y: 1.3, z: e.z }));
 const bridge = {
   player: () => ({ x: pos.x, z: pos.z, alive: state.canAct }),
   soldiers: () => field.active.map(e => ({ x: e.x, z: e.z, dead: e.dead > 0, tag: e.tag })),
@@ -114,22 +118,26 @@ function reset() {
   time = ending = 0; over = false; started = true; deathSpot = undefined; running = selected; mission = null;
   state.reset(); respawner.reset(); death.reset(); healing.reset(); supplies.reset(); score.newMission(); objectiveHud.clear();
   for (const g of grenades) g.m.removeFromParent(); grenades.length = 0;
-  const m = missions.get(selected);
+  const m = arena.cfg ? undefined : missions.get(selected);
+  arena.stop();
   field.load(m ? m.steps.flatMap(s => s.type === 'defend' || s.type === 'destroy' ? [s.target] : []) : []);
   death.maxDeaths = m?.maxDeaths ?? PLAYER.maxDeaths;
   place(m?.start ?? SPAWNS[0]);
+  if (arena.cfg) { death.maxDeaths = arena.cfg.mode === 'surv' ? 1 : 999; return place(arena.load()); }
   if (!m) return enemies.slice(0, 7).forEach(e => e.spawn(pos));
   missions.start(m.id); mission = new MissionSystem(m, bridge, events);
 }
 function damage(e: Enemy, d: number, type: DamageType, point: Point, multiplier = 1, weapon = guns.w.name) {
+  if (arena.match && (arena.match.state !== 'PLAYING' || !arena.hostile(e))) return;
   const r = applyDamage({ source: { name: 'Vous', weapon }, target: e, amount: d, type, point, multiplier });
+  if (arena.match && r) arena.playerHit(e, r.killed);
   if (!r?.killed) return;
   const head = multiplier > 1;
   events.emit('enemy-killed', { kind: e.kind, weapon, head, commander: e.commander, team: 'alpha' });
   feed(`Vous ➤ ${e.commander ? 'Commandant' : e.kind} (${weapon}${head ? ', tête' : ''})`);
   if (e.commander) mission?.commanderKilled();
   if (Math.random() < .35) supplies.drop(e.x, e.z);
-  if (!mission && score.kills >= WIN_KILLS) end('VICTOIRE !');
+  if (!mission && !arena.match && score.kills >= WIN_KILLS) end('VICTOIRE !');
 }
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function end(title: string) {
@@ -144,10 +152,12 @@ function end(title: string) {
       const next = missions.missions.find(n => n.requires === m.id && missions.statusOf(n.id) === 'AVAILABLE'); if (next) selected = next.id;
     } else lines = `MISSION ÉCHOUÉE : ${mission.reason}\n${lines.split('\n')[1]}`;
   }
+  if (arena.match) lines = arena.results();
   running = ''; setPlaying(false); $('msg').textContent = lines; showMenu();
 }
 function showMenu() {
-  objectiveHud.menu(missions, selected, id => { selected = id; showMenu(); });
+  objectiveHud.menu(missions, arena.cfg ? '' : selected, id => { arena.cfg = null; arena.match = null; selected = id; running = ''; showMenu(); });
+  arena.menu($('modes'), () => { running = ''; showMenu(); });
   $('play').textContent = !over && started && running === selected ? '▶ REPRENDRE' : over && !mission ? 'REJOUER' : '▶ JOUER';
 }
 // matière touchée : couleur de l'éclat et son
@@ -159,7 +169,7 @@ function surface(m: any, py: number): [number, number] {
   return [0xbbbbbb, 300];
 }
 function fire() {
-  if (!state.canAct || over) return; const shot = guns.fire(), g = guns.w;
+  if (!state.canAct || over || arena.match?.state === 'COUNTDOWN') return; const shot = guns.fire(), g = guns.w;
   if (shot === 'empty') { if (!reload()) { sound(1200, .03); guns.cool = .3; } return; }
   if (shot !== 'shot') return;
   respawner.protection = 0;
@@ -202,7 +212,7 @@ function look(dx: number, dy: number) {
   cam.rotation.y -= dx * s; cam.rotation.x = THREE.MathUtils.clamp(cam.rotation.x - dy * s * (settings.invert ? -1 : 1), -1.5, 1.5);
 }
 function setPlaying(on: boolean) {
-  input.playing = on; $('menu').style.display = on ? 'none' : 'flex'; document.body.classList.toggle('on', on); $('scope').style.display = 'none'; clearInput();
+  input.playing = on; arena.match?.pause(!on); $('menu').style.display = on ? 'none' : 'flex'; document.body.classList.toggle('on', on); $('scope').style.display = 'none'; clearInput();
   if (!on && !over) { $('msg').textContent = mission ? `Jeu en pause\n${mission.objective.step.title}\n${mission.mission.secondary.map(x => `• ${x.title}`).join('  ')}` : 'Jeu en pause'; showMenu(); }
 }
 $('play').onclick = () => {
@@ -232,6 +242,7 @@ function hud(dt: number) {
   const i = guns.i;
   $('top').textContent = `Score ${score.total}  |  ${mission ? `Élim. ${score.kills}` : `Élim. ${score.kills}/${WIN_KILLS}`}  |  ${clock(time)}  |  Morts ${death.deaths}/${death.maxDeaths}`;
   objectiveHud.update(dt, mission, `Éliminez ${WIN_KILLS} ennemis`);
+  $('obj').style.display = arena.match ? 'none' : ''; if (arena.match) arena.hud();
   healthHud.vitals(health, armor, respawner.protection > 0);
   healthHud.death({ state: state.state, timer: respawner.timer, killer: death.killer, score: score.total, kills: score.kills, deaths: death.deaths, max: death.maxDeaths, final: death.final });
   $('ammo').textContent = guns.reloading > 0 ? `Rechargement… ${guns.reloading.toFixed(1)} s` : `${guns.w.name}  ${guns.ammo[i]} / ${guns.res[i]}  G:${nades}`;
@@ -244,7 +255,7 @@ function hud(dt: number) {
   ctx.clearRect(0, 0, 150, 150);
   const dot = (x: number, z: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(72 + x * 1.8, 72 + z * 1.8, 5, 5); };
   for (const b of boxes) if (b.max.y > 2.5 && b.max.x - b.min.x < 20 && b.max.z - b.min.z < 20) { ctx.fillStyle = '#8886'; ctx.fillRect(75 + b.min.x * 1.8, 75 + b.min.z * 1.8, (b.max.x - b.min.x) * 1.8, (b.max.z - b.min.z) * 1.8); }
-  for (const e of field.active) if (!e.dead && (e.alert > 0 || e.tag || e.commander)) dot(e.g.position.x, e.g.position.z, e.commander ? '#ffc414' : '#f33');
+  for (const e of field.active) if (!e.dead && (e.alert > 0 || e.tag || e.commander || (arena.match && !arena.hostile(e)))) dot(e.g.position.x, e.g.position.z, e.commander ? '#ffc414' : arena.match && !arena.hostile(e) ? '#2f8cff' : '#f33');
   if (mission) { const a = mission.objective.step.at; ctx.strokeStyle = '#ffc414'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(75 + a.x * 1.8, 75 + a.z * 1.8, 7, 0, 7); ctx.stroke(); }
   dot(pos.x, pos.z, '#3cf');
 }
@@ -254,7 +265,7 @@ function update(dt: number) {
   const alive = state.canAct, k = input.keys, crouch = k.KeyC || k.ControlLeft;
   const f = +!!k.KeyW - +!!k.KeyS - input.jy, r = +!!k.KeyD - +!!k.KeyA + input.jx;
   const moving = alive && Math.hypot(f, r) > .1, sprint = moving && f > .3 && !crouch && !input.aiming && !input.firing && (k.ShiftLeft || input.sprint || input.jy < -.95);
-  if (alive) {
+  if (alive && arena.match?.state !== 'COUNTDOWN') {
     const a = cam.rotation.y, speed = dt * (crouch ? 2.5 : sprint ? 8 : 5) / Math.max(1, Math.hypot(f, r));
     const dx = (r * Math.cos(a) - f * Math.sin(a)) * speed, dz = (-f * Math.cos(a) - r * Math.sin(a)) * speed;
     if (free(pos.x + dx, pos.z, y)) pos.x += dx;
@@ -277,7 +288,8 @@ function update(dt: number) {
   const scoped = alive && input.aiming && guns.i === 2 && guns.reloading <= 0;
   cam.children.forEach(c => c.visible = alive && !scoped); $('scope').style.display = scoped ? 'block' : 'none';
   animateProps(time); updateMedkits(time); updatePickups(time); cam.updateMatrixWorld();
-  for (const e of enemies) e.update(dt, cam.position, state.canAct, d => { sound(160, .08); if (d) hurt({ name: e.name }, d, 'bullet', { x: e.x, y: 1.3, z: e.z }); });
+  if (arena.match) { arena.update(dt, () => sound(160, .05)); if (arena.match.state === 'FINISHED') return end(''); }
+  else for (const e of enemies) e.update(dt, cam.position, state.canAct, d => { sound(160, .08); if (d) hurt({ name: e.name }, d, 'bullet', { x: e.x, y: 1.3, z: e.z }); });
   for (const e of field.active) if (!e.dead && e.spotted()) events.emit('enemy-detected', { x: e.x, z: e.z });
   for (let i = grenades.length - 1; i >= 0; i--) {
     const n = grenades[i]; n.v.y -= 15 * dt;

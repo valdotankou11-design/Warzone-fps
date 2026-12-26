@@ -53,6 +53,9 @@ export class Enemy implements Damageable {
     for (const m of [this.flash, disc, tag]) m.raycast = () => {};
     this.tagMesh = tag; scene.add(this.g); this.retire();
   }
+  get mind() { return this.brain; }
+  paint(c: number) { this.tagMesh.material = new THREE.MeshBasicMaterial({ color: c }); }
+  sees(p: Vec) { return Math.hypot(p.x - this.x, p.z - this.z) < 40 && getWorld().los(this.brain, p, 1.5); }
   get alert() { return this.brain.state === 'patrouille' ? 0 : 1; }
   get kind() { return this.brain.c.name; }
   get name() { return this.commander ? 'Commandant' : `Soldat ${this.kind}`; }
@@ -88,11 +91,11 @@ export class Enemy implements Damageable {
     this.flinch = .2; this.brain.react(e.source.name === 'Vous' ? this.playerAt : e.point);
     if (r.killed) { this.dead = 6; this.flash.visible = false; this.kick = 0; }
   }
-  update(dt: number, eye: THREE.Vector3, alive: boolean, shoot: (d: number) => void) {
+  update(dt: number, eye: THREE.Vector3, alive: boolean, shoot: (d: number) => void, mates = squad) {
     this.playerAt = { x: eye.x, z: eye.z };
     if (!this.active) return;
     if (this.dead) { this.g.rotation.x = Math.max(-1.55, this.g.rotation.x - dt * 4.5); if ((this.dead -= dt) <= 0) { if (this.auto) this.spawn(this.playerAt); else this.retire(); } return; }
-    const b = this.brain, dmg = b.update(dt, { x: eye.x, z: eye.z, alive }, getWorld(), squad, Math.round(settings.diff) - 1);
+    const b = this.brain, dmg = b.update(dt, { x: eye.x, z: eye.z, alive }, getWorld(), mates, Math.round(settings.diff) - 1);
     if (dmg !== null) { this.kick = .1; shoot(dmg); }
     this.g.position.set(b.x, 0, b.z);
     const turn = Math.atan2(Math.sin(b.heading - this.g.rotation.y), Math.cos(b.heading - this.g.rotation.y)); this.g.rotation.y += turn * Math.min(1, dt * 10);

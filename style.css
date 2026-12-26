@@ -82,3 +82,10 @@ body.dead #notice,body:not(.on) #notice{display:none}
   #feed{top:115px;right:14px}
   #missions{flex-wrap:nowrap;max-width:100%;overflow-x:auto;touch-action:pan-x pan-y}#missions button{width:170px;flex:none;font-size:12px}
 }
+
+#menu{overflow-y:auto;justify-content:safe center}
+#modes{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:760px}
+#modes button{white-space:pre-line;width:230px;font-size:13px;text-align:left;padding:10px;background:#28301f;color:#e8e4d0;border:1px solid #66704a}
+#modes button.sel{border-color:#ffc414;background:#3f4a2c}
+#board{position:fixed;right:8px;top:170px;white-space:pre;font:11px sans-serif;color:#fff;text-shadow:0 0 3px #000;pointer-events:none;display:none}
+body.on #board{display:block}
