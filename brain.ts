@@ -1,4 +1,5 @@
 // Cerveau des soldats : aucune dépendance au rendu (réutilisable en multijoueur)
+import { Health } from './health';
 export type Vec = { x: number; z: number };
 export type World = { free(x: number, z: number): boolean; los(a: Vec, b: Vec, h: number): boolean; covers: Vec[] };
 export type State = 'patrouille' | 'alerte' | 'combat' | 'recherche' | 'couverture' | 'repli' | 'mort';
@@ -29,22 +30,24 @@ export function findPath(w: World, from: Vec, to: Vec): Vec[] {
   return path;
 }
 export class Brain {
-  x = 0; z = 0; heading = 0; hp = 100; ammo = 0; state: State = 'patrouille'; home: Vec = { x: 0, z: 0 };
+  x = 0; z = 0; heading = 0; readonly health = new Health(); ammo = 0; state: State = 'patrouille'; home: Vec = { x: 0, z: 0 };
   known: Vec | null = null; goal: Vec | null = null; path: Vec[] = []; sees = false; speed = 0; reloading = 0;
   private aware = 0; private think = Math.random() * .2; private plan = 0; private timer = 0; private cool = 1; private left = 0; private lost = 9;
   constructor(public kind: number) {}
   get c() { return CLASSES[this.kind]; }
-  spawn(p: Vec) { this.x = p.x; this.z = p.z; this.home = { ...p }; this.hp = this.c.hp; this.ammo = this.c.mag; this.state = 'patrouille'; this.known = this.goal = null; this.path = []; this.aware = this.reloading = this.timer = 0; this.lost = 9; this.sees = false; }
+  spawn(p: Vec) { this.x = p.x; this.z = p.z; this.home = { ...p }; this.health.reset(this.c.hp); this.ammo = this.c.mag; this.state = 'patrouille'; this.known = this.goal = null; this.path = []; this.aware = this.reloading = this.timer = 0; this.lost = 9; this.sees = false; }
   hear(p: Vec) { if (this.state === 'mort' || this.sees) return; this.known = { x: p.x + Math.random() * 4 - 2, z: p.z + Math.random() * 4 - 2 }; if (this.state === 'patrouille' || this.state === 'recherche') { this.state = 'alerte'; this.timer = 5; } }
-  hurt(d: number, from: Vec) {
-    if (this.state === 'mort') return false; this.hp -= d;
-    if (this.hp <= 0) { this.state = 'mort'; this.speed = 0; this.sees = false; return true; }
+  // réaction à un impact ; la perte de santé est faite par le DamageSystem
+  react(from: Vec) {
+    if (this.state === 'mort') return;
+    if (this.health.dead) { this.state = 'mort'; this.speed = 0; this.sees = false; this.goal = null; this.path = []; return; }
     this.known = { x: from.x, z: from.z }; this.aware = 1; this.cool = Math.max(this.cool, .35);
-    if (this.hp < this.c.hp * this.c.flee) { this.state = 'repli'; this.goal = null; this.timer = 4; }
+    if (this.health.hp < this.c.hp * this.c.flee) { this.state = 'repli'; this.goal = null; this.timer = 4; }
     else if (Math.random() < this.c.cover && this.state !== 'couverture') { this.state = 'couverture'; this.goal = null; this.timer = 3; }
     else if (this.state === 'patrouille') this.state = 'alerte', this.timer = 4;
-    return false;
   }
+  // le joueur vient de réapparaître : on oublie sa dernière position
+  forget() { if (this.state === 'mort') return; this.state = 'patrouille'; this.known = this.goal = null; this.path = []; this.aware = 0; this.sees = false; this.lost = 9; this.cool = 1; }
   private go(p: Vec) { if (!this.goal || dist(this.goal, p) > 2) { this.goal = { ...p }; this.plan = 0; } }
   private hide(w: World, threat: Vec, squad: Brain[], away: boolean) {
     let best: Vec | null = null, score = 1e9;

@@ -20,17 +20,19 @@ export function createViewmodel(cam: THREE.Camera) {
   const flash = p(G.rock, 0xffd35a, 0, .02, -1, .09, .09, .2);
   flash.material = new THREE.MeshBasicMaterial({ color: 0xffd35a });
   const light = new THREE.PointLight(0xffb347, 0, 8); gun.add(light);
-  let kick = 0, bob = 0, sx = 0, sy = 0;
+  let kick = 0, bob = 0, sx = 0, sy = 0, jolt = 0;
   return {
     shoot() { kick = 1; },
+    hit() { jolt = 1; },
+    reset() { kick = bob = sx = sy = jolt = 0; },
     sway(dx: number, dy: number) { sx = THREE.MathUtils.clamp(sx - dx * .0003, -.05, .05); sy = THREE.MathUtils.clamp(sy + dy * .0003, -.05, .05); },
     update(dt: number, w: number, len: number, aiming: boolean, speed: number, reloading: boolean, swap: number, sprint: boolean) {
-      kick = Math.max(0, kick - dt * 9); bob += dt * speed * 1.7; sx *= 1 - dt * 8; sy *= 1 - dt * 8;
+      kick = Math.max(0, kick - dt * 9); jolt = Math.max(0, jolt - dt * 6); bob += dt * speed * 1.7; sx *= 1 - dt * 8; sy *= 1 - dt * 8;
       long.visible = w !== 1; scope.visible = w === 2; barrel.scale.y = len * .75; barrel.position.z = -.28 - len * .375;
       flash.position.z = light.position.z = -.36 - len * .75; flash.visible = kick > .6; flash.rotation.z = Math.random() * 6; light.intensity = flash.visible ? 6 : 0;
       const k = aiming ? .2 : 1;
-      gun.position.set((aiming ? 0 : .2) + (sx + Math.sin(bob) * speed * .003) * k, (aiming ? -.1 : -.19) + (sy + Math.abs(Math.cos(bob)) * speed * .0025) * k - (reloading ? .12 : 0) - swap * .25, -.42 + kick * .05);
-      gun.rotation.set(kick * .07 + (reloading ? -.5 : 0) - swap * .6, sprint ? .55 : aiming ? 0 : .04, reloading ? .5 : sprint ? .15 : 0);
+      gun.position.set((aiming ? 0 : .2) + (sx + Math.sin(bob) * speed * .003) * k, (aiming ? -.1 : -.19) + (sy + Math.abs(Math.cos(bob)) * speed * .0025) * k - (reloading ? .12 : 0) - swap * .25 - jolt * .025, -.42 + kick * .05 + jolt * .03);
+      gun.rotation.set(kick * .07 + (reloading ? -.5 : 0) - swap * .6, sprint ? .55 : aiming ? 0 : .04, (reloading ? .5 : sprint ? .15 : 0) + jolt * .09);
     },
   };
 }
