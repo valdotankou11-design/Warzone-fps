@@ -91,6 +91,13 @@ export class Enemy implements Damageable {
     this.flinch = .2; this.brain.react(e.source.name === 'Vous' ? this.playerAt : e.point);
     if (r.killed) { this.dead = 6; this.flash.visible = false; this.kick = 0; }
   }
+  // avatar d'un joueur distant : aucune IA, positions fournies par le réseau
+  puppet(p: { x: number; y: number; z: number; yaw: number }, alive: boolean, crouch: boolean, color: number, firing: boolean, dt: number) {
+    const moved = Math.hypot(p.x - this.g.position.x, p.z - this.g.position.z); this.g.visible = alive;
+    this.g.position.set(p.x, p.y, p.z); this.g.rotation.set(0, p.yaw + Math.PI, 0); this.g.scale.set(1, crouch ? .7 : 1, 1); this.up.rotation.x = 0; this.rifle.rotation.x = 0;
+    this.walk += moved * 2.6; const swing = moved > .005 ? Math.sin(this.walk) * .6 : 0; this.legs[0].rotation.x = swing; this.legs[1].rotation.x = -swing;
+    this.flash.visible = firing; if ((this.tagMesh.material as THREE.MeshBasicMaterial).color.getHex() !== color) this.paint(color);
+  }
   update(dt: number, eye: THREE.Vector3, alive: boolean, shoot: (d: number) => void, mates = squad) {
     this.playerAt = { x: eye.x, z: eye.z };
     if (!this.active) return;

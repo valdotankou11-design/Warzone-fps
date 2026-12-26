@@ -18,6 +18,7 @@ import { SupplyManager, LABELS, Owner } from './supplies';
 import { createPickups } from './pickups';
 import { ObjectiveHUD } from './objectivehud';
 import { PlayerManager, LocalPlayer, NetworkManager, NET } from './net';
+import { Online } from './online';
 import { Arena } from './arena';
 import { bindDirector } from './director';
 import { createViewmodel } from './viewmodel';
@@ -74,7 +75,7 @@ function sound(f: number, d = .12) {
   g.gain.setValueAtTime(settings.vol * .4 + .0001, t); g.gain.exponentialRampToValueAtTime(.0001, t + d);
   o.connect(g).connect(audio.destination); o.start(); o.stop(t + d);
 }
-const feedback = new DamageFeedback(sound), healthHud = new HealthHUD(() => respawner.request());
+const feedback = new DamageFeedback(sound), healthHud = new HealthHUD(() => !online.active && respawner.request());
 const player: Damageable = {
   name: 'Vous', health, armor,
   vulnerable: () => state.canAct && respawner.protection <= 0 && !over,
@@ -124,6 +125,12 @@ function syncPlayers(dt: number) {
   local.move = vy ? 'jump' : k.KeyC || k.ControlLeft ? 'crouch' : !moving ? 'idle' : k.ShiftLeft || input.sprint ? 'sprint' : 'walk';
   local.combat = guns.reloading > 0 ? 'reloading' : input.firing ? 'firing' : input.aiming ? 'aiming' : 'idle';
 }
+const online = new Online(net, enemies, {
+  start() { arena.cfg = null; arena.stop(); mission = null; over = false; started = true; running = selected; state.reset(); respawner.reset(); death.reset(); death.maxDeaths = 999; field.load([]); $('msg').textContent = 'La partie commence : appuyez sur JOUER'; },
+  respawn(x, z) { if (!state.canAct) { state.reset(); respawner.reset(); } place({ x, z }); },
+  health(hp, by) { if (!state.canAct) return; if (hp < health.hp) feedback.hit({ x: pos.x, y: 1.3, z: pos.z }, health.hp - hp, 0); health.reset(); health.damage(100 - hp); if (hp <= 0) die({ name: by }); },
+  end(text) { running = ''; over = true; document.exitPointerLock(); setPlaying(false); $('msg').textContent = text; showMenu(); },
+});
 const bridge = {
   player: () => ({ x: pos.x, z: pos.z, alive: state.canAct }),
   soldiers: () => field.active.map(e => ({ x: e.x, z: e.z, dead: e.dead > 0, tag: e.tag })),
@@ -202,11 +209,12 @@ function fire() {
     const p = box(h.point.x, h.point.z, .1, .1, .1, color, h.point.y - .05, false); setTimeout(() => p.removeFromParent(), 250);
     if (!i) setTimeout(() => sound(tone, .05), 40);
   }
+  if (online.active) { ray.setFromCamera(new THREE.Vector2(), cam); ray.far = g.range; online.fire(cam.rotation.y, cam.rotation.x, ray.intersectObjects(solids, false)[0]?.distance ?? g.range, g.name); }
   cam.rotation.x += g.recoil; view.shoot(); noise(pos.x, pos.z, 35);
 }
 function reload() { if (!state.canAct) return false; const ok = guns.reload(); if (ok) sound(120, .3); return ok; }
 function throwNade() {
-  if (!nades || !state.canAct) return; nades--; respawner.protection = 0; const m = box(pos.x, pos.z, .2, .2, .2, 0x2f4a22, cam.position.y, false);
+  if (!nades || !state.canAct || online.active) return; nades--; respawner.protection = 0; const m = box(pos.x, pos.z, .2, .2, .2, 0x2f4a22, cam.position.y, false);
   grenades.push({ m, t: 2, v: cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(16).add(new THREE.Vector3(0, 4, 0)) });
 }
 // ce que le joueur peut recevoir du ravitaillement
@@ -216,7 +224,7 @@ const owner: Owner = {
   grenades: n => { if (nades >= 4) return false; nades = Math.min(4, nades + n); return true; },
 };
 function interact() {
-  if (!state.canAct) return;
+  if (!state.canAct || online.active) return;
   const kit = healing.near(pos.x, pos.z);
   if (kit && health.hp < health.max) { feed(`Soins : +${Math.ceil(healing.use(kit, health))} PV`); sound(900, .25); return; }
   const item = supplies.near(pos.x, pos.z);
@@ -232,7 +240,7 @@ function setPlaying(on: boolean) {
   if (!on && !over) { $('msg').textContent = mission ? `Jeu en pause\n${mission.objective.step.title}\n${mission.mission.secondary.map(x => `• ${x.title}`).join('  ')}` : 'Jeu en pause'; showMenu(); }
 }
 $('play').onclick = () => {
-  audio ??= new AudioContext(); if (over || !started || running !== selected) reset();
+  audio ??= new AudioContext(); if (!online.active && (over || !started || running !== selected)) reset();
   if (!touch) return renderer.domElement.requestPointerLock();
   setPlaying(true); document.documentElement.requestFullscreen?.().then(() => (screen.orientation as any).lock?.('landscape')).catch(() => {});
 };
@@ -240,7 +248,7 @@ document.addEventListener('pointerlockchange', () => setPlaying(!!document.point
 document.addEventListener('visibilitychange', () => { if (document.hidden && input.playing) setPlaying(false); });
 bindControls(renderer.domElement, { look, fire, reload, nade: throwNade, interact, next: () => state.canAct && guns.select(guns.i + 1), select: n => state.canAct && guns.select(n), pause: () => setPlaying(false) });
 // réapparition au clavier (la souris est capturée pendant la partie)
-addEventListener('keydown', e => { if (input.playing && !e.repeat && !death.final && (e.code === 'Enter' || e.code === 'Space') && respawner.request()) e.preventDefault(); });
+addEventListener('keydown', e => { if (input.playing && !e.repeat && !death.final && !online.active && (e.code === 'Enter' || e.code === 'Space') && respawner.request()) e.preventDefault(); });
 
 // aide à la visée tactile
 function assist(dt: number) {
@@ -281,7 +289,7 @@ function update(dt: number) {
   const alive = state.canAct, k = input.keys, crouch = k.KeyC || k.ControlLeft;
   const f = +!!k.KeyW - +!!k.KeyS - input.jy, r = +!!k.KeyD - +!!k.KeyA + input.jx;
   const moving = alive && Math.hypot(f, r) > .1, sprint = moving && f > .3 && !crouch && !input.aiming && !input.firing && (k.ShiftLeft || input.sprint || input.jy < -.95);
-  if (alive && arena.match?.state !== 'COUNTDOWN') {
+  if (alive && arena.match?.state !== 'COUNTDOWN' && !(online.active && online.frozen)) {
     const a = cam.rotation.y, speed = dt * (crouch ? 2.5 : sprint ? 8 : 5) / Math.max(1, Math.hypot(f, r));
     const dx = (r * Math.cos(a) - f * Math.sin(a)) * speed, dz = (-f * Math.cos(a) - r * Math.sin(a)) * speed;
     if (free(pos.x + dx, pos.z, y)) pos.x += dx;
@@ -292,7 +300,7 @@ function update(dt: number) {
     vy -= 20 * dt; y += vy * dt; if (y < ground) { y = ground; vy = 0; }
     if (input.firing && guns.i === 0) fire();
     if (!guns.ammo[guns.i] && guns.cool <= 0) reload();
-    for (const h of hazards) if ((h.cool -= dt) <= 0 && y < 1 && Math.hypot(h.x - pos.x, h.z - pos.z) < h.radius) { h.cool = h.every; hurt({ name: h.name }, h.damage, 'environment', { x: h.x, y: 0, z: h.z }); }
+    for (const h of hazards) if (!online.active && (h.cool -= dt) <= 0 && y < 1 && Math.hypot(h.x - pos.x, h.z - pos.z) < h.radius) { h.cool = h.every; hurt({ name: h.name }, h.damage, 'environment', { x: h.x, y: 0, z: h.z }); }
   } else if (!alive) { fall = Math.min(1, fall + dt * 1.8); y = Math.max(0, y - dt * 6); }
   // mort : la caméra s'affaisse et bascule en douceur
   const eyes = alive ? (crouch ? 1.05 : 1.65) : 1.65 - 1.35 * fall * fall;
@@ -304,7 +312,8 @@ function update(dt: number) {
   const scoped = alive && input.aiming && guns.i === 2 && guns.reloading <= 0;
   cam.children.forEach(c => c.visible = alive && !scoped); $('scope').style.display = scoped ? 'block' : 'none';
   animateProps(time); updateMedkits(time); updatePickups(time); cam.updateMatrixWorld();
-  if (arena.match) { arena.update(dt, () => sound(160, .05)); if (arena.match.state === 'FINISHED') return end(''); }
+  if (online.active) online.update(dt, { x: pos.x, y, z: pos.z, yaw: cam.rotation.y, pitch: cam.rotation.x, move: local.move, combat: local.combat, weapon: guns.w.name });
+  else if (arena.match) { arena.update(dt, () => sound(160, .05)); if (arena.match.state === 'FINISHED') return end(''); }
   else for (const e of enemies) e.update(dt, cam.position, state.canAct, d => { sound(160, .08); if (d) hurt({ name: e.name }, d, 'bullet', { x: e.x, y: 1.3, z: e.z }); });
   for (const e of field.active) if (!e.dead && e.spotted()) events.emit('enemy-detected', { x: e.x, z: e.z });
   for (let i = grenades.length - 1; i >= 0; i--) {
@@ -331,6 +340,6 @@ place(SPAWNS[0]); showMenu();
 let last = performance.now();
 renderer.setAnimationLoop((now: number) => {
   const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now;
-  if (input.playing && !over) { update(dt); syncPlayers(dt); if (!over) hud(dt); }
+  if (input.playing && !over) { update(dt); syncPlayers(dt); if (!over) { hud(dt); if (online.active) online.hud(); } }
   renderer.render(scene, cam);
 });

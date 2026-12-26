@@ -112,7 +112,7 @@ export class Match {
     const { mode, target, duration } = this.cfg, me = this.fighters[0];
     if (mode === 'surv') { if (!me.alive) this.finish('DÉFAITE'); else if (this.time >= duration) this.finish('TEMPS ÉCOULÉ'); return; }
     const scores = mode === 'ffa' ? this.ranking().map(f => [f.name, f.kills] as const).sort((a, b) => b[1] - a[1]) : this.teamScore.map((s, i) => [`Équipe ${TEAM[i].name}`, s] as const).sort((a, b) => b[1] - a[1]);
-    if (scores[0][1] >= target || this.time >= duration) this.finish(scores[0][1] === scores[1][1] ? 'ÉGALITÉ' : `${scores[0][0]} gagne`);
+    if (scores[0][1] >= target || this.time >= duration) this.finish(scores[0][1] === scores[1]?.[1] ? 'ÉGALITÉ' : `${scores[0][0]} gagne`);
   }
   private finish(winner: string) { if (this.state !== 'FINISHED') { this.state = 'FINISHED'; this.winner = winner; } }
   // consigne d'IA selon le mode : où aller, attaquer ou tenir

@@ -38,6 +38,7 @@ const S = 'string', N = 'number', B = 'boolean', O = 'object';
 const SCHEMA = {
   hello: { name: S }, welcome: { playerId: S }, bye: { reason: S }, spawn: { id: S, name: S, team: N }, despawn: { id: S },
   state: { x: N, y: N, z: N, yaw: N, pitch: N, move: S, combat: S, weapon: S },
+  create: { name: S, room: S, mode: S }, join: { name: S, code: S }, list: {}, rooms: { list: O }, room: { room: O, you: S }, set: {}, kick: { id: S }, start: {}, snap: { players: O, match: O }, respawn: { x: N, z: N }, shot: { from: S },
   action: { name: S }, // intention : fire, reload, jump, switch, respawn, interact
   health: { id: S, hp: N, armor: N, alive: B }, damage: { from: S, to: S, amount: N }, kill: { killer: S, victim: S }, team: { id: S, team: N },
   match: { state: S, mode: S, time: N, teamScore: O, winner: S }, objectives: { zones: O, flags: O }, error: { code: S, text: S },
@@ -104,6 +105,7 @@ export type Transport = { send(raw: string): void; onData: ((raw: string) => voi
 export class NetworkManager { // côté client
   sent = 0; received = 0; rejected = 0; connection = new ConnectionManager(); private seq = 0; private lastSeq = new Map<string, number>();
   private transport: Transport | null = null; id = '';
+  on: ((m: NetworkMessage) => void) | null = null;
   constructor(public players: PlayerManager, private clock = () => Date.now()) {}
   connect(t: Transport, name: string) { this.transport = t; t.onData = raw => this.receive(raw); this.connection.connect(this.clock()); this.send('hello', { name }); }
   disconnect() { this.send('bye', { reason: 'volontaire' }); this.transport?.close(); this.transport = null; this.connection.close(); }
@@ -116,6 +118,7 @@ export class NetworkManager { // côté client
     const m = NetworkSerializer.decode(raw); if (!m) { this.rejected++; return; }
     this.received++; this.connection.received(this.clock());
     const d = m.data;
+    this.on?.(m);
     if (m.type === 'welcome') this.id = d.playerId;
     else if (m.type === 'spawn' && d.id !== this.id) { const p = new RemotePlayer(d.id, d.name); p.team = d.team; this.players.add(p); }
     else if (m.type === 'despawn' && this.players.get(d.id)?.kind === 'remote') { this.players.remove(d.id); this.lastSeq.delete(d.id); }

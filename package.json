@@ -1,2 +1,2 @@
-{"name":"warzone-fps","type":"module","scripts":{"dev":"vite","build":"vite build"},
-"dependencies":{"three":"0.170.0"},"devDependencies":{"vite":"5.4.11","typescript":"5.6.3","@types/three":"0.170.0"}}
+{"name":"warzone-fps","type":"module","scripts":{"dev":"vite","build":"vite build","server":"node --experimental-transform-types server.ts"},
+"dependencies":{"three":"0.170.0","ws":"8.18.0"},"devDependencies":{"vite":"5.4.11","typescript":"5.6.3","@types/three":"0.170.0"}}
