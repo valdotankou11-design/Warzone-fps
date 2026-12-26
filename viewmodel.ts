@@ -24,13 +24,13 @@ export function createViewmodel(cam: THREE.Camera) {
   return {
     shoot() { kick = 1; },
     sway(dx: number, dy: number) { sx = THREE.MathUtils.clamp(sx - dx * .0003, -.05, .05); sy = THREE.MathUtils.clamp(sy + dy * .0003, -.05, .05); },
-    update(dt: number, w: number, len: number, aiming: boolean, speed: number, reloading: boolean) {
+    update(dt: number, w: number, len: number, aiming: boolean, speed: number, reloading: boolean, swap: number, sprint: boolean) {
       kick = Math.max(0, kick - dt * 9); bob += dt * speed * 1.7; sx *= 1 - dt * 8; sy *= 1 - dt * 8;
       long.visible = w !== 1; scope.visible = w === 2; barrel.scale.y = len * .75; barrel.position.z = -.28 - len * .375;
       flash.position.z = light.position.z = -.36 - len * .75; flash.visible = kick > .6; flash.rotation.z = Math.random() * 6; light.intensity = flash.visible ? 6 : 0;
       const k = aiming ? .2 : 1;
-      gun.position.set((aiming ? 0 : .2) + (sx + Math.sin(bob) * speed * .003) * k, (aiming ? -.1 : -.19) + (sy + Math.abs(Math.cos(bob)) * speed * .0025) * k - (reloading ? .12 : 0), -.42 + kick * .05);
-      gun.rotation.set(kick * .07 + (reloading ? -.5 : 0), aiming ? 0 : .04, reloading ? .5 : 0);
+      gun.position.set((aiming ? 0 : .2) + (sx + Math.sin(bob) * speed * .003) * k, (aiming ? -.1 : -.19) + (sy + Math.abs(Math.cos(bob)) * speed * .0025) * k - (reloading ? .12 : 0) - swap * .25, -.42 + kick * .05);
+      gun.rotation.set(kick * .07 + (reloading ? -.5 : 0) - swap * .6, sprint ? .55 : aiming ? 0 : .04, reloading ? .5 : sprint ? .15 : 0);
     },
   };
 }
