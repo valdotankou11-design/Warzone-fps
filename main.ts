@@ -6,7 +6,7 @@ import './terrain';
 import './buildings';
 import './vehicles';
 import { bake, animateProps } from './props';
-import { Enemy, free } from './enemy';
+import { Enemy, free, noise } from './enemy';
 import { createViewmodel } from './viewmodel';
 import { hitmarker, feed } from './effects';
 import { settings } from './settings';
@@ -24,7 +24,7 @@ const supplies = [[-3, 30], [-18, -12]].map(([x, z]) => { box(x, z, 1.4, .8, 1, 
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
 renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
 
-const guns = new Arsenal(), enemies = Array.from({ length: 6 }, () => new Enemy());
+const guns = new Arsenal(), enemies = Array.from({ length: 7 }, (_, i) => new Enemy(i));
 const pos = new THREE.Vector3(), ray = new THREE.Raycaster();
 const grenades: { m: THREE.Mesh; v: THREE.Vector3; t: number }[] = [];
 let hp = 100, armor = 75, kills = 0, deaths = 0, nades = 2, time = 0, vy = 0, y = 0, respawn = 0, over = false, started = false;
@@ -42,7 +42,7 @@ function hurt(d: number) {
   if (respawn > 0) return; const a = Math.min(armor, d * .5); armor -= a; hp -= d - a; $('hurt').style.opacity = 1;
   if (hp <= 0) { deaths++; respawn = 5; if (deaths >= 5) end('DÉFAITE'); }
 }
-function damage(e: Enemy, d: number) { if (!e.hit(d)) return; feed(`Vous ➤ Ennemi (${guns.w.name})`); if (++kills >= 15) end('VICTOIRE !'); }
+function damage(e: Enemy, d: number) { if (!e.hit(d, pos)) return; feed(`Vous ➤ ${e.kind} (${guns.w.name})`); if (++kills >= 15) end('VICTOIRE !'); }
 function end(t: string) { over = true; document.exitPointerLock(); setPlaying(false); $('msg').textContent = `${t} ${kills} éliminations, ${deaths} morts`; $('play').textContent = 'REJOUER'; }
 // matière touchée : couleur de l'éclat et son
 function surface(m: any, py: number): [number, number] {
@@ -62,12 +62,12 @@ function fire() {
     ray.setFromCamera(new THREE.Vector2((Math.random() - .5) * s * 2, (Math.random() - .5) * s * 2), cam); ray.far = g.range;
     const h = ray.intersectObjects(targets, true)[0]; if (!h) continue;
     const e = h.object.userData.enemy as Enemy | undefined;
-    if (e && !e.dead) { hitmarker(h.point.y > 1.5); damage(e, g.dmg * (h.point.y > 1.5 ? 2 : 1)); }
+    if (e && !e.dead) { hitmarker(h.point.y > 1.5); damage(e, g.dmg * (h.point.y > 1.5 ? 2 : h.point.y < .8 ? .7 : 1)); }
     const [color, tone] = e ? [0xaa1111, 140] : surface(h.object, h.point.y);
     const p = box(h.point.x, h.point.z, .1, .1, .1, color, h.point.y - .05, false); setTimeout(() => p.removeFromParent(), 250);
     if (!i) setTimeout(() => sound(tone, .05), 40);
   }
-  cam.rotation.x += g.recoil; view.shoot();
+  cam.rotation.x += g.recoil; view.shoot(); noise(pos.x, pos.z, 35);
 }
 function reload() { const ok = guns.reload(); if (ok) sound(120, .3); return ok; }
 function throwNade() {
@@ -146,7 +146,7 @@ function update(dt: number) {
   const scoped = alive && input.aiming && guns.i === 2 && guns.reloading <= 0;
   cam.children.forEach(c => c.visible = alive && !scoped); $('scope').style.display = scoped ? 'block' : 'none';
   animateProps(time); cam.updateMatrixWorld();
-  for (const e of enemies) e.update(dt, cam.position, enemies, d => { sound(160, .08); hurt(d); });
+  for (const e of enemies) e.update(dt, cam.position, alive, d => { sound(160, .08); if (d) hurt(d); });
   for (let i = grenades.length - 1; i >= 0; i--) {
     const n = grenades[i]; n.v.y -= 15 * dt;
     const next = n.m.position.clone().addScaledVector(n.v, dt);
@@ -154,7 +154,7 @@ function update(dt: number) {
     if ((n.t -= dt) > 0) continue;
     for (const e of enemies) if (e.g.position.distanceTo(n.m.position) < 6) damage(e, 120);
     if (cam.position.distanceTo(n.m.position) < 5) hurt(60);
-    sound(90, .6); n.m.removeFromParent(); grenades.splice(i, 1);
+    sound(90, .6); noise(n.m.position.x, n.m.position.z, 45); n.m.removeFromParent(); grenades.splice(i, 1);
   }
   $('hurt').style.opacity = Math.max(0, +$('hurt').style.opacity - dt * 2);
 }

@@ -1,54 +1,68 @@
+// Corps 3D et animations des soldats ; la réflexion est dans brain.ts
 import * as THREE from 'three';
 import { scene, shape, G, boxes, solids } from './world';
-const ray = new THREE.Raycaster();
-const covers = [[-6, -10], [0, -14], [10, 10], [-14, 2], [14, -4], [-3, 8]].map(([x, z]) => new THREE.Vector3(x, 0, z));
-const rnd = () => new THREE.Vector3((Math.random() - .5) * 60, 0, -5 - Math.random() * 30);
+import { Brain, World, Vec } from './brain';
+import { settings } from './settings';
 export const free = (x: number, z: number, y = 0, r = .4) => !boxes.some(b => x > b.min.x - r && x < b.max.x + r && z > b.min.z - r && z < b.max.z + r && b.max.y > y + .35 && b.min.y < y + 1.6);
+const ray = new THREE.Raycaster(), A = new THREE.Vector3(), B = new THREE.Vector3();
+let world: World | null = null;
+function getWorld(): World {
+  if (world) return world;
+  const covers: Vec[] = [];
+  for (const b of boxes) { // points de couverture générés autour de tout obstacle assez haut
+    if (b.max.y < .9 || b.min.y > .5 || b.max.x - b.min.x > 18 || b.max.z - b.min.z > 18) continue;
+    const cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2;
+    for (const p of [{ x: b.min.x - .8, z: cz }, { x: b.max.x + .8, z: cz }, { x: cx, z: b.min.z - .8 }, { x: cx, z: b.max.z + .8 }]) if (Math.abs(p.x) < 38 && Math.abs(p.z) < 38 && free(p.x, p.z)) covers.push(p);
+  }
+  const grid = new Map<number, boolean>();
+  return world = {
+    covers,
+    free(x, z) { const k = Math.round(x * 2) * 1000 + Math.round(z * 2); let v = grid.get(k); if (v === undefined) grid.set(k, v = Math.abs(x) < 39 && Math.abs(z) < 39 && free(x, z)); return v; },
+    los(a, b, h) { A.set(a.x, h, a.z); B.set(b.x, h, b.z).sub(A); ray.far = B.length(); ray.set(A, B.normalize()); return !ray.intersectObjects(solids, false).length; },
+  };
+}
+const squad: Brain[] = [];
+export function noise(x: number, z: number, radius: number) { for (const b of squad) if (Math.hypot(b.x - x, b.z - z) < radius) b.hear({ x, z }); }
+const SKINS = [[0x59633f, 0x39422a], [0x8a4b32, 0xb02a24], [0x3f4a2c, 0x6b6a3a], [0x5a6068, 0x2c3138]]; // uniforme, casque
 export class Enemy {
-  g = new THREE.Group(); legs: THREE.Mesh[] = []; hp = 100; ammo = 20; reload = 0; cool = 1; alert = 0; dead = 0; t = 0;
-  goal = rnd(); state: 'patrol' | 'chase' | 'shoot' | 'cover' = 'patrol';
-  constructor() {
-    const p = (g: THREE.BufferGeometry, c: number, x: number, y: number, z: number, w: number, h: number, d: number) => { const m = shape(g, c, x, y, z, w, h, d, this.g); m.userData.enemy = this; return m; };
-    for (const x of [-.17, .17]) { const leg = p(G.box, 0x3d4430, x, .42, 0, .24, .78, .27); this.legs.push(leg); shape(G.box, 0x17130f, 0, -.47, .1, 1.1, .16, 1.4, leg).userData.enemy = this; }
-    p(G.box, 0x59633f, 0, 1.12, 0, .62, .68, .34); p(G.box, 0x2b2f22, 0, 1.15, .2, .5, .46, .12); p(G.box, 0x46492f, 0, 1.15, -.27, .44, .5, .22); p(G.box, 0x1e2118, 0, .82, 0, .66, .12, .38);
-    for (const x of [-.14, 0, .14]) p(G.box, 0x6b6a48, x, 1.02, .29, .11, .17, .08);
-    p(G.ball, 0xa8754f, 0, 1.64, 0, .18, .2, .18); p(G.ball, 0x39422a, 0, 1.75, -.02, .25, .17, .26); p(G.box, 0x15181a, 0, 1.66, .17, .26, .07, .05);
-    for (const x of [-.4, .4]) { p(G.box, 0x59633f, x, 1.2, .1, .16, .46, .18).rotation.x = -.7; p(G.box, 0x2d3326, x * .55, 1.08, .38, .13, .13, .36).rotation.y = -x; }
-    p(G.box, 0x111216, .08, 1.14, .55, .1, .14, .85); p(G.box, 0x7a4a25, .08, 1.12, .32, .11, .12, .26);
+  g = new THREE.Group(); dead = 0; private brain: Brain; private up = new THREE.Group(); private rifle = new THREE.Group();
+  private legs: THREE.Object3D[] = []; private flash: THREE.Mesh; private walk = 0; private flinch = 0; private kick = 0;
+  constructor(i: number) {
+    this.brain = new Brain(i % 4); squad.push(this.brain);
+    const [uni, helmet] = SKINS[i % 4];
+    const p = (parent: THREE.Object3D, g: THREE.BufferGeometry, c: number, x: number, y: number, z: number, w: number, h: number, d: number) => { const m = shape(g, c, x, y, z, w, h, d, parent); m.userData.enemy = this; return m; };
+    for (const x of [-.17, .17]) { const leg = new THREE.Group(); leg.position.set(x, .84, 0); this.g.add(leg); this.legs.push(leg); p(leg, G.box, 0x3d4430, 0, -.4, 0, .24, .8, .27); p(leg, G.box, 0x17130f, 0, -.77, .05, .27, .14, .38); }
+    this.g.add(this.up); const u = this.up;
+    p(u, G.box, uni, 0, 1.15, 0, .62, .66, .34); p(u, G.box, i % 4 === 3 ? 0x22262c : 0x2b2f22, 0, 1.17, .2, .5, .46, i % 4 === 3 ? .2 : .12); p(u, G.box, 0x46492f, 0, 1.18, -.27, .44, .5, .22);
+    p(u, G.ball, 0xa8754f, 0, 1.64, 0, .18, .2, .18); p(u, G.ball, helmet, 0, 1.75, -.02, .25, .17, .26); p(u, G.box, 0x15181a, 0, 1.66, .17, .26, .07, .05);
+    for (const x of [-.4, .4]) p(u, G.box, uni, x * .9, 1.18, .2, .15, .15, .5);
+    this.rifle.position.set(.1, 1.17, .4); u.add(this.rifle);
+    const long = i % 4 === 2 ? 1.35 : .85; p(this.rifle, G.box, 0x111216, 0, 0, .1, .09, .13, long); p(this.rifle, G.box, 0x7a4a25, 0, -.02, -.12, .1, .12, .26);
+    this.flash = shape(G.rock, 0, 0, 0, long / 2 + .22, .12, .12, .22, this.rifle); this.flash.material = new THREE.MeshBasicMaterial({ color: 0xffd35a }); this.flash.visible = false;
     shape(G.cyl, 0x4a402c, 0, .02, 0, .45, .02, .45, this.g);
-    const tag = shape(G.cone, 0, 0, 2.3, 0, .14, .24, .14, this.g); tag.rotation.x = Math.PI; tag.material = new THREE.MeshBasicMaterial({ color: 0xff2d2d });
+    const tag = shape(G.cone, 0, 0, 2.3, 0, .13, .22, .13, this.g); tag.rotation.x = Math.PI; tag.material = new THREE.MeshBasicMaterial({ color: 0xff2d2d });
     scene.add(this.g); this.spawn();
   }
-  spawn() { do this.g.position.copy(rnd()); while (!free(this.g.position.x, this.g.position.z)); this.g.rotation.set(0, 0, 0); this.hp = 100; this.dead = 0; this.state = 'patrol'; this.alert = 0; }
-  hit(d: number) { if (this.dead) return false; this.hp -= d; this.alert = 6; if (this.hp > 0) return false; this.dead = 5; return true; }
-  update(dt: number, eye: THREE.Vector3, all: Enemy[], shoot: (d: number) => void) {
-    if (this.dead) { this.g.rotation.x = Math.max(-1.5, this.g.rotation.x - dt * 4); if ((this.dead -= dt) <= 0) this.spawn(); return; }
-    const pos = this.g.position, from = pos.clone().setY(1.55), dir = eye.clone().sub(from), dist = dir.length();
-    ray.set(from, dir.normalize()); ray.far = dist;
-    const sees = dist < 40 && !ray.intersectObjects(solids, false).length;
-    if (sees) { this.alert = 6; for (const o of all) if (o.g.position.distanceTo(pos) < 18) o.alert = Math.max(o.alert, 4); }
-    this.alert -= dt; this.cool -= dt;
-    if (this.reload > 0) { this.state = 'cover'; if ((this.reload -= dt) <= 0) this.ammo = 20; }
-    else if (sees && dist < 22) this.state = 'shoot';
-    else this.state = this.alert > 0 ? 'chase' : 'patrol';
-    let target = this.goal;
-    if (this.state === 'patrol' && pos.distanceTo(target) < 2) this.goal = rnd();
-    if (this.state === 'chase') target = eye;
-    if (this.state === 'cover') target = covers.reduce((a, b) => a.distanceTo(pos) < b.distanceTo(pos) ? a : b);
-    if (this.state === 'shoot') {
-      this.t += dt; target = pos.clone().add(new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(Math.sin(this.t) * 3));
-      if (this.cool <= 0) { this.ammo--; this.cool = .5 + Math.random() * .5; if (Math.random() < .7 - dist / 45) shoot(8); if (!this.ammo) this.reload = 2.5; }
-    }
-    const m = target.clone().sub(pos).setY(0);
-    if (m.length() > 1) {
-      m.normalize().multiplyScalar(dt * (this.state === 'patrol' ? 1.6 : 3));
-      let moved = false;
-      if (free(pos.x + m.x, pos.z)) { pos.x += m.x; moved = true; }
-      if (free(pos.x, pos.z + m.z)) { pos.z += m.z; moved = true; }
-      if (!moved) this.goal = rnd();
-      this.legs.forEach((l, i) => l.rotation.x = Math.sin(performance.now() / 110 + i * Math.PI) * .5);
-    }
-    const look = sees ? eye : target;
-    this.g.rotation.y = Math.atan2(look.x - pos.x, look.z - pos.z);
+  get alert() { return this.brain.state === 'patrouille' ? 0 : 1; }
+  get kind() { return this.brain.c.name; }
+  spawn() {
+    let p: Vec; do p = { x: Math.round((Math.random() - .5) * 64), z: Math.round(-34 + Math.random() * 42) }; while (!free(p.x, p.z));
+    this.brain.spawn(p); this.dead = 0; this.g.rotation.set(0, 0, 0); this.g.position.set(p.x, 0, p.z); this.up.rotation.set(0, 0, 0);
+  }
+  hit(d: number, from: Vec) { if (this.dead) return false; this.flinch = .2; if (!this.brain.hurt(d, from)) return false; this.dead = 6; this.flash.visible = false; return true; }
+  update(dt: number, eye: THREE.Vector3, alive: boolean, shoot: (d: number) => void) {
+    if (this.dead) { this.g.rotation.x = Math.max(-1.55, this.g.rotation.x - dt * 4.5); if ((this.dead -= dt) <= 0) this.spawn(); return; }
+    const b = this.brain, dmg = b.update(dt, { x: eye.x, z: eye.z, alive }, getWorld(), squad, Math.round(settings.diff) - 1);
+    if (dmg !== null) { this.kick = .1; shoot(dmg); }
+    this.g.position.set(b.x, 0, b.z);
+    const turn = Math.atan2(Math.sin(b.heading - this.g.rotation.y), Math.cos(b.heading - this.g.rotation.y)); this.g.rotation.y += turn * Math.min(1, dt * 10);
+    this.walk += dt * b.speed * 2.6; const swing = b.speed ? Math.sin(this.walk) * (b.speed > 2.5 ? .8 : .45) : 0;
+    this.legs[0].rotation.x = swing; this.legs[1].rotation.x = -swing;
+    this.flinch = Math.max(0, this.flinch - dt); this.kick = Math.max(0, this.kick - dt);
+    const crouch = b.state === 'couverture' && !b.speed; this.g.scale.y += ((crouch ? .7 : 1) - this.g.scale.y) * Math.min(1, dt * 8);
+    this.up.rotation.x = (b.speed > 2.5 && !b.sees ? .2 : 0) - this.flinch * 1.8;
+    const ready = b.state === 'combat' || b.sees;
+    this.rifle.rotation.x += ((b.reloading > 0 ? .9 : ready ? 0 : .55) - this.rifle.rotation.x) * Math.min(1, dt * 9);
+    this.rifle.position.z = .4 - this.kick * .8; this.flash.visible = this.kick > .05;
   }
 }
