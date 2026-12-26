@@ -1,0 +1,29 @@
+
+*{box-sizing:border-box;margin:0}body{overflow:hidden;font:700 16px "Roboto Condensed",Arial Narrow,sans-serif;color:#fff;user-select:none}
+.p{position:fixed;background:#101722cc;padding:8px 14px;border-radius:4px}
+#top{top:10px;left:50%;transform:translateX(-50%);font-size:22px}#obj{top:14px;left:14px;border-left:4px solid #ffc414}
+#vit{left:14px;bottom:14px;font-size:26px}#ammo{right:14px;bottom:14px;font-size:30px;text-align:right}
+#map{position:fixed;right:14px;top:14px;border-radius:4px;background:#101722cc}
+#cross{position:fixed;left:50%;top:50%;width:22px;height:22px;margin:-11px;background:linear-gradient(#fff,#fff) center/2px 100% no-repeat,linear-gradient(#fff,#fff) center/100% 2px no-repeat}
+#hurt{position:fixed;inset:0;box-shadow:inset 0 0 140px #e11;opacity:0;pointer-events:none}
+#menu{position:fixed;inset:0;background:linear-gradient(90deg,#0a0f18 25%,#0a0f1844);padding:8vh 7vw;display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+h1{font:italic 900 clamp(48px,9vw,96px)/.85 Impact,sans-serif}h1 b{display:block;color:#e02d2d}
+button{font:inherit;font-size:22px;width:260px;padding:12px;border:0;background:#ffc414;color:#111;cursor:pointer;text-align:left}
+#touch{display:none}canvas{touch-action:none}
+body{touch-action:none}#menu{overflow:auto;touch-action:pan-y;z-index:5}
+#touch div{position:fixed;width:58px;height:58px;border-radius:50%;background:#10172299;border:2px solid #fff8;display:grid;place-items:center;font-size:12px;touch-action:none;margin-right:env(safe-area-inset-right)}
+#touch #joy{left:calc(24px + env(safe-area-inset-left));bottom:24px;width:130px;height:130px}
+#touch #knob{position:absolute;width:54px;height:54px;background:#fff9;pointer-events:none}
+#touch #fire{right:70px;bottom:46px;width:88px;height:88px;background:#c62828bb;font-size:16px}
+#jump{right:12px;bottom:132px}#aim{right:88px;bottom:148px}#rel{right:172px;bottom:96px}#duck{right:172px;bottom:22px}#nade{right:172px;bottom:170px}#pause{left:50%;top:52px}
+#touch #pause{width:40px;height:40px;margin-left:-20px}#rot{display:none}
+@media (pointer:coarse){.on #touch{display:block}#vit{top:60px;bottom:auto;font-size:18px}#ammo{left:50%;right:auto;transform:translateX(-50%);font-size:20px;bottom:8px;white-space:nowrap}
+#obj{font-size:12px}#top{font-size:15px;white-space:nowrap}#map{width:100px;height:100px}
+#menu{padding:12px 6vw;gap:8px}h1{font-size:44px}h1 b{display:inline}button{padding:8px 12px;flex:none}#keys{display:none}}
+@media (pointer:coarse) and (orientation:portrait){#rot{display:grid;position:fixed;inset:0;z-index:9;background:#0a0f18;place-items:center;font-size:22px}}
+#touch svg{width:52%;fill:#fff;pointer-events:none}
+#fire2{left:calc(40px + env(safe-area-inset-left));top:34%}
+#hit{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font-size:34px;opacity:0;pointer-events:none}
+#feed{position:fixed;right:14px;top:175px;text-align:right;font-size:13px;text-shadow:0 1px 3px #000;pointer-events:none}
+@media (pointer:coarse){#feed{top:auto;bottom:auto;right:130px;top:12px}}
+.p{border:1px solid #ffffff2e}

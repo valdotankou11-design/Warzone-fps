@@ -1,25 +1,22 @@
 import * as THREE from 'three';
+import './style.css';
 import { scene, solids, boxes, box } from './world';
+import { bake, animateProps } from './props';
 import { Enemy, free } from './enemy';
+import { weapons } from './config';
+import { createViewmodel } from './viewmodel';
+import { hitmarker, feed } from './effects';
 const $ = (id: string) => document.getElementById(id) as any;
 const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.shadowMap.enabled = true;
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); document.body.prepend(renderer.domElement);
+renderer.setPixelRatio(Math.min(devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.35 : 1.75)); document.body.prepend(renderer.domElement);
 const cam = new THREE.PerspectiveCamera(75, 1, .05, 200); cam.rotation.order = 'YXZ'; scene.add(cam);
 const resize = () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
 
-const weapons = [
-  { name: 'AK-47', dmg: 28, rate: .1, mag: 30, res: 120, spread: .02, recoil: .012, rel: 2, pellets: 1, range: 80, fov: 45, len: .8 },
-  { name: 'Pistolet', dmg: 24, rate: .25, mag: 12, res: 60, spread: .015, recoil: .02, rel: 1.2, pellets: 1, range: 50, fov: 55, len: .35 },
-  { name: 'Précision', dmg: 90, rate: 1.1, mag: 5, res: 25, spread: .001, recoil: .06, rel: 2.8, pellets: 1, range: 150, fov: 20, len: 1.1 },
-  { name: 'Pompe', dmg: 14, rate: .85, mag: 6, res: 30, spread: .07, recoil: .05, rel: 2.5, pellets: 8, range: 30, fov: 60, len: .7 },
-];
-const gun = new THREE.Group(); cam.add(gun);
-const barrel = box(0, -.3, .08, .12, 1, 0x1c1e22, -.05, false, gun);
-box(0, -.1, .07, .22, .12, 0x7a4a25, -.24, false, gun); box(0, -.25, .03, .07, .1, 0x111111, .07, false, gun);
-box(.02, .05, .12, .12, .3, 0x4b5336, -.18, false, gun);
-const flash = box(0, -1, .1, .1, .1, 0xffdd66, -.04, false, gun);
-
+const view = createViewmodel(cam);
+bake();
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
+renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; // décor fixe : ombres calculées une fois
 let ammo: number[], res: number[], w = 0, hp = 100, armor = 75, kills = 0, deaths = 0, nades = 2, time = 0;
 const touch = matchMedia('(pointer: coarse)').matches;
 let playing = false, jx = 0, jy = 0, cool = 0, reloading = 0, vy = 0, y = 0, firing = false, aiming = false, respawn = 0, over = false;
@@ -37,11 +34,22 @@ function sound(f: number, d = .12) {
 }
 function spawn() { pos.set(0, 0, 34); y = vy = 0; hp = 100; armor = 75; cam.rotation.set(0, 0, 0); }
 function reset() { ammo = weapons.map(g => g.mag); res = weapons.map(g => g.res); kills = deaths = time = respawn = reloading = 0; nades = 2; over = false; enemies.forEach(e => e.spawn()); spawn(); }
+// aide à la visée tactile : attire doucement le viseur vers l'ennemi visible le plus proche du centre
+function assist(dt: number) {
+  const aim = cam.getWorldDirection(new THREE.Vector3()); let best = .12, dir: THREE.Vector3 | null = null;
+  for (const e of enemies) {
+    if (e.dead) continue; const d = e.g.position.clone().setY(1.3).sub(cam.position), dist = d.length(), a = aim.angleTo(d.normalize());
+    if (a >= best) continue; ray.set(cam.position, d); ray.far = dist;
+    if (!ray.intersectObjects(solids, false).length) { best = a; dir = d; }
+  }
+  if (!dir) return; const k = Math.min(1, dt * 6), yaw = Math.atan2(-dir.x, -dir.z) - cam.rotation.y;
+  cam.rotation.y += Math.atan2(Math.sin(yaw), Math.cos(yaw)) * k; cam.rotation.x += (Math.asin(dir.y) - cam.rotation.x) * k;
+}
 function hurt(d: number) {
   if (respawn > 0) return; const a = Math.min(armor, d * .5); armor -= a; hp -= d - a; $('hurt').style.opacity = 1;
   if (hp <= 0) { deaths++; respawn = 5; if (deaths >= 5) end('DÉFAITE'); }
 }
-function damage(e: Enemy, d: number) { if (e.hit(d) && ++kills >= 15) end('VICTOIRE !'); }
+function damage(e: Enemy, d: number) { if (!e.hit(d)) return; feed(`Vous ➤ Ennemi (${weapons[w].name})`); if (++kills >= 15) end('VICTOIRE !'); }
 function end(t: string) { over = true; $('msg').textContent = `${t} ${kills} éliminations, ${deaths} morts`; $('play').textContent = 'REJOUER'; document.exitPointerLock(); setPlaying(false); }
 function fire() {
   const g = weapons[w]; if (cool > 0 || reloading > 0) return; if (!ammo[w]) return reload();
@@ -51,10 +59,10 @@ function fire() {
     ray.setFromCamera(new THREE.Vector2((Math.random() - .5) * s * 2, (Math.random() - .5) * s * 2), cam); ray.far = g.range;
     const h = ray.intersectObjects(targets, true)[0]; if (!h) continue;
     const e = h.object.userData.enemy as Enemy | undefined;
-    if (e) damage(e, g.dmg * (h.point.y > 1.5 ? 2 : 1));
-    const p = box(h.point.x, h.point.z, .1, .1, .1, e ? 0xaa1111 : 0x222222, h.point.y, false); setTimeout(() => scene.remove(p), 250);
+    if (e && !e.dead) { hitmarker(h.point.y > 1.5); damage(e, g.dmg * (h.point.y > 1.5 ? 2 : 1)); }
+    const p = box(h.point.x, h.point.z, .1, .1, .1, e ? 0xaa1111 : 0x222222, h.point.y, false); setTimeout(() => p.removeFromParent(), 250);
   }
-  cam.rotation.x += g.recoil;
+  cam.rotation.x += g.recoil; view.shoot();
 }
 function reload() { if (!reloading && res[w] && ammo[w] < weapons[w].mag) { reloading = weapons[w].rel; sound(120, .3); } }
 function throwNade() {
@@ -76,6 +84,7 @@ $('play').onclick = () => {
 document.addEventListener('pointerlockchange', () => setPlaying(!!document.pointerLockElement));
 document.addEventListener('visibilitychange', () => { if (document.hidden && playing) setPlaying(false); });
 function look(dx: number, dy: number, k = 1) {
+  view.sway(dx, dy);
   const s = +$('sens').value * .001 * k * cam.fov / 75; cam.rotation.y -= dx * s;
   cam.rotation.x = THREE.MathUtils.clamp(cam.rotation.x - dy * s, -1.5, 1.5);
 }
@@ -94,6 +103,7 @@ function stick(e: PointerEvent) {
 pad($('joy'), stick, stick, () => { jx = jy = 0; $('knob').style.transform = ''; });
 pad(renderer.domElement, () => {}, (_, dx, dy) => look(dx, dy, 2.5));
 pad($('fire'), () => { firing = true; fire(); }, (_, dx, dy) => look(dx, dy, 2.5), () => firing = false);
+pad($('fire2'), () => { firing = true; fire(); }, undefined, () => firing = false);
 pad($('jump'), () => { keys.Space = true; keys.KeyC = false; }, undefined, () => keys.Space = false);
 pad($('aim'), () => aiming = !aiming);
 pad($('duck'), () => keys.KeyC = !keys.KeyC);
@@ -117,6 +127,7 @@ function hud() {
   $('top').textContent = `Vous ${kills}  |  ${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}  |  Morts ${deaths}/5`;
   $('vit').textContent = `✚ ${Math.max(0, Math.ceil(hp))}  ⛨ ${Math.ceil(armor)}`;
   $('ammo').textContent = respawn > 0 ? `Réapparition : ${Math.ceil(respawn)}` : `${touch ? '⇄ ' : ''}${weapons[w].name} ${reloading > 0 ? '…' : ammo[w]}/${res[w]}  G:${nades}`;
+  $('vit').style.background = `linear-gradient(90deg,#3fbf4a ${hp}%,#333 0) bottom/100% 5px no-repeat,#101722cc`;
   ctx.clearRect(0, 0, 150, 150);
   const dot = (x: number, z: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(72 + x * 1.8, 72 + z * 1.8, 5, 5); };
   for (const b of boxes) if (b.max.y > 3 && b.max.x - b.min.x < 20 && b.max.z - b.min.z < 20) { ctx.fillStyle = '#8886'; ctx.fillRect(75 + b.min.x * 1.8, 75 + b.min.z * 1.8, (b.max.x - b.min.x) * 1.8, (b.max.z - b.min.z) * 1.8); }
@@ -142,10 +153,10 @@ function update(dt: number) {
   }
   cam.position.set(pos.x, y + (!alive ? .3 : crouch ? 1.05 : 1.65), pos.z);
   cam.fov += ((aiming ? weapons[w].fov : 75) - cam.fov) * Math.min(1, dt * 12); cam.updateProjectionMatrix();
-  barrel.scale.z = weapons[w].len; barrel.position.z = -.2 - weapons[w].len / 2;
-  flash.position.z = -.25 - weapons[w].len; flash.visible = cool > weapons[w].rate - .04;
-  gun.position.set(aiming ? 0 : .28, (aiming ? -.14 : -.25) - (reloading > 0 ? .25 : 0), -.3 + Math.max(0, cool) * .08);
-  gun.visible = alive; cam.updateMatrixWorld();
+  if (touch && alive && (firing || aiming)) assist(dt);
+  const moving = alive && (keys.KeyW || keys.KeyS || keys.KeyA || keys.KeyD || jx || jy) ? (jy < -.92 || keys.ShiftLeft ? 8 : 5) : .4;
+  view.update(dt, w, weapons[w].len, aiming, moving, reloading > 0);
+  cam.children.forEach(c => c.visible = alive); animateProps(time); cam.updateMatrixWorld();
   for (const e of enemies) e.update(dt, cam.position, enemies, d => { sound(160, .08); hurt(d); });
   for (let i = grenades.length - 1; i >= 0; i--) {
     const n = grenades[i]; n.v.y -= 15 * dt;
@@ -154,7 +165,7 @@ function update(dt: number) {
     if ((n.t -= dt) > 0) continue;
     for (const e of enemies) if (e.g.position.distanceTo(n.m.position) < 6) damage(e, 120);
     if (cam.position.distanceTo(n.m.position) < 5) hurt(60);
-    sound(90, .6); scene.remove(n.m); grenades.splice(i, 1);
+    sound(90, .6); n.m.removeFromParent(); grenades.splice(i, 1);
   }
   $('hurt').style.opacity = Math.max(0, +$('hurt').style.opacity - dt * 2);
 }

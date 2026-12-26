@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { scene, box, boxes, solids } from './world';
+import { scene, shape, G, boxes, solids } from './world';
 const ray = new THREE.Raycaster();
 const covers = [[-6, -10], [0, -14], [10, 10], [-14, 2], [14, -4], [-3, 8]].map(([x, z]) => new THREE.Vector3(x, 0, z));
 const rnd = () => new THREE.Vector3((Math.random() - .5) * 60, 0, -5 - Math.random() * 30);
@@ -8,11 +8,15 @@ export class Enemy {
   g = new THREE.Group(); legs: THREE.Mesh[] = []; hp = 100; ammo = 20; reload = 0; cool = 1; alert = 0; dead = 0; t = 0;
   goal = rnd(); state: 'patrol' | 'chase' | 'shoot' | 'cover' = 'patrol';
   constructor() {
-    const p = (x: number, y: number, z: number, w: number, h: number, d: number, c: number) => { const m = box(x, z, w, h, d, c, y, false, this.g); m.userData.enemy = this; return m; };
-    for (const x of [-.18, .18]) this.legs.push(p(x, 0, 0, .25, .8, .3, 0x2c3027));
-    p(0, .8, 0, .7, .7, .4, 0x4b5336); p(0, .95, .23, .5, .45, .1, 0x22261c);
-    p(0, 1.5, 0, .35, .35, .35, 0xb98a66); p(0, 1.75, 0, .44, .18, .44, 0x333a26);
-    p(.25, 1.15, .45, .1, .14, .9, 0x111111);
+    const p = (g: THREE.BufferGeometry, c: number, x: number, y: number, z: number, w: number, h: number, d: number) => { const m = shape(g, c, x, y, z, w, h, d, this.g); m.userData.enemy = this; return m; };
+    for (const x of [-.17, .17]) { const leg = p(G.box, 0x3d4430, x, .42, 0, .24, .78, .27); this.legs.push(leg); shape(G.box, 0x17130f, 0, -.47, .1, 1.1, .16, 1.4, leg).userData.enemy = this; }
+    p(G.box, 0x59633f, 0, 1.12, 0, .62, .68, .34); p(G.box, 0x2b2f22, 0, 1.15, .2, .5, .46, .12); p(G.box, 0x46492f, 0, 1.15, -.27, .44, .5, .22); p(G.box, 0x1e2118, 0, .82, 0, .66, .12, .38);
+    for (const x of [-.14, 0, .14]) p(G.box, 0x6b6a48, x, 1.02, .29, .11, .17, .08);
+    p(G.ball, 0xa8754f, 0, 1.64, 0, .18, .2, .18); p(G.ball, 0x39422a, 0, 1.75, -.02, .25, .17, .26); p(G.box, 0x15181a, 0, 1.66, .17, .26, .07, .05);
+    for (const x of [-.4, .4]) { p(G.box, 0x59633f, x, 1.2, .1, .16, .46, .18).rotation.x = -.7; p(G.box, 0x2d3326, x * .55, 1.08, .38, .13, .13, .36).rotation.y = -x; }
+    p(G.box, 0x111216, .08, 1.14, .55, .1, .14, .85); p(G.box, 0x7a4a25, .08, 1.12, .32, .11, .12, .26);
+    shape(G.cyl, 0x4a402c, 0, .02, 0, .45, .02, .45, this.g);
+    const tag = shape(G.cone, 0, 0, 2.3, 0, .14, .24, .14, this.g); tag.rotation.x = Math.PI; tag.material = new THREE.MeshBasicMaterial({ color: 0xff2d2d });
     scene.add(this.g); this.spawn();
   }
   spawn() { do this.g.position.copy(rnd()); while (!free(this.g.position.x, this.g.position.z)); this.g.rotation.set(0, 0, 0); this.hp = 100; this.dead = 0; this.state = 'patrol'; this.alert = 0; }

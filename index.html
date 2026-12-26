@@ -1,31 +1,8 @@
 <!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Warzone FPS</title>
-<style>
-*{box-sizing:border-box;margin:0}body{overflow:hidden;font:700 16px "Roboto Condensed",Arial Narrow,sans-serif;color:#fff;user-select:none}
-.p{position:fixed;background:#101722cc;padding:8px 14px;border-radius:4px}
-#top{top:10px;left:50%;transform:translateX(-50%);font-size:22px}#obj{top:14px;left:14px;border-left:4px solid #ffc414}
-#vit{left:14px;bottom:14px;font-size:26px}#ammo{right:14px;bottom:14px;font-size:30px;text-align:right}
-#map{position:fixed;right:14px;top:14px;border-radius:4px;background:#101722cc}
-#cross{position:fixed;left:50%;top:50%;width:22px;height:22px;margin:-11px;background:linear-gradient(#fff,#fff) center/2px 100% no-repeat,linear-gradient(#fff,#fff) center/100% 2px no-repeat}
-#hurt{position:fixed;inset:0;box-shadow:inset 0 0 140px #e11;opacity:0;pointer-events:none}
-#menu{position:fixed;inset:0;background:linear-gradient(90deg,#0a0f18 25%,#0a0f1844);padding:8vh 7vw;display:flex;flex-direction:column;gap:12px;align-items:flex-start}
-h1{font:italic 900 clamp(48px,9vw,96px)/.85 Impact,sans-serif}h1 b{display:block;color:#e02d2d}
-button{font:inherit;font-size:22px;width:260px;padding:12px;border:0;background:#ffc414;color:#111;cursor:pointer;text-align:left}
-#touch{display:none}canvas{touch-action:none}
-body{touch-action:none}#menu{overflow:auto;touch-action:pan-y;z-index:5}
-#touch div{position:fixed;width:58px;height:58px;border-radius:50%;background:#10172299;border:2px solid #fff8;display:grid;place-items:center;font-size:12px;touch-action:none;margin-right:env(safe-area-inset-right)}
-#touch #joy{left:calc(24px + env(safe-area-inset-left));bottom:24px;width:130px;height:130px}
-#touch #knob{position:absolute;width:54px;height:54px;background:#fff9;pointer-events:none}
-#touch #fire{right:70px;bottom:46px;width:88px;height:88px;background:#c62828bb;font-size:16px}
-#jump{right:12px;bottom:132px}#aim{right:88px;bottom:148px}#rel{right:172px;bottom:96px}#duck{right:172px;bottom:22px}#nade{right:172px;bottom:170px}#pause{left:50%;top:52px}
-#touch #pause{width:40px;height:40px;margin-left:-20px}#rot{display:none}
-@media (pointer:coarse){.on #touch{display:block}#vit{top:60px;bottom:auto;font-size:18px}#ammo{left:50%;right:auto;transform:translateX(-50%);font-size:20px;bottom:8px;white-space:nowrap}
-#obj{font-size:12px}#top{font-size:15px;white-space:nowrap}#map{width:100px;height:100px}
-#menu{padding:12px 6vw;gap:8px}h1{font-size:44px}h1 b{display:inline}button{padding:8px 12px;flex:none}#keys{display:none}}
-@media (pointer:coarse) and (orientation:portrait){#rot{display:grid;position:fixed;inset:0;z-index:9;background:#0a0f18;place-items:center;font-size:22px}}
-</style>
+
 <div class="p" id="top"></div><div class="p" id="obj">Objectif : éliminez 15 ennemis</div><canvas id="map" width="150" height="150"></canvas>
-<div class="p" id="vit"></div><div class="p" id="ammo"></div><i id="cross"></i><div id="hurt"></div>
-<div id="touch"><div id="joy"><div id="knob"></div></div><div id="fire">TIR</div><div id="jump">SAUT</div><div id="aim">VISER</div><div id="rel">RECH.</div><div id="duck">BAS</div><div id="nade">GREN.</div><div id="pause">II</div></div>
+<div class="p" id="vit"></div><div class="p" id="ammo"></div><i id="cross"></i><div id="hurt"></div><div id="hit">✕</div><div id="feed"></div>
+<div id="touch"><div id="fire2" aria-label="fire2"><svg viewBox="0 0 24 24"><path d="M4 17l9-9c2-2 6-4 7-4 0 1-2 5-4 7l-9 9z"/></svg></div><div id="joy"><div id="knob"></div></div><div id="fire" aria-label="fire"><svg viewBox="0 0 24 24"><path d="M4 17l9-9c2-2 6-4 7-4 0 1-2 5-4 7l-9 9z"/></svg></div><div id="jump" aria-label="jump"><svg viewBox="0 0 24 24"><path d="M12 3l7 8h-4v5H9v-5H5zM7 19h10v2H7z"/></svg></div><div id="aim" aria-label="aim"><svg viewBox="0 0 24 24"><path d="M11 2h2v7h-2zm0 13h2v7h-2zM2 11h7v2H2zm13 0h7v2h-7z"/></svg></div><div id="rel" aria-label="rel"><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 8 8h-3a5 5 0 1 1-5-5v3l6-4.500L12 1z"/></svg></div><div id="duck" aria-label="duck"><svg viewBox="0 0 24 24"><path d="M5 5l7 6 7-6v4l-7 6-7-6zm0 12h14v3H5z"/></svg></div><div id="nade" aria-label="nade"><svg viewBox="0 0 24 24"><circle cx="11" cy="15" r="7"/><path d="M8 4h7v4H8zm7 0l5 4-2 2-3-4z"/></svg></div><div id="pause">II</div></div>
 <div id="rot">Tourne ton téléphone en paysage</div>
 <div id="menu"><h1>WARZONE <b>FPS</b></h1><p id="msg">Deathmatch contre l'IA</p><button id="play">▶ JOUER</button>
 <label>Sensibilité <input id="sens" type="range" min="0.5" max="4" step="0.1" value="2"></label>
