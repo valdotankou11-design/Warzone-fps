@@ -3,7 +3,7 @@ import type { PlayerStateManager } from './playerstate';
 import type { RespawnManager } from './respawn';
 export class DeathSystem {
   deaths = 0; killer = '';
-  constructor(private state: PlayerStateManager, private respawn: RespawnManager, private maxDeaths: number) {}
+  constructor(private state: PlayerStateManager, private respawn: RespawnManager, public maxDeaths: number) {}
   get final() { return this.deaths >= this.maxDeaths; }
   die(killer: string) {
     if (!this.state.to('DEAD')) return false;

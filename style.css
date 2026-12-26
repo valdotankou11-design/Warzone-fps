@@ -63,3 +63,22 @@ body.dead #touch{z-index:5}body.dead #touch>div:not(#pause){display:none}
 body:not(.on) #death,body:not(.on) #dmg{display:none}
 @media (pointer:coarse){#vit{width:160px;font-size:13px;padding:5px 8px}.bar{height:5px;margin:1px 0 2px}#respawnkey{display:none}#death{gap:6px}.dir{top:-90px;transform-origin:45px 90px}}
 @media (pointer:coarse){body.dead #touch #pause{left:auto;right:12px;top:12px;margin:0}.swap #touch #pause{transform:scaleX(1)}}
+/* ───── Missions et objectifs (Mission 5) ───── */
+#obj{max-width:300px;line-height:1.35}#mname{color:#ffc414}#mprog{font-size:14px;opacity:.85}#mprog:empty{display:none}
+#obj .bar i{background:#ffc414;width:0}#obj .bar{margin:4px 0 2px}#msec{font-size:12px;opacity:.75;white-space:pre-line}
+#notice{position:fixed;left:50%;top:18%;transform:translateX(-50%);text-align:center;pointer-events:none;opacity:0;transition:opacity .25s;text-shadow:0 2px 4px #000;white-space:nowrap}
+#notice.show{opacity:1}#notice b{display:block;font:italic 900 30px/1.1 Impact,sans-serif;color:#ffc414;letter-spacing:1px}
+#msg{white-space:pre-line}
+#missions{display:flex;flex-wrap:wrap;gap:8px}
+#missions button{width:190px;font-size:13px;padding:8px 10px;background:#101722ee;color:#fff;border:2px solid #ffffff33;border-radius:4px;display:flex;flex-direction:column;gap:2px}
+#missions button b{font-size:15px;color:#ffc414}#missions button small{opacity:.7}
+#missions button.sel{border-color:#ffc414;background:#2a2a18ee}#missions button:disabled{opacity:.45;cursor:default}
+body.dead #notice,body:not(.on) #notice{display:none}
+@media (pointer:coarse){
+  #obj{top:6px;left:8px;width:200px;padding:4px 8px;font-size:11px;line-height:1.25}
+  #mgoal,#mprog{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#mprog{font-size:11px}#msec{display:none}#obj .bar{height:3px;margin:2px 0 0}
+  #top{left:auto;right:125px;transform:none;top:8px;font-size:12px;padding:6px 8px}
+  #vit{top:64px}#notice{top:100px}#notice b{font-size:20px}#notice span{font-size:12px}
+  #feed{top:115px;right:14px}
+  #missions{flex-wrap:nowrap;max-width:100%;overflow-x:auto;touch-action:pan-x pan-y}#missions button{width:170px;flex:none;font-size:12px}
+}

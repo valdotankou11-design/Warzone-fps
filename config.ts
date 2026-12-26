@@ -15,7 +15,12 @@ export const PLAYER = {
   maxDeaths: 5,
 };
 export const WIN_KILLS = 15;
-export const SCORE = { kill: 100, headshot: 50 };
+export const SCORE = { kill: 100, headshot: 50, dangerous: 50, commander: 300, objective: 150, capture: 400, defense: 600, secondary: 250 };
+export const UNLOCK_ALL = false; // true : toutes les missions jouables immédiatement
+export const PICKUPS = [
+  { kind: 'ammo', x: -15, z: -18 }, { kind: 'ammo', x: -8, z: 10 }, { kind: 'ammo', x: 20, z: -2 },
+  { kind: 'armor', x: -20, z: -8 }, { kind: 'armor', x: -14, z: 13 }, { kind: 'nade', x: -10, z: 5 }, { kind: 'nade', x: 17, z: -12 },
+] as const;
 // armor = part des dégâts que l'armure intercepte ; wear = points d'armure usés par point absorbé
 export const DAMAGE_TYPES = {
   bullet: { armor: .5, wear: 1 },

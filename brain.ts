@@ -1,5 +1,6 @@
 // Cerveau des soldats : aucune dépendance au rendu (réutilisable en multijoueur)
 import { Health } from './health';
+import type { Order } from './objectives';
 export type Vec = { x: number; z: number };
 export type World = { free(x: number, z: number): boolean; los(a: Vec, b: Vec, h: number): boolean; covers: Vec[] };
 export type State = 'patrouille' | 'alerte' | 'combat' | 'recherche' | 'couverture' | 'repli' | 'mort';
@@ -31,11 +32,14 @@ export function findPath(w: World, from: Vec, to: Vec): Vec[] {
 }
 export class Brain {
   x = 0; z = 0; heading = 0; readonly health = new Health(); ammo = 0; state: State = 'patrouille'; home: Vec = { x: 0, z: 0 };
+  order: Order | null = null; bonus = 0; // consigne liée à l'objectif, difficulté de vague
   known: Vec | null = null; goal: Vec | null = null; path: Vec[] = []; sees = false; speed = 0; reloading = 0;
   private aware = 0; private think = Math.random() * .2; private plan = 0; private timer = 0; private cool = 1; private left = 0; private lost = 9;
   constructor(public kind: number) {}
   get c() { return CLASSES[this.kind]; }
-  spawn(p: Vec) { this.x = p.x; this.z = p.z; this.home = { ...p }; this.health.reset(this.c.hp); this.ammo = this.c.mag; this.state = 'patrouille'; this.known = this.goal = null; this.path = []; this.aware = this.reloading = this.timer = 0; this.lost = 9; this.sees = false; }
+  spawn(p: Vec) { this.x = p.x; this.z = p.z; this.home = { ...p }; this.health.reset(this.c.hp); this.ammo = this.c.mag; this.state = 'patrouille'; this.known = this.goal = null; this.path = []; this.aware = this.reloading = this.timer = 0; this.lost = 9; this.sees = false; this.order = null; this.bonus = 0; }
+  setOrder(o: Order | null) { this.order = o ? { ...o } : null; if (o) this.home = { x: o.x, z: o.z }; this.goal = null; this.path = []; }
+  retire() { this.state = 'mort'; this.speed = 0; this.sees = false; this.goal = this.known = null; this.path = []; }
   hear(p: Vec) { if (this.state === 'mort' || this.sees) return; this.known = { x: p.x + Math.random() * 4 - 2, z: p.z + Math.random() * 4 - 2 }; if (this.state === 'patrouille' || this.state === 'recherche') { this.state = 'alerte'; this.timer = 5; } }
   // réaction à un impact ; la perte de santé est faite par le DamageSystem
   react(from: Vec) {
@@ -61,7 +65,7 @@ export class Brain {
   // renvoie les dégâts infligés au joueur (0 = tir manqué), ou null si aucun tir
   update(dt: number, player: Vec & { alive: boolean }, w: World, squad: Brain[], level: number): number | null {
     if (this.state === 'mort') return null;
-    const L = LEVELS[level], c = this.c; let shot: number | null = null;
+    const L = LEVELS[Math.min(LEVELS.length - 1, level + this.bonus)], c = this.c, o = this.order; let shot: number | null = null;
     this.cool -= dt; this.plan -= dt; this.timer -= dt;
     if (this.reloading > 0 && (this.reloading -= dt) <= 0) this.ammo = c.mag;
     if ((this.think -= dt) <= 0) {
@@ -81,10 +85,14 @@ export class Brain {
     if (!this.sees) this.lost += dt;
     const k = this.known;
     if (this.state === 'patrouille') {
-      if (!this.goal || dist(this, this.goal) < 1.5 || (!this.path.length && this.plan > 0)) { const r = this.kind === 3 ? 4 : 14; this.go({ x: this.home.x + (Math.random() - .5) * r * 2, z: this.home.z + (Math.random() - .5) * r * 2 }); if (!w.free(this.goal!.x, this.goal!.z)) this.goal = null; }
-    } else if (this.state === 'alerte') { this.goal = null; this.path = []; if (this.timer <= 0) this.state = 'recherche', this.timer = 12; }
+      if (!this.goal || dist(this, this.goal) < 1.5 || (!this.path.length && this.plan > 0)) { const r = o ? o.r * .6 : this.kind === 3 ? 4 : 14; this.go({ x: this.home.x + (Math.random() - .5) * r * 2, z: this.home.z + (Math.random() - .5) * r * 2 }); if (!w.free(this.goal!.x, this.goal!.z)) this.goal = null; }
+    } else if (this.state === 'alerte') { // les assaillants avancent même en alerte, les autres s'arrêtent pour guetter
+      if (o?.type === 'attack') { if (dist(this, o) > o.r * .7) this.go(o); } else { this.goal = null; this.path = []; }
+      if (this.timer <= 0) this.state = 'recherche', this.timer = 12; }
     else if (this.state === 'recherche') {
-      if (k && this.kind !== 3) this.go(k);
+      // un soldat en consigne ne poursuit pas loin de son objectif
+      if (o && (o.type === 'attack' || (k && dist(k, o) > o.r + 8))) this.go(o);
+      else if (k && this.kind !== 3) this.go(k);
       if (!k || this.timer <= 0 || dist(this, k) < 2) { this.state = 'patrouille'; this.known = this.goal = null; }
     } else if (this.state === 'combat' && k) {
       const d = dist(this, k);
@@ -93,7 +101,9 @@ export class Brain {
         this.timer = 1 + Math.random() * 1.5;
         const to = (d - c.range) * L.smart, side = (Math.random() - .5) * 8, ux = (k.x - this.x) / (d || 1), uz = (k.z - this.z) / (d || 1);
         const p = { x: this.x + ux * to - uz * side, z: this.z + uz * to + ux * side };
-        if (this.kind === 3 && dist(p, this.home) > 9) this.go(this.home); else if (w.free(p.x, p.z)) this.go(p);
+        if (o?.type === 'attack' && dist(this, o) > o.r && (this.kind !== 1 || d > 14)) this.go(o); // avancer en tirant
+        else if ((o?.type === 'hold' && dist(p, o) > o.r + 3) || (o?.type === 'attack' && dist(this, o) <= o.r && dist(p, o) > o.r)) this.go(o);
+        else if (!o && this.kind === 3 && dist(p, this.home) > 9) this.go(this.home); else if (w.free(p.x, p.z)) this.go(p);
       }
     } else if ((this.state === 'couverture' || this.state === 'repli') && k) {
       if (!this.goal) this.go(this.hide(w, k, squad, this.state === 'repli') ?? { x: this.x * 2 - k.x, z: this.z * 2 - k.z });
@@ -114,7 +124,7 @@ export class Brain {
       if (this.plan <= 0) { this.plan = .8 + Math.random() * .4; this.path = findPath(w, this, this.goal); }
       const n = this.path[0];
       if (n) {
-        const d = dist(this, n), v = c.speed * (this.state === 'patrouille' ? .45 : 1), step = Math.min(d, v * dt);
+        const d = dist(this, n), v = c.speed * (this.state === 'patrouille' && !(o?.type === 'attack' && dist(this, o) > o.r) ? .45 : 1), step = Math.min(d, v * dt);
         if (d < .15) this.path.shift();
         else { this.x += (n.x - this.x) / d * step; this.z += (n.z - this.z) / d * step; this.speed = v; if (!this.sees) this.heading = Math.atan2(n.x - this.x, n.z - this.z); }
       }

@@ -5,7 +5,12 @@ export class Arsenal {
   constructor() { this.reset(); }
   get w() { return weapons[this.i]; }
   reset() { this.ammo = weapons.map(w => w.mag); this.res = weapons.map(w => w.res); this.i = this.cool = this.reloading = this.switching = 0; }
-  refill() { this.res = weapons.map(w => w.res); }
+  // share = fraction de la réserve maximale ; false si tout est déjà plein
+  refill(share = 1) {
+    let got = false;
+    this.res = this.res.map((n, i) => { const v = Math.min(weapons[i].res, n + Math.ceil(weapons[i].res * share)); if (v > n) got = true; return v; });
+    return got;
+  }
   select(n: number) { n = (n + weapons.length) % weapons.length; if (n === this.i) return; this.i = n; this.reloading = 0; this.switching = .35; }
   reload() { if (this.reloading > 0 || !this.res[this.i] || this.ammo[this.i] >= this.w.mag) return false; this.reloading = this.w.rel; return true; }
   fire(): 'shot' | 'empty' | 'wait' {

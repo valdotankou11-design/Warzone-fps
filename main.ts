@@ -7,12 +7,23 @@ import './buildings';
 import './vehicles';
 import { bake, animateProps } from './props';
 import { Enemy, free, noise, lineOfSight } from './enemy';
+import { EventManager } from './events';
+import { Battlefield, Installation } from './battlefield';
+import { MissionManager } from './missions';
+import { MissionSystem } from './missionsystem';
+import { MISSIONS } from './missiondata';
+import { ScoreManager } from './score';
+import { RewardManager } from './rewards';
+import { SupplyManager, LABELS, Owner } from './supplies';
+import { createPickups } from './pickups';
+import { ObjectiveHUD } from './objectivehud';
+import { bindDirector } from './director';
 import { createViewmodel } from './viewmodel';
 import { hitmarker, feed } from './effects';
 import { settings } from './settings';
 import { Arsenal } from './arsenal';
 import { input, touch, clearInput, bindControls } from './controls';
-import { PLAYER, WIN_KILLS, SCORE, SPAWNS, MEDKITS, MEDKIT, HAZARDS } from './config';
+import { PLAYER, WIN_KILLS, UNLOCK_ALL, PICKUPS, SPAWNS, MEDKITS, MEDKIT, HAZARDS } from './config';
 import { Health } from './health';
 import { Armor } from './armor';
 import { applyDamage, Damageable, DamageEvent, DamageResult, DamageType, Point, Source } from './damage';
@@ -31,14 +42,22 @@ const resize = () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = i
 addEventListener('resize', resize); resize();
 const view = createViewmodel(cam);
 bake();
-const supplies = [[-3, 30], [-18, -12]].map(([x, z]) => { box(x, z, 1.4, .8, 1, 0x3f5a2c); box(x, z, 1.42, .15, 1.02, 0xffc414, .35, false); return new THREE.Vector3(x, 0, z); });
+const supplies = new SupplyManager();
+for (const [x, z] of [[-3, 30], [-18, -12]]) { box(x, z, 1.4, .8, 1, 0x3f5a2c); box(x, z, 1.42, .15, 1.02, 0xffc414, .35, false); supplies.add('station', x, z, 1, 45); }
+for (const p of PICKUPS) supplies.add(p.kind, p.x, p.z, 1, 40);
+const updatePickups = createPickups(supplies);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
 renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
 
-const guns = new Arsenal(), enemies = Array.from({ length: 7 }, (_, i) => new Enemy(i));
+const events = new EventManager(), field = new Battlefield(events), enemies = field.enemies, guns = new Arsenal();
+const store = (() => { try { return localStorage; } catch { return undefined; } })();
+const rewards = new RewardManager(store), missions = new MissionManager(MISSIONS, rewards.profile.completed, UNLOCK_ALL);
+const score = new ScoreManager(events), objectiveHud = new ObjectiveHUD(events);
+let mission: MissionSystem | null = null, selected = 'dm', running = '';
+bindDirector(events, field, () => mission);
 const pos = new THREE.Vector3(), ray = new THREE.Raycaster();
 const grenades: { m: THREE.Mesh; v: THREE.Vector3; t: number }[] = [];
-let kills = 0, score = 0, nades = 2, time = 0, vy = 0, y = 0, over = false, started = false, ending = 0, fall = 0;
+let nades = 2, time = 0, vy = 0, y = 0, over = false, started = false, ending = 0, fall = 0;
 const health = new Health(PLAYER.maxHealth), armor = new Armor(PLAYER.maxArmor, PLAYER.startArmor);
 const state = new PlayerStateManager(), respawner = new RespawnManager(state, PLAYER, spawn), death = new DeathSystem(state, respawner, PLAYER.maxDeaths);
 const healing = new HealingSystem(); for (const m of MEDKITS) healing.add(m.x, m.z, MEDKIT);
@@ -67,38 +86,69 @@ function die(source: Source) {
   if (!death.die(name)) return;
   deathSpot = { x: pos.x, z: pos.z }; fall = 0; vy = 0;
   clearInput(); guns.reloading = 0; guns.switching = 0;
-  if (death.final) ending = 3;
+  mission?.playerDied();
+  if (death.final && !mission) ending = 3;
 }
 const hurt = (source: Source, amount: number, type: DamageType, point: Point) => applyDamage({ source, target: player, amount, type, point });
 // place le joueur et remet caméra, vitals et capacités à neuf
 function place(p: Spot) {
   pos.set(p.x, 0, p.z); y = vy = fall = 0;
-  health.reset(); armor.reset();
-  guns.reset(); nades = 2; clearInput(); feedback.reset(); view.reset();
+  health.reset(); armor.reset(rewards.has('armor') ? armor.max : armor.start);
+  guns.reset(); nades = rewards.has('grenade') ? 3 : 2; clearInput(); feedback.reset(); view.reset();
   cam.rotation.set(0, Math.atan2(p.x, p.z), 0); // regard vers le centre de la carte
   cam.position.set(p.x, 1.65, p.z); cam.fov = 75; cam.updateProjectionMatrix();
 }
 function spawn() {
-  const alive = enemies.filter(e => !e.dead);
+  const alive = field.active.filter(e => !e.dead);
   place(chooseSpawn(SPAWNS, alive, p => free(p.x, p.z), lineOfSight, deathSpot));
   for (const e of alive) e.forget();
 }
+// accès des objectifs au terrain
+const bridge = {
+  player: () => ({ x: pos.x, z: pos.z, alive: state.canAct }),
+  soldiers: () => field.active.map(e => ({ x: e.x, z: e.z, dead: e.dead > 0, tag: e.tag })),
+  spawn: (u: Parameters<Battlefield['spawn']>[0]) => field.spawn(u),
+  installation: (id: string) => field.installation(id),
+};
 function reset() {
-  kills = score = time = ending = 0; over = false; started = true; deathSpot = undefined;
-  state.reset(); respawner.reset(); death.reset(); healing.reset();
+  time = ending = 0; over = false; started = true; deathSpot = undefined; running = selected; mission = null;
+  state.reset(); respawner.reset(); death.reset(); healing.reset(); supplies.reset(); score.newMission(); objectiveHud.clear();
   for (const g of grenades) g.m.removeFromParent(); grenades.length = 0;
-  place(SPAWNS[0]); enemies.forEach(e => e.spawn(pos));
+  const m = missions.get(selected);
+  field.load(m ? m.steps.flatMap(s => s.type === 'defend' || s.type === 'destroy' ? [s.target] : []) : []);
+  death.maxDeaths = m?.maxDeaths ?? PLAYER.maxDeaths;
+  place(m?.start ?? SPAWNS[0]);
+  if (!m) return enemies.slice(0, 7).forEach(e => e.spawn(pos));
+  missions.start(m.id); mission = new MissionSystem(m, bridge, events);
 }
 function damage(e: Enemy, d: number, type: DamageType, point: Point, multiplier = 1, weapon = guns.w.name) {
   const r = applyDamage({ source: { name: 'Vous', weapon }, target: e, amount: d, type, point, multiplier });
   if (!r?.killed) return;
-  const head = multiplier > 1; kills++; score += SCORE.kill + (head ? SCORE.headshot : 0);
-  feed(`Vous ➤ ${e.kind} (${weapon}${head ? ', tête' : ''})`);
-  if (kills >= WIN_KILLS) end('VICTOIRE !');
+  const head = multiplier > 1;
+  events.emit('enemy-killed', { kind: e.kind, weapon, head, commander: e.commander, team: 'alpha' });
+  feed(`Vous ➤ ${e.commander ? 'Commandant' : e.kind} (${weapon}${head ? ', tête' : ''})`);
+  if (e.commander) mission?.commanderKilled();
+  if (Math.random() < .35) supplies.drop(e.x, e.z);
+  if (!mission && score.kills >= WIN_KILLS) end('VICTOIRE !');
 }
-function end(t: string) {
-  if (over) return; over = true;
-  document.exitPointerLock(); setPlaying(false); $('msg').textContent = `${t} Score ${score} : ${kills} éliminations, ${death.deaths} morts`; $('play').textContent = 'REJOUER';
+const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+function end(title: string) {
+  if (over) return; over = true; document.exitPointerLock();
+  let lines = `${title}\nScore ${score.total} · ${score.kills} éliminations · ${death.deaths} morts · ${clock(time)}`;
+  if (mission) {
+    const m = mission.mission, won = mission.status === 'COMPLETED';
+    missions.finish(m.id, won);
+    if (won) {
+      const g = rewards.grant(m.id, m.reward, score.mission); score.add(g.points);
+      lines = `MISSION TERMINÉE\nScore de mission ${score.mission} (prime ${g.points}) · ${score.kills} éliminations\n${score.objectives} objectifs · ${clock(mission.time)} · Récompense : ${g.label}`;
+      const next = missions.missions.find(n => n.requires === m.id && missions.statusOf(n.id) === 'AVAILABLE'); if (next) selected = next.id;
+    } else lines = `MISSION ÉCHOUÉE : ${mission.reason}\n${lines.split('\n')[1]}`;
+  }
+  running = ''; setPlaying(false); $('msg').textContent = lines; showMenu();
+}
+function showMenu() {
+  objectiveHud.menu(missions, selected, id => { selected = id; showMenu(); });
+  $('play').textContent = !over && started && running === selected ? '▶ REPRENDRE' : over && !mission ? 'REJOUER' : '▶ JOUER';
 }
 // matière touchée : couleur de l'éclat et son
 function surface(m: any, py: number): [number, number] {
@@ -114,12 +164,14 @@ function fire() {
   if (shot !== 'shot') return;
   respawner.protection = 0;
   sound(g.name === 'Pistolet' ? 500 : 250);
-  const s = g.spread * (input.aiming ? .3 : 1), targets = [...solids, ...enemies.filter(e => !e.dead).map(e => e.g)];
+  const s = g.spread * (input.aiming ? .3 : 1), targets = [...solids, ...field.installations.filter(i => i.g.visible).map(i => i.g), ...field.active.filter(e => !e.dead).map(e => e.g)];
   for (let i = 0; i < g.pellets; i++) {
     ray.setFromCamera(new THREE.Vector2((Math.random() - .5) * s * 2, (Math.random() - .5) * s * 2), cam); ray.far = g.range;
     const h = ray.intersectObjects(targets, true)[0]; if (!h) continue;
     const e = h.object.userData.enemy as Enemy | undefined;
     if (e && !e.dead) { hitmarker(h.point.y > 1.5); damage(e, g.dmg, 'bullet', h.point, h.point.y > 1.5 ? 2 : h.point.y < .8 ? .7 : 1); }
+    const t = h.object.userData.target as Installation | undefined;
+    if (t?.hostile) { hitmarker(false); applyDamage({ source: { name: 'Vous', weapon: g.name }, target: t, amount: g.dmg, type: 'bullet', point: h.point }); }
     const [color, tone] = e ? [0xaa1111, 140] : surface(h.object, h.point.y);
     const p = box(h.point.x, h.point.z, .1, .1, .1, color, h.point.y - .05, false); setTimeout(() => p.removeFromParent(), 250);
     if (!i) setTimeout(() => sound(tone, .05), 40);
@@ -131,12 +183,18 @@ function throwNade() {
   if (!nades || !state.canAct) return; nades--; respawner.protection = 0; const m = box(pos.x, pos.z, .2, .2, .2, 0x2f4a22, cam.position.y, false);
   grenades.push({ m, t: 2, v: cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(16).add(new THREE.Vector3(0, 4, 0)) });
 }
-const nearSupply = () => supplies.some(s => Math.hypot(s.x - pos.x, s.z - pos.z) < 2.5);
+// ce que le joueur peut recevoir du ravitaillement
+const owner: Owner = {
+  ammo: share => { const got = guns.refill(share); if (got) sound(500, .1); return got; },
+  armor: n => { if (armor.value >= armor.max) return false; armor.reset(armor.value + n); return true; },
+  grenades: n => { if (nades >= 4) return false; nades = Math.min(4, nades + n); return true; },
+};
 function interact() {
   if (!state.canAct) return;
   const kit = healing.near(pos.x, pos.z);
   if (kit && health.hp < health.max) { feed(`Soins : +${Math.ceil(healing.use(kit, health))} PV`); sound(900, .25); return; }
-  if (!nearSupply()) return; guns.refill(); nades = 2; armor.reset(Math.max(armor.value, armor.start)); feed('Ravitaillement effectué'); sound(700, .2);
+  const item = supplies.near(pos.x, pos.z);
+  if (item && supplies.use(item, owner)) { feed(`${LABELS[item.kind]} récupéré`); sound(700, .2); }
 }
 function look(dx: number, dy: number) {
   if (!state.canAct) return;
@@ -145,10 +203,10 @@ function look(dx: number, dy: number) {
 }
 function setPlaying(on: boolean) {
   input.playing = on; $('menu').style.display = on ? 'none' : 'flex'; document.body.classList.toggle('on', on); $('scope').style.display = 'none'; clearInput();
-  if (!on && !over) { $('msg').textContent = 'Jeu en pause'; $('play').textContent = '▶ REPRENDRE'; }
+  if (!on && !over) { $('msg').textContent = mission ? `Jeu en pause\n${mission.objective.step.title}\n${mission.mission.secondary.map(x => `• ${x.title}`).join('  ')}` : 'Jeu en pause'; showMenu(); }
 }
 $('play').onclick = () => {
-  audio ??= new AudioContext(); if (over || !started) reset();
+  audio ??= new AudioContext(); if (over || !started || running !== selected) reset();
   if (!touch) return renderer.domElement.requestPointerLock();
   setPlaying(true); document.documentElement.requestFullscreen?.().then(() => (screen.orientation as any).lock?.('landscape')).catch(() => {});
 };
@@ -161,7 +219,7 @@ addEventListener('keydown', e => { if (input.playing && !e.repeat && !death.fina
 // aide à la visée tactile
 function assist(dt: number) {
   const aim = cam.getWorldDirection(new THREE.Vector3()); let best = .1, dir: THREE.Vector3 | null = null;
-  for (const e of enemies) {
+  for (const e of field.active) {
     if (e.dead) continue; const d = e.g.position.clone().setY(1.3).sub(cam.position), dist = d.length(), a = aim.angleTo(d.normalize());
     if (a >= best) continue; ray.set(cam.position, d); ray.far = dist;
     if (!ray.intersectObjects(solids, false).length) { best = a; dir = d; }
@@ -170,26 +228,28 @@ function assist(dt: number) {
   cam.rotation.y += Math.atan2(Math.sin(yaw), Math.cos(yaw)) * k; cam.rotation.x += (Math.asin(dir.y) - cam.rotation.x) * k;
 }
 const ctx = $('map').getContext('2d');
-function hud() {
+function hud(dt: number) {
   const i = guns.i;
-  $('top').textContent = `Score ${score}  |  Élim. ${kills}/${WIN_KILLS}  |  ${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}  |  Morts ${death.deaths}/${PLAYER.maxDeaths}`;
+  $('top').textContent = `Score ${score.total}  |  ${mission ? `Élim. ${score.kills}` : `Élim. ${score.kills}/${WIN_KILLS}`}  |  ${clock(time)}  |  Morts ${death.deaths}/${death.maxDeaths}`;
+  objectiveHud.update(dt, mission, `Éliminez ${WIN_KILLS} ennemis`);
   healthHud.vitals(health, armor, respawner.protection > 0);
-  healthHud.death({ state: state.state, timer: respawner.timer, killer: death.killer, score, kills, deaths: death.deaths, max: PLAYER.maxDeaths, final: death.final });
+  healthHud.death({ state: state.state, timer: respawner.timer, killer: death.killer, score: score.total, kills: score.kills, deaths: death.deaths, max: death.maxDeaths, final: death.final });
   $('ammo').textContent = guns.reloading > 0 ? `Rechargement… ${guns.reloading.toFixed(1)} s` : `${guns.w.name}  ${guns.ammo[i]} / ${guns.res[i]}  G:${nades}`;
-  const kit = state.canAct ? healing.near(pos.x, pos.z) : undefined, full = health.hp >= health.max, supply = state.canAct && nearSupply();
-  $('use').style.visibility = supply || (kit && !full) ? 'visible' : 'hidden';
+  const kit = state.canAct ? healing.near(pos.x, pos.z) : undefined, full = health.hp >= health.max, item = state.canAct ? supplies.near(pos.x, pos.z) : undefined;
+  $('use').style.visibility = item || (kit && !full) ? 'visible' : 'hidden';
   const key = touch ? 'bouton E' : 'touche E';
-  $('hint').textContent = kit && !full ? `Trousse de soins (+${kit.amount}) : ${key}` : supply ? `Ravitaillement : ${key}` : kit ? 'Santé déjà au maximum' : !guns.ammo[i] && !guns.res[i] ? 'Plus de munitions' : '';
+  $('hint').textContent = kit && !full ? `Trousse de soins (+${kit.amount}) : ${key}` : item ? `${LABELS[item.kind]} : ${key}` : kit ? 'Santé déjà au maximum' : !guns.ammo[i] && !guns.res[i] ? 'Plus de munitions' : '';
   document.body.classList.toggle('aim', input.aiming); $('run').classList.toggle('active', input.sprint);
   $('aim').classList.toggle('active', input.aiming); $('duck').classList.toggle('active', !!input.keys.KeyC);
   ctx.clearRect(0, 0, 150, 150);
   const dot = (x: number, z: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(72 + x * 1.8, 72 + z * 1.8, 5, 5); };
   for (const b of boxes) if (b.max.y > 2.5 && b.max.x - b.min.x < 20 && b.max.z - b.min.z < 20) { ctx.fillStyle = '#8886'; ctx.fillRect(75 + b.min.x * 1.8, 75 + b.min.z * 1.8, (b.max.x - b.min.x) * 1.8, (b.max.z - b.min.z) * 1.8); }
-  for (const e of enemies) if (!e.dead && e.alert > 0) dot(e.g.position.x, e.g.position.z, '#f33');
+  for (const e of field.active) if (!e.dead && (e.alert > 0 || e.tag || e.commander)) dot(e.g.position.x, e.g.position.z, e.commander ? '#ffc414' : '#f33');
+  if (mission) { const a = mission.objective.step.at; ctx.strokeStyle = '#ffc414'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(75 + a.x * 1.8, 75 + a.z * 1.8, 7, 0, 7); ctx.stroke(); }
   dot(pos.x, pos.z, '#3cf');
 }
 function update(dt: number) {
-  time += dt; guns.tick(dt); state.tick(dt); respawner.tick(dt); healing.tick(dt);
+  time += dt; guns.tick(dt); state.tick(dt); respawner.tick(dt); healing.tick(dt); supplies.tick(dt, pos.x, pos.z, state.canAct ? owner : undefined);
   if (ending > 0 && (ending -= dt) <= 0) return end('DÉFAITE');
   const alive = state.canAct, k = input.keys, crouch = k.KeyC || k.ControlLeft;
   const f = +!!k.KeyW - +!!k.KeyS - input.jy, r = +!!k.KeyD - +!!k.KeyA + input.jx;
@@ -216,23 +276,33 @@ function update(dt: number) {
   view.update(dt, guns.i, guns.w.len, input.aiming, moving ? (sprint ? 8 : 5) : .4, guns.reloading > 0, guns.switching / .35, sprint);
   const scoped = alive && input.aiming && guns.i === 2 && guns.reloading <= 0;
   cam.children.forEach(c => c.visible = alive && !scoped); $('scope').style.display = scoped ? 'block' : 'none';
-  animateProps(time); updateMedkits(time); cam.updateMatrixWorld();
+  animateProps(time); updateMedkits(time); updatePickups(time); cam.updateMatrixWorld();
   for (const e of enemies) e.update(dt, cam.position, state.canAct, d => { sound(160, .08); if (d) hurt({ name: e.name }, d, 'bullet', { x: e.x, y: 1.3, z: e.z }); });
+  for (const e of field.active) if (!e.dead && e.spotted()) events.emit('enemy-detected', { x: e.x, z: e.z });
   for (let i = grenades.length - 1; i >= 0; i--) {
     const n = grenades[i]; n.v.y -= 15 * dt;
     const next = n.m.position.clone().addScaledVector(n.v, dt);
     if (next.y < .1 || boxes.some(b => b.containsPoint(next))) n.v.multiplyScalar(-.35); else n.m.position.copy(next);
     if ((n.t -= dt) > 0) continue;
     const at = n.m.position;
-    for (const e of enemies) if (e.g.position.distanceTo(at) < 6) damage(e, 120, 'grenade', at, 1, 'Grenade');
+    for (const e of field.active) if (e.g.position.distanceTo(at) < 6) damage(e, 120, 'grenade', at, 1, 'Grenade');
+    field.blast(at.x, at.z, 200, 'Grenade');
     if (cam.position.distanceTo(at) < 5) hurt(player, 60, 'grenade', at);
     sound(90, .6); noise(n.m.position.x, n.m.position.z, 45); n.m.removeFromParent(); grenades.splice(i, 1);
+  }  if (mission && !over) {
+    mission.update(dt);
+    if (mission.status !== 'ACTIVE') { // échec par mort : on laisse voir l'écran de mort
+      if (mission.status === 'COMPLETED' || state.canAct) return end('');
+      if (ending <= 0) ending = 3;
+    }
+    const o = mission.objective.step; field.mark(o.at, o.r);
   }
+
 }
-place(SPAWNS[0]);
+place(SPAWNS[0]); showMenu();
 let last = performance.now();
 renderer.setAnimationLoop((now: number) => {
   const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now;
-  if (input.playing && !over) { update(dt); if (!over) hud(); }
+  if (input.playing && !over) { update(dt); if (!over) hud(dt); }
   renderer.render(scene, cam);
 });
