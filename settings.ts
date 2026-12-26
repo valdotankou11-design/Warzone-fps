@@ -2,6 +2,7 @@
 const defs: [string, string, number, number, number][] = [ // clé, libellé, min, max, défaut
   ['sens', 'Sensibilité caméra', .5, 4, 2], ['ads', 'Sensibilité visée', .2, 1.5, .7], ['vol', 'Volume', 0, 1, .5],
   ['size', 'Taille des boutons', .8, 1.2, 1], ['opacity', 'Opacité des boutons', .3, 1, .9],
+  ['hd', 'Haute résolution', 0, 1, 1],
   ['invert', 'Inverser la vue verticale', 0, 1, 0], ['swap', 'Commandes en miroir', 0, 1, 0],
   ['diff', 'Difficulté (facile → difficile)', 1, 3, 2]];
 export const settings: Record<string, number> = {};

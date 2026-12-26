@@ -18,6 +18,7 @@ import { SupplyManager, LABELS, Owner } from './supplies';
 import { createPickups } from './pickups';
 import { ObjectiveHUD } from './objectivehud';
 import { PlayerManager, LocalPlayer, NetworkManager, NET } from './net';
+import { buildShell, menuScene, record } from './shell';
 import { Online } from './online';
 import { Arena } from './arena';
 import { bindDirector } from './director';
@@ -175,6 +176,8 @@ function end(title: string) {
       const next = missions.missions.find(n => n.requires === m.id && missions.statusOf(n.id) === 'AVAILABLE'); if (next) selected = next.id;
     } else lines = `MISSION ÉCHOUÉE : ${mission.reason}\n${lines.split('\n')[1]}`;
   }
+  const mine = arena.match?.fighters[0];
+  record(arena.match ? arena.match.winner : mission ? mission.status : title, mine ? mine.kills : score.kills, mine ? mine.deaths : death.deaths);
   if (arena.match) lines = arena.results();
   running = ''; setPlaying(false); $('msg').textContent = lines; showMenu();
 }
@@ -336,10 +339,16 @@ function update(dt: number) {
   }
 
 }
-place(SPAWNS[0]); showMenu();
+place(SPAWNS[0]); showMenu(); buildShell();
+const stage = menuScene(scene); let hd = -1;
+setTimeout(() => document.getElementById('boot')?.classList.add('done'), 1100);
 let last = performance.now();
 renderer.setAnimationLoop((now: number) => {
   const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now;
   if (input.playing && !over) { update(dt); syncPlayers(dt); if (!over) { hud(dt); if (online.active) online.hud(); } }
-  renderer.render(scene, cam);
+  if (hd !== settings.hd) { hd = settings.hd; renderer.setPixelRatio(hd ? Math.min(devicePixelRatio, touch ? 1.35 : 1.75) : 1); resize(); }
+  // décor du menu tant qu'aucune partie n'est en cours ; en pause, on garde la vue du joueur
+  const idle = !input.playing && (!started || over);
+  stage.show(idle); cam.visible = !idle;
+  renderer.render(scene, idle ? stage.camera(now / 1000) : cam);
 });
