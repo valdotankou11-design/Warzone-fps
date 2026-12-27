@@ -1,38 +1,141 @@
-// Arme et bras en vue subjective, avec balancement, recul et rechargement
+// Vue subjective : arme tenue à deux mains, visée, tir, rechargement, changement d'arme. Présentation seule.
 import * as THREE from 'three';
-import { shape, G } from './world';
+import { buildGun, V3 } from './gunmodels';
+import { merge, limb, solid, Part } from './parts';
+
+const SKIN = 0x3a3f36, PAD = 0x1d201c, SLEEVE = 0x55603c, SLEEVE2 = 0x434c2f, CUFF = 0x2a2f22;
+// bras ganté : la main est à l'origine, l'avant-bras part vers le coude
+function arm(side: 1 | -1, support: boolean) {
+  const elbow = support ? [-.17, -.19, .25] : [.13, -.19, .25], wrist = [side * .022, -.022, .052];
+  const parts: Part[] = [
+    ['box', SKIN, side * .026, -.008, .018, .036, .082, .072],
+    limb(CUFF, wrist, [wrist[0] + elbow[0] * .2, wrist[1] + elbow[1] * .2, wrist[2] + elbow[2] * .2], .062, .068),
+    limb(SLEEVE, [wrist[0] + elbow[0] * .18, wrist[1] + elbow[1] * .18, wrist[2] + elbow[2] * .18], elbow, .085, .092),
+    limb(SLEEVE2, elbow, [elbow[0] * 1.7, elbow[1] * 1.9, elbow[2] * 1.6], .105, .11),
+    ['box', PAD, side * .046, .006, .018, .008, .045, .05],
+  ];
+  // doigts repliés autour de la prise
+  for (let i = 0; i < 4; i++) parts.push(['box', SKIN, side * .004, .026 - i * .022, -.028, .058, .019, .022], ['box', PAD, side * .03, .026 - i * .022, -.02, .012, .018, .016]);
+  parts.push(limb(SKIN, [-side * .024, .012, .03], [-side * .02, .044, -.028], .022));
+  const mesh = new THREE.Mesh(merge(parts), solid), g = new THREE.Group(); g.add(mesh);
+  return g;
+}
+
+// pose par arme : hanche, visée (distance), recul
+const POSE = [
+  { hip: [.16, -.18, -.56], ads: -.6, back: .05, lift: .06 },
+  { hip: [.13, -.155, -.48], ads: -.6, back: .045, lift: .2 },
+  { hip: [.16, -.19, -.56], ads: -.56, back: .08, lift: .1 },
+  { hip: [.16, -.18, -.56], ads: -.6, back: .1, lift: .17 },
+];
+const ease = (t: number) => t * t * (3 - 2 * t);
+// 0 → 1 entre a et b
+const span = (p: number, a: number, b: number) => ease(Math.max(0, Math.min(1, (p - a) / (b - a))));
+const S = .78;
+
+export type ViewState = { weapon: number; aiming: boolean; speed: number; sprint: boolean; reload: number; need: number; swap: number };
 
 export function createViewmodel(cam: THREE.Camera) {
-  const gun = new THREE.Group(), long = new THREE.Group(); cam.add(gun); gun.add(long); gun.scale.setScalar(.55);
-  const p = (g: THREE.BufferGeometry, c: number, x: number, y: number, z: number, w: number, h: number, d: number, rx = 0, parent: THREE.Object3D = gun) => { const m = shape(g, c, x, y, z, w, h, d, parent); m.rotation.x = rx; m.castShadow = false; return m; };
-  p(G.box, 0x26282e, 0, 0, 0, .11, .15, .55); p(G.box, 0x15171b, 0, .095, -.02, .07, .04, .5);
-  p(G.box, 0x1b1d22, 0, -.14, .17, .07, .18, .1, .35);
-  const barrel = p(G.cyl, 0x14161a, 0, .02, -.7, .028, .6, .028, Math.PI / 2);
-  p(G.box, 0x9a5a2c, 0, -.02, -.4, .13, .12, .3, 0, long); p(G.box, 0x84481f, 0, -.04, .43, .1, .17, .34, .12, long);
-  for (let i = 0; i < 3; i++) p(G.box, 0x23252a, 0, -.14 - i * .09, -.13 - i * i * .025, .075, .11, .12, -.2 - i * .2, long);
-  const scope = p(G.cyl, 0x101114, 0, .18, -.05, .06, .34, .06, Math.PI / 2);
-  p(G.box, 0x101114, 0, .15, -.6, .025, .09, .03, 0, long);
-  // bras : manche camouflée, gant, doigts
-  const arm = (x: number, y: number, z: number, rx: number, ry: number) => { const a = new THREE.Group(); a.position.set(x, y, z); a.rotation.set(rx, ry, 0); gun.add(a);
-    p(G.box, 0xc99a72, 0, 0, 0, .1, .1, .14, 0, a); p(G.box, 0x2d3326, 0, 0, .1, .14, .13, .12, 0, a); p(G.box, 0x5c6640, 0, 0, .42, .17, .16, .55, 0, a);
-    for (const [dx, dz] of [[.04, .3], [-.05, .48], [.03, .6]]) p(G.box, 0x8a8560, dx, .082, dz, .08, .01, .1, 0, a); };
-  arm(-.07, -.11, -.33, -.25, -.55); arm(.06, -.14, .2, -.3, .25);
-  const flash = p(G.rock, 0xffd35a, 0, .02, -1, .09, .09, .2);
-  flash.material = new THREE.MeshBasicMaterial({ color: 0xffd35a });
-  const light = new THREE.PointLight(0xffb347, 0, 8); gun.add(light);
-  let kick = 0, bob = 0, sx = 0, sy = 0, jolt = 0;
+  const root = new THREE.Group(); cam.add(root);
+  const guns = [0, 1, 2, 3].map(i => { const g = buildGun(i); g.group.scale.setScalar(S); g.group.visible = false; root.add(g.group); return g; });
+  const right = arm(1, false), left = arm(-1, true);
+  // éclair de bouche : étoile additive
+  const fire = new THREE.MeshBasicMaterial({ color: 0xffc45a, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false });
+  const flash = new THREE.Mesh(merge([['cone', 0xffffff, 0, 0, -.055, .032, .13, .032, -Math.PI / 2], ['box', 0xffffff, 0, 0, -.01, .15, .012, .012, 0, 0, .6], ['box', 0xffffff, 0, 0, -.01, .15, .012, .012, 0, 0, -.6], ['ball', 0xffffff, 0, 0, 0, .026, .026, .026]]), fire);
+  const light = new THREE.PointLight(0xffb347, 0, 8); root.add(flash, light); flash.visible = false;
+  // douilles éjectées et cartouche manipulée
+  const shellGeo = merge([['cyl', 0xc9a244, 0, 0, 0, .006, .024, .006, 0, 0, Math.PI / 2]]), redGeo = merge([['cyl', 0xa3352b, 0, 0, 0, .012, .045, .012, Math.PI / 2], ['cyl', 0xc9a244, 0, 0, .026, .0125, .012, .0125, Math.PI / 2]]);
+  const shells = Array.from({ length: 6 }, () => { const m = new THREE.Mesh(shellGeo, solid); m.visible = false; root.add(m); return { m, v: new THREE.Vector3(), t: 0 }; });
+  const loose = new THREE.Mesh(redGeo, solid); loose.visible = false; root.add(loose);
+  let kick = 0, bob = 0, sx = 0, sy = 0, jolt = 0, aim = 0, run = 0, clock = 0, since = 9, shown = 0, last = 0, nextShell = 0, pending = false;
+  const at = (v: V3, i: number) => new THREE.Vector3(v[0], v[1], v[2]).multiplyScalar(S).add(guns[i].group.position);
   return {
-    shoot() { kick = 1; },
+    root,
+    shoot() { kick = 1; since = 0; pending = true; },
     hit() { jolt = 1; },
-    reset() { kick = bob = sx = sy = jolt = 0; },
-    sway(dx: number, dy: number) { sx = THREE.MathUtils.clamp(sx - dx * .0003, -.05, .05); sy = THREE.MathUtils.clamp(sy + dy * .0003, -.05, .05); },
-    update(dt: number, w: number, len: number, aiming: boolean, speed: number, reloading: boolean, swap: number, sprint: boolean) {
-      kick = Math.max(0, kick - dt * 9); jolt = Math.max(0, jolt - dt * 6); bob += dt * speed * 1.7; sx *= 1 - dt * 8; sy *= 1 - dt * 8;
-      long.visible = w !== 1; scope.visible = w === 2; barrel.scale.y = len * .75; barrel.position.z = -.28 - len * .375;
-      flash.position.z = light.position.z = -.36 - len * .75; flash.visible = kick > .6; flash.rotation.z = Math.random() * 6; light.intensity = flash.visible ? 6 : 0;
-      const k = aiming ? .2 : 1;
-      gun.position.set((aiming ? 0 : .2) + (sx + Math.sin(bob) * speed * .003) * k, (aiming ? -.1 : -.19) + (sy + Math.abs(Math.cos(bob)) * speed * .0025) * k - (reloading ? .12 : 0) - swap * .25 - jolt * .025, -.42 + kick * .05 + jolt * .03);
-      gun.rotation.set(kick * .07 + (reloading ? -.5 : 0) - swap * .6, sprint ? .55 : aiming ? 0 : .04, (reloading ? .5 : sprint ? .15 : 0) + jolt * .09);
+    reset() { kick = bob = sx = sy = jolt = aim = run = 0; since = 9; pending = false; for (const s of shells) s.m.visible = false; },
+    sway(dx: number, dy: number) { sx = THREE.MathUtils.clamp(sx - dx * .0002, -.03, .03); sy = THREE.MathUtils.clamp(sy + dy * .0002, -.03, .03); },
+    update(dt: number, v: ViewState) {
+      clock += dt; since += dt; kick = Math.max(0, kick - dt * (v.weapon === 0 ? 9 : 6)); jolt = Math.max(0, jolt - dt * 6);
+      sx *= 1 - Math.min(1, dt * 8); sy *= 1 - Math.min(1, dt * 8); bob += dt * v.speed * 1.7;
+      aim += ((v.aiming && v.reload < 0 && !v.swap ? 1 : 0) - aim) * Math.min(1, dt * 14);
+      run += ((v.sprint ? 1 : 0) - run) * Math.min(1, dt * 9);
+      // changement d'arme : l'ancienne descend, puis la nouvelle monte
+      if (v.weapon !== last) { shown = v.swap > .5 ? last : v.weapon; last = v.weapon; pending = false; since = 9; }
+      if (v.swap <= .5) shown = v.weapon;
+      const down = v.swap ? 1 - Math.abs(2 * v.swap - 1) : 0;
+      const i = shown, pose = POSE[i], gun = guns[i], spec = gun.spec;
+      guns.forEach((g, n) => g.group.visible = n === i);
+
+      const moving = Math.min(1, Math.max(0, v.speed - .5) / 4.5), steady = 1 - aim * .85;
+      const breathe = Math.sin(clock * 1.7) * .0035 * (1 - moving);
+      const bx = Math.sin(bob) * .011 * moving * (1 + run), by = (Math.abs(Math.cos(bob)) - .6) * .012 * moving * (1 + run);
+      const p = v.reload, reloading = p >= 0 ? span(p, 0, .15) * (1 - span(p, .85, 1)) : 0;
+      const a = ease(aim), lerp = (h: number, s: number) => h + (s - h) * a;
+      gun.group.position.set(
+        lerp(pose.hip[0], 0) + (sx + bx) * steady - run * .05 - reloading * .02,
+        lerp(pose.hip[1], -spec.sightY * S) + (sy + by + breathe) * steady - down * .28 - jolt * .02 - run * .02 + reloading * .02,
+        lerp(pose.hip[2], pose.ads) + kick * kick * pose.back * (1 - a * .4) + jolt * .025);
+      gun.group.rotation.set(
+        kick * pose.lift * (1 - a * .8) - down * .9 + reloading * (i === 1 ? .35 : .18) + breathe * steady - run * .12,
+        run * .75 + (1 - a) * .05 + sx * 1.5 * steady + reloading * .18,
+        reloading * (i === 3 ? -.45 : .42) + run * .22 + jolt * .08 - sx * 1.2 * steady);
+
+      // pièces mobiles
+      let slide = 0, lift = 0, hand = 0; const magOff = new THREE.Vector3(); let magIn = gun.spec.mag.length > 0;
+      if (i === 0) slide = kick * .05;
+      if (i === 1) slide = Math.max(kick * .045, p >= 0 ? .045 * (1 - span(p, .78, .84)) : 0);
+      // pompe et culasse manœuvrées après le tir
+      const cycle = i === 3 ? span(since, .22, .36) - span(since, .44, .6) : i === 2 ? span(since, .3, .5) - span(since, .68, .88) : 0;
+      if (i === 3) slide = cycle * .09;
+      if (i === 2) { slide = cycle * .07; lift = cycle; }
+      loose.visible = false; let toLoose = 0;
+      if (p >= 0) {
+        if (i === 3) { // une insertion par cartouche manquante
+          const n = Math.max(1, v.need), q = span(p, .12, .82) * n, k = q - Math.floor(q);
+          if (p > .12 && p < .82) { toLoose = 1 - span(k, .3, .75); loose.visible = k < .75; }
+          slide = (span(p, .84, .9) - span(p, .92, .98)) * .09;
+        } else {
+          const out = span(p, .16, .34), back = span(p, .48, .68);
+          magOff.set(-.02 * (out - back), -(out - back) * .26, (out - back) * .03);
+          magIn = !(p > .34 && p < .48);
+          hand = span(p, .06, .18) - span(p, .68, .8);
+          if (i === 0) slide = (span(p, .76, .83) - span(p, .84, .9)) * .09;
+          if (i === 2) { slide = (span(p, .74, .82) - span(p, .86, .94)) * .07; lift = span(p, .7, .76) - span(p, .92, .98); }
+        }
+      }
+      gun.mag.visible = magIn; gun.mag.position.copy(magOff);
+      gun.action.position.set(0, i === 2 ? lift * .02 : 0, slide);
+      gun.action.rotation.z = 0;
+
+      // mains : droite sur la poignée, gauche sur le garde-main (ou le chargeur)
+      const boltHand = i === 2 ? Math.max(cycle, p >= 0 ? span(p, .68, .74) - span(p, .94, 1) : 0) : 0;
+      const grip = at([0, -.045, .055], i);
+      right.position.copy(grip).lerp(at([.075, .045, .08 + slide], i), boltHand); right.rotation.copy(gun.group.rotation);
+      const support = at([spec.support[0], spec.support[1], spec.support[2] + (i === 3 ? slide : 0)], i);
+      if (hand) support.lerp(at(spec.magAt, i).add(magOff), hand);
+      if (i === 0 && p >= 0) support.lerp(at([.05, .045, -.02 + slide], i), span(p, .72, .77) - span(p, .88, .95));
+      if (i === 3 && toLoose) { support.lerp(at([0, -.06, .03], i), 1 - toLoose * .6); }
+      if (loose.visible) { loose.position.copy(at([0, -.05 - toLoose * .14, -.05 + toLoose * .06], i)); loose.rotation.copy(gun.group.rotation); support.lerp(loose.position, .7); }
+      left.position.copy(support); left.rotation.copy(gun.group.rotation);
+      right.visible = left.visible = true;
+
+      // douilles : à chaque tir, ou à la manœuvre de la culasse
+      const delay = i === 3 ? .34 : i === 2 ? .48 : 0;
+      if (pending && since >= delay) {
+        pending = false; const s = shells[nextShell++ % shells.length];
+        s.m.geometry = i === 3 ? redGeo : shellGeo; s.m.position.copy(at(spec.eject, i)); s.v.set(.55 + Math.random() * .25, .5 + Math.random() * .2, .1); s.t = .45; s.m.visible = true;
+      }
+      for (const s of shells) {
+        if (!s.m.visible) continue;
+        s.v.y -= 3.6 * dt; s.m.position.addScaledVector(s.v, dt); s.m.rotation.x += dt * 14; s.m.rotation.y += dt * 9;
+        if ((s.t -= dt) <= 0) s.m.visible = false;
+      }
+      const muzzle = at(spec.muzzle, i);
+      flash.position.copy(muzzle); light.position.copy(muzzle);
+      flash.visible = since < .06 && !v.swap; flash.rotation.z = Math.random() * 6; flash.scale.setScalar((i === 1 ? .6 : i === 3 ? 1.25 : .9) * (.8 + Math.random() * .4) * (1 - a * .5));
+      light.intensity = flash.visible ? 3 : 0;
     },
-  };
+    mount() { root.add(right, left); return this; },
+  }.mount();
 }

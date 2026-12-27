@@ -4,6 +4,7 @@ import { scene } from './world';
 import { Enemy } from './enemy';
 import { NetworkManager, Interpolation, NET } from './net';
 import { TEAM } from './modes';
+import { weapons } from './config';
 export type Hooks = { start(): void; respawn(x: number, z: number): void; health(hp: number, by: string): void; end(text: string, rows?: { name: string; kills: number; deaths: number; score: number }[]): void };
 export class Online {
   active = false; private me = ''; private snap: any; private remotes = new Map<string, { e: Enemy; net: Interpolation; flash: number }>();
@@ -97,7 +98,7 @@ export class Online {
     const out = { x: 0, y: 0, z: 0, yaw: 0 };
     for (const [id, r] of this.remotes) {
       const p = this.snap.players.find((p: any) => p.id === id);
-      if (p && r.net.sample(Date.now(), out)) r.e.puppet(out, p.alive, p.crouch, TEAM[p.team]?.color ?? 0xff3b30, (r.flash -= dt) > 0, dt);
+      if (p && r.net.sample(Date.now(), out)) r.e.puppet(out, p.alive, p.crouch, TEAM[p.team]?.color ?? 0xff3b30, (r.flash -= dt) > 0, dt, weapons.findIndex(w => w.name === p.weapon));
     }
   }
   hud() {

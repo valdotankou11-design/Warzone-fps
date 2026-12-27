@@ -28,7 +28,9 @@ import { Online } from './online';
 import { Arena } from './arena';
 import { bindDirector } from './director';
 import { createViewmodel } from './viewmodel';
-import { hitmarker, feed } from './effects';
+import { feed } from './effects';
+import { combatHud, matchBar, confirmHit, confirmKill, shotPulse, resetHud } from './hudfx';
+import { buildLoadout, startWeapon } from './loadout';
 import { settings } from './settings';
 import { Arsenal } from './arsenal';
 import { input, touch, clearInput, bindControls } from './controls';
@@ -105,7 +107,7 @@ const hurt = (source: Source, amount: number, type: DamageType, point: Point) =>
 function place(p: Spot) {
   pos.set(p.x, 0, p.z); y = vy = fall = 0;
   health.reset(); armor.reset(rewards.has('armor') ? armor.max : armor.start);
-  guns.reset(); nades = rewards.has('grenade') ? 3 : 2; clearInput(); feedback.reset(); view.reset();
+  guns.start = startWeapon(); guns.reset(); resetHud(); nades = rewards.has('grenade') ? 3 : 2; clearInput(); feedback.reset(); view.reset();
   cam.rotation.set(0, Math.atan2(p.x, p.z), 0); // regard vers le centre de la carte
   cam.position.set(p.x, 1.65, p.z); cam.fov = 75; cam.updateProjectionMatrix();
 }
@@ -164,6 +166,7 @@ function damage(e: Enemy, d: number, type: DamageType, point: Point, multiplier 
   if (arena.match && r) arena.playerHit(e, r.killed);
   if (!r?.killed) return;
   const head = multiplier > 1;
+  confirmHit(head, true); confirmKill(`${e.commander ? 'Commandant' : e.name} · ${weapon}`, head);
   events.emit('enemy-killed', { kind: e.kind, weapon, head, commander: e.commander, team: 'alpha' });
   feed(`Vous éliminez ${e.commander ? 'Commandant' : e.kind} (${weapon}${head ? ', tête' : ''})`);
   if (e.commander) mission?.commanderKilled();
@@ -218,15 +221,15 @@ function fire() {
     ray.setFromCamera(new THREE.Vector2((Math.random() - .5) * s * 2, (Math.random() - .5) * s * 2), cam); ray.far = g.range;
     const h = ray.intersectObjects(targets, true)[0]; if (!h) continue;
     const e = h.object.userData.enemy as Enemy | undefined;
-    if (e && !e.dead) { hitmarker(h.point.y > 1.5); damage(e, g.dmg, 'bullet', h.point, h.point.y > 1.5 ? 2 : h.point.y < .8 ? .7 : 1); }
+    if (e && !e.dead) { confirmHit(h.point.y > 1.5); damage(e, g.dmg, 'bullet', h.point, h.point.y > 1.5 ? 2 : h.point.y < .8 ? .7 : 1); }
     const t = h.object.userData.target as Installation | undefined;
-    if (t?.hostile) { hitmarker(false); applyDamage({ source: { name: 'Vous', weapon: g.name }, target: t, amount: g.dmg, type: 'bullet', point: h.point }); }
+    if (t?.hostile) { confirmHit(false); applyDamage({ source: { name: 'Vous', weapon: g.name }, target: t, amount: g.dmg, type: 'bullet', point: h.point }); }
     const [color, tone] = e ? [0xaa1111, 140] : surface(h.object, h.point.y);
     const p = box(h.point.x, h.point.z, .1, .1, .1, color, h.point.y - .05, false); setTimeout(() => p.removeFromParent(), 250);
     if (!i) setTimeout(() => sound(tone, .05), 40);
   }
   if (online.active) { ray.setFromCamera(new THREE.Vector2(), cam); ray.far = g.range; online.fire(cam.rotation.y, cam.rotation.x, ray.intersectObjects(solids, false)[0]?.distance ?? g.range, g.name); }
-  cam.rotation.x += g.recoil; view.shoot(); noise(pos.x, pos.z, 35);
+  cam.rotation.x += g.recoil; view.shoot(); shotPulse(); noise(pos.x, pos.z, 35);
 }
 function reload() { if (!state.canAct) return false; const ok = guns.reload(); if (ok) sound(120, .3); return ok; }
 function throwNade() {
@@ -284,12 +287,19 @@ function assist(dt: number) {
 const ctx = $('map').getContext('2d'); $('map').width = $('map').height = 450; ctx.setTransform(3, 0, 0, 3, 0, 0);
 function hud(dt: number) {
   const i = guns.i;
-  $('top').textContent = `Score ${score.total}  |  ${mission ? `Élim. ${score.kills}` : `Élim. ${score.kills}/${WIN_KILLS}`}  |  ${clock(time)}  |  Morts ${death.deaths}/${death.maxDeaths}`;
+  if (!arena.match && !online.active) matchBar([['Score', `${score.total}`], ['Éliminations', mission ? `${score.kills}` : `${score.kills}/${WIN_KILLS}`], ['Temps', clock(time)], ['Morts', `${death.deaths}/${death.maxDeaths}`]]);
   objectiveHud.update(dt, mission, `Éliminez ${WIN_KILLS} ennemis`);
   $('obj').style.display = arena.match ? 'none' : ''; if (arena.match) arena.hud();
   healthHud.vitals(health, armor, respawner.protection > 0);
   healthHud.death({ state: state.state, timer: respawner.timer, killer: death.killer, score: score.total, kills: score.kills, deaths: death.deaths, max: death.maxDeaths, final: death.final });
-  $('ammo').textContent = guns.reloading > 0 ? `Rechargement… ${guns.reloading.toFixed(1)} s` : `${guns.w.name}  ${guns.ammo[i]} / ${guns.res[i]}  G:${nades}`;
+  const threat = grenades.find(g => g.m.position.distanceTo(cam.position) < 7), yaw = cam.rotation.y;
+  let grenade: number | undefined;
+  if (threat) { const dx = threat.m.position.x - pos.x, dz = threat.m.position.z - pos.z; grenade = Math.atan2(dx * Math.cos(yaw) - dz * Math.sin(yaw), -dx * Math.sin(yaw) - dz * Math.cos(yaw)); }
+  combatHud(dt, {
+    weapon: i, ammo: guns.ammo[i], res: guns.res[i], reload: Math.max(0, guns.reloading), nades, spread: guns.w.spread * (input.aiming ? .3 : 1), aiming: input.aiming,
+    scoped: input.aiming && i === 2 && guns.reloading <= 0, hp: health.hp, maxHp: health.max, alive: state.canAct, grenade,
+    canReload: guns.reloading <= 0 && guns.res[i] > 0 && guns.ammo[i] < guns.w.mag, canNade: nades > 0 && !online.active, width: renderer.domElement.clientWidth, height: renderer.domElement.clientHeight,
+  });
   const kit = state.canAct ? healing.near(pos.x, pos.z) : undefined, full = health.hp >= health.max, item = state.canAct ? supplies.near(pos.x, pos.z) : undefined;
   $('use').style.visibility = item || (kit && !full) ? 'visible' : 'hidden';
   const key = touch ? 'bouton E' : 'touche E';
@@ -331,13 +341,17 @@ function update(dt: number) {
   cam.rotation.z = alive ? feedback.roll : .5 * fall * fall;
   cam.fov += ((input.aiming ? guns.w.fov : sprint ? 82 : 75) - cam.fov) * Math.min(1, dt * 12); cam.updateProjectionMatrix();
   if (touch && alive && (input.firing || input.aiming)) assist(dt);
-  view.update(dt, guns.i, guns.w.len, input.aiming, moving ? (sprint ? 8 : 5) : .4, guns.reloading > 0, guns.switching / .35, sprint);
+  view.update(dt, {
+    weapon: guns.i, aiming: input.aiming, speed: moving ? (sprint ? 8 : 5) : .4, sprint: !!sprint, swap: guns.switching / .35, need: Math.min(guns.w.mag - guns.ammo[guns.i], guns.res[guns.i]),
+    reload: guns.reloading > 0 ? 1 - guns.reloading / guns.w.rel : -1,
+  });
   const scoped = alive && input.aiming && guns.i === 2 && guns.reloading <= 0;
   cam.children.forEach(c => c.visible = alive && !scoped); $('scope').style.display = scoped ? 'block' : 'none';
   animateProps(time); updateMedkits(time); updatePickups(time); cam.updateMatrixWorld();
   if (online.active) online.update(dt, { x: pos.x, y, z: pos.z, yaw: cam.rotation.y, pitch: cam.rotation.x, move: local.move, combat: local.combat, weapon: guns.w.name });
   else if (arena.match) { arena.update(dt, () => sound(160, .05)); if (arena.match.state === 'FINISHED') return end(''); }
   else for (const e of enemies) e.update(dt, cam.position, state.canAct, d => { sound(160, .08); if (d) hurt({ name: e.name }, d, 'bullet', { x: e.x, y: 1.3, z: e.z }); });
+  for (const e of field.active) e.lod(cam.position);
   for (const e of field.active) if (!e.dead && e.spotted()) events.emit('enemy-detected', { x: e.x, z: e.z });
   for (let i = grenades.length - 1; i >= 0; i--) {
     const n = grenades[i]; n.v.y -= 15 * dt;
@@ -365,7 +379,7 @@ initUI(clearInput);
 const interrupted = () => { if (touch && input.playing && ((document.fullscreenEnabled && !document.fullscreenElement) || innerHeight > innerWidth)) setPlaying(false); };
 document.addEventListener('fullscreenchange', interrupted); addEventListener('resize', interrupted);
 const stage = menuScene(scene); let hd = -1;
-setTimeout(() => { mapPreview(renderer); document.getElementById('boot')?.classList.add('done'); }, 1100);
+setTimeout(() => { buildLoadout($('page-gear'), renderer, n => { guns.start = n; if (!started || over) guns.i = n; }); mapPreview(renderer); document.getElementById('boot')?.classList.add('done'); }, 1100);
 let last = performance.now();
 renderer.setAnimationLoop((now: number) => {
   const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now;

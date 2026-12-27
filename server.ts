@@ -34,7 +34,7 @@ function leave(c: any) {
 function enter(c: any, r: any, name: string) {
   const teams = [...r.members.values()].map((p: any) => p.team);
   const team = r.mode === 'ffa' ? Math.max(-1, ...teams) + 1 : teams.filter(t => t === 0).length * 2 <= teams.length ? 0 : 1;
-  c.room = r; r.members.set(c.id, { c, name, team, x: 0, y: 0, z: 0, yaw: 0, crouch: false, hp: 100, weapon: 0, cool: 0, safe: 0, moved: 0 });
+  c.room = r; r.members.set(c.id, { c, name, team, x: 0, y: 0, z: 0, yaw: 0, crouch: false, hp: 100, weapon: weapons[0].name, cool: 0, safe: 0, moved: 0 });
   r.host ||= c.id; lobby(r);
 }
 function shoot(r: any, p: any, d: any) {
@@ -89,7 +89,7 @@ function handle(c: any, type: string, d: any) {
     const f = r.match.get(c.id), now = Date.now(), far = Math.hypot(d.x - p.x, d.z - p.z);
     if (!f.alive) return;
     if (far > NET.maxSpeed * (now - p.moved) / 1000 + 1 || Math.abs(d.x) > 39 || Math.abs(d.z) > 39) return send(c, 'respawn', { x: p.x, z: p.z });
-    Object.assign(p, { x: d.x, y: Math.max(0, Math.min(6, d.y)), z: d.z, yaw: d.yaw, crouch: d.move === 'crouch', moved: now }); f.x = p.x; f.z = p.z;
+    Object.assign(p, { x: d.x, y: Math.max(0, Math.min(6, d.y)), z: d.z, yaw: d.yaw, crouch: d.move === 'crouch', moved: now, weapon: weapons.some(w => w.name === d.weapon) ? d.weapon : p.weapon }); f.x = p.x; f.z = p.z;
   } else if (type === 'action' && r.status === 'PLAYING' && d.name === 'fire') shoot(r, p, d);
 }
 const http = createServer((_, res) => res.end('ok'));
@@ -111,7 +111,7 @@ setInterval(() => {
     const m: Match = r.match; r.used = now; m.tick(dt);
     if (m.state === 'PLAYING' && r.status === 'COUNTDOWN') { r.status = 'PLAYING'; r.members.forEach((p: any) => p.moved = now); }
     for (const p of r.members.values()) { const f = m.get(p.c.id)!; if (!f.alive && f.respawn <= 0 && m.state === 'PLAYING') spawn(r, p); }
-    const players = [...r.members.values()].map((p: any) => { const f = m.get(p.c.id)!; return { id: p.c.id, name: p.name, team: p.team, x: p.x, y: p.y, z: p.z, yaw: p.yaw, crouch: p.crouch, hp: p.hp, alive: f.alive, kills: f.kills, deaths: f.deaths, score: f.score }; });
+    const players = [...r.members.values()].map((p: any) => { const f = m.get(p.c.id)!; return { id: p.c.id, name: p.name, team: p.team, x: p.x, y: p.y, z: p.z, yaw: p.yaw, crouch: p.crouch, weapon: p.weapon, hp: p.hp, alive: f.alive, kills: f.kills, deaths: f.deaths, score: f.score }; });
     const match = { state: m.state, mode: r.mode, time: m.time, duration: r.duration, teamScore: m.teamScore, winner: m.winner, zones: m.zones, flags: m.flags };
     r.members.forEach((p: any) => send(p.c, 'snap', { players, match }));
     if (m.state === 'FINISHED') { r.match = null; r.status = 'WAITING'; lobby(r); }

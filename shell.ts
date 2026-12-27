@@ -27,7 +27,7 @@ const NAV: [string, string, string][] = [
 export function buildShell() {
   const menu = $('menu'), head = h('header'), nav = h('nav'), main = h('main'), dock = h('div', 'dock'), pages: Record<string, HTMLElement> = {};
   const brand = h('div', 'brand', 'WARZONE FPS'), who = h('button', 'who'); head.append(brand, who);
-  const page = (id: string, title: string) => { const p = pages[id] = h('section', 'page', `<h2>${title}</h2>`); p.hidden = true; main.append(p); return p; };
+  const page = (id: string, title: string) => { const p = pages[id] = h('section', 'page', `<h2>${title}</h2>`); p.id = `page-${id}`; p.hidden = true; main.append(p); return p; };
   const open = (id: string) => {
     for (const k in pages) pages[k].hidden = k !== id;
     for (const b of nav.children) b.classList.toggle('active', (b as HTMLElement).dataset.id === id);
@@ -38,7 +38,7 @@ export function buildShell() {
   for (const [id, label, icon] of NAV) { const b = h('button', '', `${svg(icon)}<span>${label}</span>`); b.dataset.id = id; b.onclick = () => open(menu.dataset.page === id ? '' : id); nav.append(b); }
   page('play', 'Modes de combat').append($('modes'), h('h3', '', 'Opérations'), $('missions'));
   page('multi', 'Multijoueur').append($('online'));
-  const gear = page('gear', 'Arsenal'), grid = h('div', 'guns'); gear.append(h('p', '', 'Les quatre armes vous accompagnent en mission. Touches 1 à 4 pour changer.'), grid);
+  const gear = page('gear', 'Équipement'), grid = h('div', 'guns'); gear.append(h('p', '', 'Les quatre armes vous accompagnent en mission. Touches 1 à 4 pour changer.'), grid);
   weapons.forEach((w, i) => grid.append(h('article', '', `${svg(GUNS[i], '0 0 80 32')}<h3>${w.name}</h3><p>${KIND[i]}</p><dl><dt>Dégâts</dt><dd>${w.dmg}${w.pellets > 1 ? ` × ${w.pellets}` : ''}</dd><dt>Cadence</dt><dd>${Math.round(60 / w.rate)}/min</dd><dt>Portée</dt><dd>${w.range} m</dd><dt>Chargeur</dt><dd>${w.mag} + ${w.res}</dd><dt>Rechargement</dt><dd>${w.rel} s</dd></dl>`)));
   const set = page('settings', 'Paramètres'), rows = [...$('settings').children] as HTMLElement[];
   const cats: [string, string[]][] = [['Graphismes', ['Haute résolution']], ['Audio', ['Volume']], ['Contrôles', ['Sensibilité', 'Taille', 'Opacité', 'Inverser', 'miroir']], ['Gameplay', ['Difficulté']]];
@@ -64,6 +64,7 @@ export function buildShell() {
 export function menuScene(scene: THREE.Scene) {
   const soldier = new Enemy(0), cam = new THREE.PerspectiveCamera(45, 1, .1, 200);
   let x = 0, z = 24; for (let r = 0; r < 12 && !free(x, z, 0, 1.5); r++) z += r % 2 ? r : -r;
+  soldier.lower(.38);
   return {
     show(on: boolean) { soldier.g.visible = on; },
     camera(t: number) {
