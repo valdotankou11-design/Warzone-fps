@@ -22,6 +22,7 @@ import { buildShell, menuScene, record } from './shell';
 import { enterFullscreen, watchViewport } from './mobile';
 import { initUI, updateUI } from './ui';
 import { showResults, Row } from './results';
+import { mapPreview } from './scenery';
 import { Online } from './online';
 import { Arena } from './arena';
 import { bindDirector } from './director';
@@ -361,7 +362,7 @@ initUI(clearInput);
 const interrupted = () => { if (touch && input.playing && ((document.fullscreenEnabled && !document.fullscreenElement) || innerHeight > innerWidth)) setPlaying(false); };
 document.addEventListener('fullscreenchange', interrupted); addEventListener('resize', interrupted);
 const stage = menuScene(scene); let hd = -1;
-setTimeout(() => document.getElementById('boot')?.classList.add('done'), 1100);
+setTimeout(() => { mapPreview(renderer); document.getElementById('boot')?.classList.add('done'); }, 1100);
 let last = performance.now();
 renderer.setAnimationLoop((now: number) => {
   const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now;
