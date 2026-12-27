@@ -14,8 +14,11 @@ const fail = (c: any, text: string) => send(c, 'error', { code: 'refus', text })
 const text = (v: unknown, n = 20) => String(v ?? '').replace(/[\x00-\x1f<>]/g, '').trim().slice(0, n);
 const hash = (pw: string, salt: Buffer) => scryptSync(pw, salt, 32);
 const setPassword = (r: any, pw: unknown) => { const p = text(pw, 40); r.salt = randomBytes(16); r.hash = p ? hash(p, r.salt) : null; };
-const view = (r: any) => ({ code: r.code, name: r.name, mode: r.mode, map: 'Base', limit: r.limit, duration: r.duration, status: r.status, locked: r.locked, password: !!r.hash, host: r.host, hostName: r.members.get(r.host)?.name, members: [...r.members.values()].map((p: any) => ({ id: p.c.id, name: p.name, team: p.team })) });
+const view = (r: any) => ({ code: r.code, name: r.name, mode: r.mode, map: 'Base', limit: r.limit, duration: r.duration, status: r.status, locked: r.locked, password: !!r.hash, host: r.host, hostName: r.members.get(r.host)?.name, members: [...r.members.values()].map((p: any) => ({ id: p.c.id, name: p.name, team: p.team, ready: p.ready, ping: p.c.ping })) });
 const lobby = (r: any) => r.members.forEach((p: any) => send(p.c, 'room', { room: view(r), you: p.c.id }));
+// sortie imposée (expulsion, expiration) : le client revient à la liste des rooms
+const out = (c: any, reason: string) => send(c, 'bye', { reason });
+const ping = (c: any) => { c.pinged = Date.now(); c.ws.ping(); };
 function spawn(r: any, p: any) {
   const ffa = r.mode === 'ffa', enemies = [...r.members.values()].filter((o: any) => o !== p);
   const far = (s: number[]) => Math.min(99, ...enemies.map((o: any) => Math.hypot(o.x - s[0], o.z - s[1])));
@@ -34,7 +37,7 @@ function leave(c: any) {
 function enter(c: any, r: any, name: string) {
   const teams = [...r.members.values()].map((p: any) => p.team);
   const team = r.mode === 'ffa' ? Math.max(-1, ...teams) + 1 : teams.filter(t => t === 0).length * 2 <= teams.length ? 0 : 1;
-  c.room = r; r.members.set(c.id, { c, name, team, x: 0, y: 0, z: 0, yaw: 0, crouch: false, hp: 100, weapon: weapons[0].name, cool: 0, safe: 0, moved: 0 });
+  c.room = r; r.members.set(c.id, { c, name, team, ready: false, x: 0, y: 0, z: 0, yaw: 0, crouch: false, hp: 100, weapon: weapons[0].name, cool: 0, safe: 0, moved: 0 });
   r.host ||= c.id; lobby(r);
 }
 function shoot(r: any, p: any, d: any) {
@@ -55,7 +58,7 @@ function shoot(r: any, p: any, d: any) {
 }
 function handle(c: any, type: string, d: any) {
   const r = c.room;
-  if (type === 'list') return send(c, 'rooms', { list: [...rooms.values()].filter(r => r.pub).map(r => { const { members, code, ...v } = view(r); return { ...v, code, count: members.length }; }) });
+  if (type === 'list') return send(c, 'rooms', { list: [...rooms.values()].filter(r => r.pub).sort((a, b) => +(b.status === 'WAITING') - +(a.status === 'WAITING')).slice(0, 25).map(r => { const { members, code, ...v } = view(r); return { ...v, code, count: members.length }; }) });
   if (type === 'create') {
     if (r || rooms.size >= 100 || !Object.hasOwn(MODES, d.mode) || !text(d.name)) return fail(c, 'Création impossible.');
     const room: any = { code: randomBytes(5).toString('hex').toUpperCase(), name: text(d.room, 30) || 'Partie', mode: d.mode, limit: Math.max(2, Math.min(8, d.limit | 0 || 8)), duration: Math.max(60, Math.min(900, d.duration | 0 || 300)), pub: d.pub !== false, locked: false, status: 'WAITING', members: new Map(), host: '', used: Date.now() };
@@ -76,12 +79,14 @@ function handle(c: any, type: string, d: any) {
   if (!r) return;
   const p = r.members.get(c.id), host = r.host === c.id, playing = r.status === 'PLAYING' || r.status === 'COUNTDOWN';
   if (type === 'bye') leave(c);
-  else if (type === 'team' && !playing && r.mode !== 'ffa' && (d.id === c.id || host)) { const o = r.members.get(d.id); if (o) o.team = d.team ? 1 : 0; lobby(r); }
-  else if (type === 'kick' && host && d.id !== c.id) { const o = r.members.get(d.id); if (o) { fail(o.c, 'Vous avez été expulsé.'); leave(o.c); } }
+  else if (type === 'team' && !playing && r.mode !== 'ffa' && (d.id === c.id || host)) { const o = r.members.get(d.id); if (o) { o.team = d.team ? 1 : 0; o.ready = false; } lobby(r); }
+  else if (type === 'ready' && !playing) { p.ready = d.on; lobby(r); }
+  else if (type === 'kick' && host && d.id !== c.id) { const o = r.members.get(d.id); if (o) { out(o.c, 'Vous avez été expulsé de la room.'); leave(o.c); } }
   else if (type === 'set' && host && !playing) { if (typeof d.locked === 'boolean') r.locked = d.locked; if (typeof d.password === 'string') setPassword(r, d.password); lobby(r); }
   else if (type === 'start' && host && !playing) {
     const all = [...r.members.values()];
     if (all.length < 2 || (r.mode !== 'ffa' && new Set(all.map((p: any) => p.team)).size < 2)) return fail(c, 'Il faut deux joueurs, un par équipe au minimum.');
+    if (all.some((q: any) => q.c.id !== r.host && !q.ready)) return fail(c, 'Tous les joueurs doivent être prêts.');
     r.match = new Match({ mode: r.mode, duration: r.duration, target: MODES[r.mode], bots: 0, difficulty: 2 }); r.match.fighters = [];
     for (const q of all) r.match.join(q.c.id, q.name).team = q.team;
     r.match.start(); r.status = 'COUNTDOWN'; all.forEach((q: any) => spawn(r, q)); lobby(r);
@@ -95,7 +100,7 @@ function handle(c: any, type: string, d: any) {
 const http = createServer((_, res) => res.end('ok'));
 new WebSocketServer({ server: http, maxPayload: NET.maxBytes, verifyClient: (i: any) => !process.env.ORIGIN || i.origin === process.env.ORIGIN }).on('connection', (ws: any, req) => {
   const c: any = { ws, id: randomBytes(8).toString('hex'), ip: (process.env.TRUST_PROXY && String(req.headers['x-forwarded-for'] ?? '').split(',').pop()?.trim()) || req.socket.remoteAddress, room: null, n: 0 };
-  ws.alive = true; ws.on('pong', () => ws.alive = true); ws.on('error', () => {});
+  ws.alive = true; ws.on('pong', () => { ws.alive = true; c.ping = Math.min(9999, Date.now() - c.pinged); }); ping(c); ws.on('error', () => {});
   ws.on('message', (raw: Buffer) => {
     if (++c.n > 80) return ws.terminate(); // messages par seconde
     const m = codec.decode(raw.toString()); if (m) try { handle(c, m.type, m.data); } catch (e) { console.error(e); }
@@ -107,15 +112,15 @@ let last = Date.now();
 setInterval(() => {
   const now = Date.now(), dt = (now - last) / 1000; last = now;
   for (const r of rooms.values()) {
-    if (!r.match) { if (now - r.used > 30 * 60000) { r.members.forEach((p: any) => { fail(p.c, 'Room expirée.'); p.c.room = null; }); rooms.delete(r.code); } continue; }
+    if (!r.match) { if (now - r.used > 30 * 60000) { r.members.forEach((p: any) => { out(p.c, 'Room expirée.'); p.c.room = null; }); rooms.delete(r.code); } continue; }
     const m: Match = r.match; r.used = now; m.tick(dt);
     if (m.state === 'PLAYING' && r.status === 'COUNTDOWN') { r.status = 'PLAYING'; r.members.forEach((p: any) => p.moved = now); }
     for (const p of r.members.values()) { const f = m.get(p.c.id)!; if (!f.alive && f.respawn <= 0 && m.state === 'PLAYING') spawn(r, p); }
-    const players = [...r.members.values()].map((p: any) => { const f = m.get(p.c.id)!; return { id: p.c.id, name: p.name, team: p.team, x: p.x, y: p.y, z: p.z, yaw: p.yaw, crouch: p.crouch, weapon: p.weapon, hp: p.hp, alive: f.alive, kills: f.kills, deaths: f.deaths, score: f.score }; });
+    const players = [...r.members.values()].map((p: any) => { const f = m.get(p.c.id)!; return { id: p.c.id, name: p.name, team: p.team, x: p.x, y: p.y, z: p.z, yaw: p.yaw, crouch: p.crouch, weapon: p.weapon, hp: p.hp, alive: f.alive, kills: f.kills, deaths: f.deaths, assists: f.assists, score: f.score, ping: p.c.ping }; });
     const match = { state: m.state, mode: r.mode, time: m.time, duration: r.duration, teamScore: m.teamScore, winner: m.winner, zones: m.zones, flags: m.flags };
     r.members.forEach((p: any) => send(p.c, 'snap', { players, match }));
-    if (m.state === 'FINISHED') { r.match = null; r.status = 'WAITING'; lobby(r); }
+    if (m.state === 'FINISHED') { r.match = null; r.status = 'WAITING'; r.members.forEach((p: any) => p.ready = false); lobby(r); }
   }
 }, 1000 / NET.hz);
-setInterval(() => rooms.forEach(r => r.members.forEach((p: any) => { if (!p.c.ws.alive) return p.c.ws.terminate(); p.c.ws.alive = false; p.c.ws.ping(); })), 10000);
+setInterval(() => rooms.forEach(r => { r.members.forEach((p: any) => { if (!p.c.ws.alive) return p.c.ws.terminate(); p.c.ws.alive = false; ping(p.c); }); if (r.status === 'WAITING') lobby(r); }), 10000);
 http.listen(Number(process.env.PORT) || 8080, () => console.log('Serveur prêt'));

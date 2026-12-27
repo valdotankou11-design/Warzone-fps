@@ -1,80 +1,233 @@
-// Client en ligne : menus, salon, joueurs distants. Le serveur décide du reste.
+// Client en ligne : navigateur de rooms, salon, joueurs distants. Le serveur décide du reste.
 import * as THREE from 'three';
 import { scene } from './world';
 import { Enemy } from './enemy';
 import { NetworkManager, Interpolation, NET } from './net';
-import { TEAM } from './modes';
+import { TEAM, MODES, ModeId } from './modes';
 import { weapons } from './config';
-export type Hooks = { start(): void; respawn(x: number, z: number): void; health(hp: number, by: string): void; end(text: string, rows?: { name: string; kills: number; deaths: number; score: number }[]): void };
+import { el, button, chip, avatar, toast, confirmBox, clock } from './kit';
+import { matchBar } from './hudfx';
+import { teamColor, Board, ScoreRow } from './scoreboard';
+
+export type OnlineEnd = { winner: string; mode: ModeId; time: number; teamScore?: number[]; rows: ScoreRow[] };
+export type Hooks = { start(): void; respawn(x: number, z: number): void; health(hp: number, by: string): void; end(text: string, result?: OnlineEnd): void };
+
+const ONLINE: ModeId[] = ['ffa', 'tdm', 'dom', 'ctf']; // la survie reste solo côté serveur
+const MAP = 'Base frontalière'; // seule map jouable en ligne
+const modeName = (m: string) => MODES[m as ModeId]?.name ?? m;
+const STATUS: Record<string, [string, string]> = { WAITING: ['En attente', 'ok'], COUNTDOWN: ['Démarrage', 'wait'], PLAYING: ['En cours', 'bad'] };
+const defaultName = () => { try { return localStorage.getItem('wz-pseudo') || JSON.parse(localStorage.getItem('eclipse-stats') ?? '{}').name || ''; } catch { return ''; } };
+
 export class Online {
-  active = false; private me = ''; private snap: any; private remotes = new Map<string, { e: Enemy; net: Interpolation; flash: number }>();
+  active = false; private me = ''; private snap: any; private room: any = null; private remotes = new Map<string, { e: Enemy; net: Interpolation; flash: number }>();
   private marks = new THREE.Group(); private acc = 0; private seq = 0;
   private box = document.createElement('div');
+  private ws: WebSocket | null = null; private connected = false; private error = ''; private list: any[] | null = null; private timer = 0; private tab: 'browse' | 'create' | 'join' = 'browse';
+  private form = { name: defaultName(), room: '', mode: 'ffa', limit: '8', duration: '5', protect: false, password: '', hidden: false, code: '', joinPw: '', search: '' };
+  private hostPw = ''; private hostOpen = false;
+
   constructor(private net: NetworkManager, private pool: Enemy[], private hooks: Hooks) {
-    scene.add(this.marks); this.box.id = 'online'; document.getElementById('modes')!.before(this.box); this.home();
+    scene.add(this.marks); this.box.id = 'online'; this.box.className = 'mp'; document.getElementById('modes')!.before(this.box);
+    this.box.addEventListener('open', () => { if (!this.ws) this.connect(); });
+    this.render();
   }
-  private el(tag: string, text = '', click?: () => void) { const e = document.createElement(tag); e.textContent = text; if (click) e.onclick = click; this.box.append(e); return e as any; }
-  private field(label: string, type = 'text', value = '') { const i = this.el('input'); Object.assign(i, { placeholder: label, type, value, maxLength: 40 }); return i; }
-  private note = '';
-  home() {
-    this.box.textContent = '';
-    this.el('button', 'Multijoueur', () => this.open());
-  }
-  private open() {
-    const url = import.meta.env.VITE_SERVER_URL || `ws://${location.hostname}:8080`;
-    this.form('Connexion…');
-    const say = (t: string) => { const p = this.box.querySelector('p'); if (p) p.textContent = `${t} (${url})`; };
+  get url(): string { return import.meta.env.VITE_SERVER_URL || `ws://${location.hostname}:8080`; }
+
+  connect() {
+    this.ws?.close(); this.error = ''; this.connected = false; this.list = null;
     let ws: WebSocket;
-    try { ws = new WebSocket(url); } catch { say('Adresse refusée : une page https exige un serveur wss'); return; }
-    say('Connexion au serveur…');
-    ws.onopen = () => { this.net.connect({ send: r => ws.readyState === 1 && ws.send(r), onData: null, close: () => ws.close() }, 'joueur'); ws.onmessage = e => { this.net.receive(e.data); }; this.net.on = m => this.receive(m.type, m.data); this.form(''); this.net.send('list', {}); };
-    ws.onclose = () => { if (this.active) this.hooks.end('Connexion interrompue.'); this.quit(); this.home(); this.el('p', `Serveur injoignable ou connexion coupée (${url})`); };
-  }
-  private list: any[] = [];
-  private form(note: string) {
-    this.box.textContent = ''; this.el('p', note);
-    const name = this.field('Pseudo'), room = this.field('Nom de la room'), pw = this.field('Mot de passe (facultatif)', 'password'), code = this.field('Code de la room');
-    const mode = this.el('select'); for (const [v, t] of [['ffa', 'Chacun pour soi'], ['tdm', 'Équipes'], ['dom', 'Domination'], ['ctf', 'Drapeau']]) mode.add(new Option(t, v));
-    const limit = this.field('Joueurs max (2-8)', 'number', '8'), min = this.field('Durée (min)', 'number', '5'), priv = this.field('', 'checkbox'); this.el('span', 'Room privée');
-    this.el('button', 'Créer', () => this.net.send('create', { name: name.value, room: room.value, mode: mode.value, password: pw.value, limit: +limit.value, duration: +min.value * 60, pub: !priv.checked }));
-    this.el('button', 'Rejoindre avec le code', () => this.net.send('join', { name: name.value, code: code.value, password: pw.value }));
-    const search = this.field('Rechercher'), rows = this.el('div');
-    const draw = () => {
-      rows.textContent = '';
-      for (const r of this.list.filter(r => (r.name + r.mode).toLowerCase().includes(search.value.toLowerCase()))) {
-        const b = document.createElement('button'); b.textContent = `${r.password ? 'Protégée · ' : ''}${r.name} · ${r.hostName} · ${r.mode} · ${r.map} · ${r.count}/${r.limit} · ${r.status}${r.count >= r.limit ? ' · complète' : ''}`;
-        b.onclick = () => this.net.send('join', { name: name.value, code: r.code, password: pw.value }); rows.append(b);
-      }
+    try { ws = this.ws = new WebSocket(this.url); } catch { this.ws = null; this.error = 'Adresse refusée : une page https exige un serveur wss.'; return this.render(); }
+    this.render();
+    ws.onopen = () => {
+      if (ws !== this.ws) return;
+      this.connected = true;
+      this.net.connect({ send: r => ws.readyState === 1 && ws.send(r), onData: null, close: () => ws.close() }, 'joueur');
+      ws.onmessage = e => { this.net.receive(e.data); }; this.net.on = m => this.receive(m.type, m.data);
+      this.net.send('list', {}); this.render();
+      clearInterval(this.timer); this.timer = window.setInterval(() => { if (!this.room) this.net.send('list', {}); }, 5000);
     };
-    search.oninput = draw; this.drawList = draw; this.el('button', 'Actualiser', () => this.net.send('list', {}));
-    clearInterval(this.timer); this.timer = setInterval(() => this.net.send('list', {}), 5000);
+    ws.onclose = () => {
+      if (ws !== this.ws) return;
+      const was = this.connected, inMatch = this.active;
+      this.ws = null; this.connected = false; this.error = was ? 'Connexion au serveur interrompue.' : `Connexion échouée : serveur injoignable (${this.url}).`;
+      this.quit(); this.render(); toast(this.error, 'bad');
+      if (inMatch) this.hooks.end('Connexion interrompue.');
+    };
   }
-  private drawList = () => {}; private timer: any;
-  private lobby(r: any) {
-    clearInterval(this.timer); this.box.textContent = ''; const host = r.host === this.me;
-    this.el('p', `${r.name} · code ${r.code} · ${r.mode} · ${r.map} · ${r.members.length}/${r.limit} · ${r.duration / 60} min ${this.note}`);
-    this.el('button', 'Copier le code', () => navigator.clipboard?.writeText(r.code));
-    for (const p of r.members) {
-      this.el('p', `${p.id === r.host ? 'Hôte · ' : ''}${p.name}${r.mode === 'ffa' ? '' : ` · ${TEAM[p.team].name}`}`);
-      if (r.mode !== 'ffa' && (host || p.id === this.me)) this.el('button', 'Changer d’équipe', () => this.net.send('team', { id: p.id, team: 1 - p.team }));
-      if (host && p.id !== this.me) this.el('button', 'Expulser', () => this.net.send('kick', { id: p.id }));
-    }
-    if (host) {
-      this.el('button', r.locked ? 'Déverrouiller' : 'Verrouiller', () => this.net.send('set', { locked: !r.locked }));
-      const pw = this.field('Nouveau mot de passe', 'password'); this.el('button', r.password ? 'Changer ou retirer' : 'Protéger', () => this.net.send('set', { password: pw.value }));
-      this.el('button', 'Lancer la partie', () => this.net.send('start', {}));
-    }
-    this.el('button', 'Quitter la room', () => { this.net.send('bye', { reason: 'quitte' }); this.quit(); this.form(''); });
-  }
+
+  // quitte la room (et la partie) sans fermer la connexion
+  leave() { if (this.room || this.active) this.net.send('bye', { reason: 'quitte' }); this.quit(); this.render(); this.net.send('list', {}); }
+
   private quit() {
-    this.active = false; clearInterval(this.timer); this.marks.clear();
+    this.active = false; this.room = null; this.marks.clear(); this.snap = null;
     this.remotes.forEach(r => r.e.retire()); this.remotes.clear();
+    if (!this.ws) clearInterval(this.timer);
   }
+
+  // ───── Écrans ─────
+  private field(label: string, key: keyof Online['form'], type = 'text', extra: Partial<HTMLInputElement> = {}) {
+    const l = el('label', type === 'checkbox' ? 'field check' : 'field'), i = el('input');
+    Object.assign(i, { type, maxLength: 40, name: key }, extra);
+    if (type === 'checkbox') { i.checked = this.form[key] as boolean; l.append(i, label); i.onchange = () => { (this.form as any)[key] = i.checked; if (key === 'protect') this.render(); }; }
+    else { i.value = this.form[key] as string; l.append(label, i); i.oninput = () => { (this.form as any)[key] = i.value; if (key === 'name') try { localStorage.setItem('wz-pseudo', i.value); } catch { /* ignore */ } if (key === 'search') this.drawList(); }; }
+    return l;
+  }
+  private select(label: string, key: keyof Online['form'], values: [string, string][]) {
+    const l = el('label', 'field', label), s = el('select'); s.name = key;
+    for (const [v, t] of values) s.add(new Option(t, v, false, v === this.form[key]));
+    s.onchange = () => { (this.form as any)[key] = s.value; }; l.append(s); return l;
+  }
+  private fixed(label: string, value: string) { const l = el('label', 'field', label), s = el('select'); s.disabled = true; s.add(new Option(value)); l.append(s); return l; }
+  private alert(text: string) { const a = el('p', 'alert', text); a.setAttribute('role', 'alert'); return a; }
+
+  private render() {
+    const focused = this.box.contains(document.activeElement) ? (document.activeElement as HTMLInputElement).name : '';
+    this.box.replaceChildren();
+    if (this.room) this.renderLobby(); else this.renderHome();
+    if (focused) (this.box.querySelector(`[name="${focused}"]`) as HTMLElement | null)?.focus({ preventScroll: true });
+  }
+  private renderHome() {
+    const status = el('div', 'status');
+    if (this.connected) status.append(chip('Connecté au serveur', 'ok', 'signal'));
+    else if (this.ws) { const s = el('span'); s.append(el('i', 'spinner'), 'Connexion au serveur…'); status.append(s); }
+    else status.append(chip('Hors ligne', 'bad', 'signal'), button('Se connecter', () => this.connect(), 'small primary', 'refresh'));
+    this.box.append(status);
+    if (this.error) this.box.append(this.alert(this.error));
+    if (!this.connected) return;
+
+    const tabs = el('div', 'tabs'); tabs.setAttribute('role', 'tablist');
+    for (const [id, label] of [['browse', 'Navigateur des rooms'], ['create', 'Créer une room'], ['join', 'Rejoindre par code']] as const) {
+      const b = el('button', '', label); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', `${this.tab === id}`);
+      b.onclick = () => { this.tab = id; this.error = ''; this.render(); }; tabs.append(b);
+    }
+    const form = el('form', 'form'); form.noValidate = true;
+    form.append(this.field('Pseudo', 'name', 'text', { maxLength: 20, placeholder: 'Votre pseudo' }));
+    this.box.append(tabs, form);
+    const submit = (label: string, act: () => void) => { const b = button(label, () => {}, 'primary wide'); b.type = 'submit'; b.onclick = null; form.append(b); form.onsubmit = e => { e.preventDefault(); act(); }; };
+
+    if (this.tab === 'create') {
+      form.append(this.field('Nom de la room', 'room', 'text', { maxLength: 30, placeholder: 'Partie' }),
+        this.select('Mode de jeu', 'mode', ONLINE.map(m => [m, modeName(m)])), this.fixed('Map (seule map disponible en ligne)', MAP),
+        this.select('Joueurs maximum', 'limit', [2, 3, 4, 5, 6, 7, 8].map(n => [`${n}`, `${n} joueurs`])), this.select('Durée', 'duration', [3, 5, 10, 15].map(n => [`${n}`, `${n} minutes`])),
+        this.field('Protéger par mot de passe', 'protect', 'checkbox'), this.field('Room non listée (code uniquement)', 'hidden', 'checkbox'));
+      if (this.form.protect) form.append(this.field('Mot de passe', 'password', 'password'));
+      submit('Créer la room', () => {
+        if (!this.pseudo()) return;
+        if (this.form.protect && !this.form.password.trim()) return toast('Saisissez un mot de passe ou décochez la protection.', 'bad');
+        this.error = ''; this.net.send('create', { name: this.form.name, room: this.form.room, mode: this.form.mode, password: this.form.protect ? this.form.password : '', limit: +this.form.limit, duration: +this.form.duration * 60, pub: !this.form.hidden });
+      });
+    } else if (this.tab === 'join') {
+      form.append(this.field('Code de la room', 'code', 'text', { maxLength: 10, placeholder: 'Ex. 3FA9C01B7D', autocapitalize: 'characters' }), this.field('Mot de passe (si la room est protégée)', 'joinPw', 'password'));
+      submit('Rejoindre', () => { if (!this.pseudo()) return; if (!this.form.code.trim()) return toast('Saisissez le code de la room.', 'bad'); this.join(this.form.code.trim(), this.form.joinPw); });
+    } else {
+      form.append(this.field('Rechercher (nom, hôte, mode)', 'search', 'search'));
+      form.onsubmit = e => e.preventDefault();
+      const bar = el('div', 'row wide'); bar.append(button('Actualiser', () => { this.list = null; this.drawList(); this.net.send('list', {}); }, 'small', 'refresh')); form.append(bar);
+      this.box.append(el('div', 'rooms')); this.drawList();
+    }
+  }
+  private pseudo() { const ok = !!this.form.name.trim(); if (!ok) toast('Choisissez d’abord un pseudo.', 'bad'); return ok; }
+  private join(code: string, password: string) { this.error = ''; this.net.send('join', { name: this.form.name, code, password }); }
+  private drawList() {
+    const rows = this.box.querySelector('.rooms'); if (!rows) return;
+    const note = (t: string, spin = false) => { const d = el('div', 'empty'); if (spin) d.append(el('i', 'spinner')); d.append(t); rows.replaceChildren(d); };
+    if (!this.list) return note('Chargement des rooms…', true);
+    const q = this.form.search.toLowerCase(), list = this.list.filter(r => `${r.name} ${r.hostName} ${modeName(r.mode)}`.toLowerCase().includes(q));
+    if (!list.length) return note(this.list.length ? 'Aucune room ne correspond à votre recherche.' : 'Aucune room disponible. Créez la première.');
+    rows.replaceChildren(...list.map(r => {
+      const row = el('div', 'room'), id = el('div'), info = el('div'), tags = el('div', 'facts-row'), full = r.count >= r.limit;
+      id.append(el('b', '', r.name), el('small', '', `Hôte : ${r.hostName ?? '—'}`));
+      info.append(el('small', '', `${modeName(r.mode)} · ${MAP}`));
+      const [label, tone] = full && r.status === 'WAITING' ? ['Complète', 'bad'] : STATUS[r.status] ?? [r.status, ''];
+      tags.append(chip(`${r.count}/${r.limit}`), chip(label, tone));
+      if (r.password) tags.append(chip('Protégée', 'wait', 'lock'));
+      if (r.locked) tags.append(chip('Verrouillée', 'bad', 'lock'));
+      const go = button('Rejoindre', async () => {
+        if (!this.pseudo()) return;
+        if (!r.password) return this.join(r.code, '');
+        const pw = await confirmBox('Room protégée', `Mot de passe de « ${r.name} »`, 'Rejoindre', true); if (pw !== false) this.join(r.code, pw);
+      }, 'small primary');
+      go.disabled = full || r.locked || r.status !== 'WAITING';
+      row.append(id, info, tags, go); return row;
+    }));
+  }
+
+  private renderLobby() {
+    const r = this.room, host = r.host === this.me, teams = r.mode !== 'ffa', waiting = r.status === 'WAITING';
+    const hasReady = r.members.some((p: any) => p.ready !== undefined);
+    const head = el('div', 'lobby-head'), title = el('div'), code = el('div', 'row'), facts = el('div', 'facts-row');
+    const [label, tone] = STATUS[r.status] ?? [r.status, ''];
+    facts.append(chip(modeName(r.mode)), chip(MAP), chip(`${r.members.length}/${r.limit} joueurs`), chip(`${r.duration / 60} min`), chip(label, tone), chip(`Hôte : ${r.hostName ?? '—'}`, '', 'host'));
+    if (r.password) facts.append(chip('Protégée', 'wait', 'lock'));
+    if (r.locked) facts.append(chip('Verrouillée', 'bad', 'lock'));
+    title.append(el('h3', '', r.name), facts);
+    code.append(el('small', 'hint', 'Code'), el('span', 'code', r.code), button('Copier', () => {
+      if (!navigator.clipboard) return toast('Copie impossible : sélectionnez le code à la main.', 'bad');
+      navigator.clipboard.writeText(r.code).then(() => toast('Code copié.', 'ok'), () => toast('Copie impossible : sélectionnez le code à la main.', 'bad'));
+    }, 'small', 'copy'));
+    head.append(title, code);
+
+    const columns = el('div', 'teams');
+    const card = (p: any) => {
+      const c = el('div', `player${p.id === this.me ? ' me' : ''}`), who = el('div', 'who2'), tags = el('div', 'tags');
+      c.append(avatar(p.name, teamColor(teams ? p.team : undefined)));
+      who.append(el('b', '', p.id === this.me ? `${p.name} (vous)` : p.name), tags);
+      if (p.id === r.host) tags.append(chip('Hôte', '', 'host'));
+      else if (hasReady && waiting) tags.append(p.ready ? chip('Prêt', 'ok', 'check') : chip('Pas prêt', 'wait'));
+      tags.append(chip(p.ping === undefined ? 'Connecté' : `${p.ping} ms`, p.ping > 200 ? 'wait' : '', 'signal'));
+      c.append(who);
+      if (waiting && teams && (host || p.id === this.me)) c.append(button('Équipe', () => this.net.send('team', { id: p.id, team: 1 - p.team }), 'small', 'sw'));
+      if (host && p.id !== this.me) c.append(button('Expulser', async () => { if (await confirmBox('Expulser ce joueur ?', p.name, 'Expulser')) this.net.send('kick', { id: p.id }); }, 'small danger'));
+      return c;
+    };
+    const column = (name: string, members: any[], color?: string) => {
+      const col = el('section'), h = el('h4'); if (color) col.style.setProperty('--team', color);
+      h.append(el('span', '', name), el('span', '', `${members.length}`)); col.append(h, ...members.map(card));
+      if (!members.length) col.append(el('div', 'empty', 'Aucun joueur'));
+      columns.append(col);
+    };
+    if (teams) TEAM.forEach((t, i) => column(`ÉQUIPE ${t.name}`, r.members.filter((p: any) => p.team === i), teamColor(i)));
+    else column('PARTICIPANTS', r.members);
+
+    const actions = el('div', 'lobby-actions'), msg = el('p', 'msg');
+    const notReady = hasReady ? r.members.filter((p: any) => p.id !== r.host && !p.ready) : [];
+    const blocked = r.members.length < 2 ? 'Il faut au moins deux joueurs : partagez le code.'
+      : teams && new Set(r.members.map((p: any) => p.team)).size < 2 ? 'Il faut au moins un joueur dans chaque équipe.'
+      : notReady.length ? `Pas encore prêt : ${notReady.map((p: any) => p.name).join(', ')}.` : '';
+    msg.textContent = !waiting ? 'Partie en cours.' : blocked || (host ? 'Tout le monde est prêt.' : 'En attente du lancement par l’hôte…');
+    if (!blocked && waiting) msg.classList.add('ok');
+    actions.append(msg, button('Quitter la room', async () => { if (await confirmBox('Quitter la room ?', host ? 'Le rôle d’hôte passera à un autre joueur.' : 'Vous pourrez la rejoindre avec son code.', 'Quitter')) this.leave(); }, '', 'exit'));
+    const mine = r.members.find((p: any) => p.id === this.me);
+    if (waiting && !host && hasReady && mine) actions.append(button(mine.ready ? 'Annuler la préparation' : 'Prêt', () => this.net.send('ready', { on: !mine.ready }), mine.ready ? '' : 'primary', mine.ready ? 'close' : 'check'));
+    if (waiting && host) { const go = button('Lancer la partie', () => this.net.send('start', {}), 'primary', 'play'); go.disabled = !!blocked; actions.append(go); }
+
+    this.box.append(head);
+    if (this.error) this.box.append(this.alert(this.error));
+    this.box.append(columns);
+    if (host && waiting) {
+      const d = el('details', 'host'), row = el('div', 'row'), l = el('label', 'field', r.password ? 'Nouveau mot de passe (vide : retirer)' : 'Mot de passe'), i = el('input');
+      d.open = this.hostOpen; d.ontoggle = () => this.hostOpen = d.open;
+      Object.assign(i, { type: 'password', maxLength: 40, value: this.hostPw, name: 'hostpw' }); i.oninput = () => this.hostPw = i.value; l.append(i);
+      row.append(button(r.locked ? 'Déverrouiller la room' : 'Verrouiller la room', () => this.net.send('set', { locked: !r.locked }), 'small', 'lock'), l,
+        button('Appliquer', () => { if (!this.hostPw && !r.password) return toast('Saisissez un mot de passe.', 'bad'); this.net.send('set', { password: this.hostPw }); toast(this.hostPw ? 'Mot de passe enregistré.' : 'Protection retirée.', 'ok'); this.hostPw = ''; }, 'small'));
+      d.append(el('summary', '', 'Options de l’hôte'), row); this.box.append(d);
+    }
+    this.box.append(actions);
+  }
+
+  // ───── Messages du serveur ─────
   private receive(type: string, d: any) {
     if (type === 'rooms') { this.list = d.list; this.drawList(); }
-    else if (type === 'error') this.box.firstElementChild!.textContent = d.text;
-    else if (type === 'room') { this.me = d.you; this.lobby(d.room); }
-    else if (type === 'respawn') { if (!this.active) { this.active = true; this.hooks.start(); } this.hooks.respawn(d.x, d.z); }
+    else if (type === 'error') { this.error = d.text; toast(d.text, 'bad'); this.render(); if (!this.room) this.net.send('list', {}); }
+    else if (type === 'bye') { const playing = this.active; this.quit(); this.error = d.reason; toast(d.reason, 'bad'); this.render(); this.net.send('list', {}); if (playing) this.hooks.end(d.reason); }
+    else if (type === 'room') {
+      const first = !this.room; this.me = d.you; this.room = d.room; this.error = '';
+      // le serveur a remis la room en attente en plein match : plus assez de joueurs
+      if (this.active && d.room.status === 'WAITING') { this.active = false; this.marks.clear(); this.remotes.forEach(r => r.e.retire()); this.remotes.clear(); this.hooks.end('Partie terminée : plus assez de joueurs.'); }
+      if (first) toast(`Vous êtes dans la room ${d.room.name}.`, 'ok');
+      this.render();
+    }
+    else if (type === 'respawn') { if (!this.active) { this.active = true; this.snap = null; this.hooks.start(); } this.hooks.respawn(d.x, d.z); }
     else if (type === 'shot') { const r = this.remotes.get(d.from); if (r) r.flash = .1; }
     else if (type === 'snap' && this.active) {
       this.snap = d; const t = Date.now(); this.seq++;
@@ -89,9 +242,23 @@ export class Online {
       const mark = (x: number, z: number, team: number, rad: number, h: number) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, h, 20, 1, true), new THREE.MeshBasicMaterial({ color: TEAM[team]?.color ?? 0xbbbbbb, transparent: true, opacity: .3, side: THREE.DoubleSide })); m.position.set(x, h / 2, z); this.marks.add(m); };
       if (d.match.mode === 'dom') d.match.zones.forEach((z: any) => mark(z.x, z.z, z.owner, 5, 3));
       if (d.match.mode === 'ctf') d.match.flags.forEach((f: any) => mark(f.x, f.z, f.team, .6, 4));
-      if (d.match.state === 'FINISHED') { const list = [...d.players].sort((a, b) => b.score - a.score).map(p => `${p.name} ${p.kills}/${p.deaths} ${p.score}`).join('\n'); this.active = false; this.marks.clear(); this.remotes.forEach(r => r.e.retire()); this.remotes.clear(); this.hooks.end(`${d.match.winner}\n${list}`, d.players.map((p: any) => ({ ...p, team: d.match.mode === 'ffa' ? undefined : p.team, me: p.id === this.me }))); }
+      if (d.match.state === 'FINISHED') {
+        const result: OnlineEnd = { winner: d.match.winner, mode: d.match.mode, time: d.match.time, teamScore: d.match.mode === 'ffa' ? undefined : d.match.teamScore, rows: this.rows() };
+        this.active = false; this.marks.clear(); this.remotes.forEach(r => r.e.retire()); this.remotes.clear(); this.hooks.end(d.match.winner, result);
+      }
     }
   }
+  private rows(): ScoreRow[] {
+    const ffa = this.snap?.match.mode === 'ffa';
+    return (this.snap?.players ?? []).map((p: any) => ({ name: p.name, team: ffa ? undefined : p.team, kills: p.kills, deaths: p.deaths, assists: p.assists, score: p.score, ping: p.ping, me: p.id === this.me, down: !p.alive }));
+  }
+  board(): Board {
+    const m = this.snap?.match;
+    if (!m) return { title: 'Synchronisation des joueurs', subtitle: 'En attente des premières données du serveur…', rows: [] };
+    return { title: modeName(m.mode), subtitle: `${MAP} · ${clock(Math.max(0, m.duration - m.time))} restantes`, rows: this.rows(), teamScore: m.mode === 'ffa' ? undefined : m.teamScore };
+  }
+  get mode() { return (this.snap?.match.mode ?? this.room?.mode ?? 'ffa') as ModeId; }
+  get mapName() { return MAP; }
   fire(yaw: number, pitch: number, max: number, weapon: string) { this.net.send('action', { name: 'fire', yaw, pitch, max, weapon }); }
   update(dt: number, s: { x: number; y: number; z: number; yaw: number; pitch: number; move: string; combat: string; weapon: string }) {
     if ((this.acc += dt) >= 1 / NET.hz) { this.acc = 0; this.net.send('state', s); }
@@ -103,8 +270,10 @@ export class Online {
   }
   hud() {
     const m = this.snap?.match; if (!m) return;
-    const left = Math.max(0, m.duration - m.time);
-    document.getElementById('top')!.textContent = `${m.state === 'COUNTDOWN' ? 'Préparez-vous · ' : ''}${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')} · ${m.mode === 'ffa' ? this.snap.players.map((p: any) => `${p.name} ${p.kills}`).join(' | ') : `Bleus ${m.teamScore[0]} – ${m.teamScore[1]} Rouges`}`;
+    const items: [string, string][] = [[m.state === 'COUNTDOWN' ? 'Préparez-vous' : 'Temps', clock(Math.max(0, m.duration - m.time))]];
+    if (m.mode === 'ffa') { const me = this.snap.players.find((p: any) => p.id === this.me), best = Math.max(0, ...this.snap.players.map((p: any) => p.kills)); items.push(['Vous', `${me?.kills ?? 0}`], ['En tête', `${best}`]); }
+    else items.push(['Bleus', `${m.teamScore[0]}`], ['Rouges', `${m.teamScore[1]}`]);
+    matchBar(items);
   }
   get frozen() { return this.snap?.match.state === 'COUNTDOWN'; }
 }

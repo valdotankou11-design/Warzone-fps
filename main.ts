@@ -18,11 +18,16 @@ import { SupplyManager, LABELS, Owner } from './supplies';
 import { createPickups } from './pickups';
 import { ObjectiveHUD } from './objectivehud';
 import { PlayerManager, LocalPlayer, NetworkManager, NET } from './net';
-import { buildShell, menuScene, record } from './shell';
+import { buildShell, menuScene, record, openPage } from './shell';
 import { enterFullscreen, watchViewport } from './mobile';
 import { initUI, updateUI } from './ui';
-import { showResults, Row } from './results';
-import { mapPreview } from './scenery';
+import { showResults, closeResults, outcomeOf, Row, Result } from './results';
+import { mapPreview, previews } from './scenery';
+import { showLoading, hideLoading, failLoading } from './loading';
+import { openBoard, closeBoard, boardOpen, Board } from './scoreboard';
+import { createPause } from './pause';
+import { confirmBox, toast } from './kit';
+import { icon } from './icons';
 import { maps } from './maps';
 import { Online } from './online';
 import { Arena } from './arena';
@@ -35,7 +40,7 @@ import { MODES } from './modes';
 import { MAP_NAMES } from './maps';
 import { combatHud, matchBar, confirmHit, confirmKill, shotPulse, resetHud } from './hudfx';
 import { buildLoadout, startWeapon } from './loadout';
-import { settings } from './settings';
+import { settings, leaveSettings } from './settings';
 import { Arsenal } from './arsenal';
 import { input, touch, clearInput, bindControls } from './controls';
 import { PLAYER, WIN_KILLS, UNLOCK_ALL, PICKUPS, SPAWNS, MEDKITS, MEDKIT, HAZARDS } from './config';
@@ -49,6 +54,7 @@ import { HealingSystem } from './healing';
 import { createMedkits } from './medkits';
 import { DamageFeedback } from './feedback';
 import { HealthHUD } from './healthhud';
+import './screens.css'; // en dernier : complète les styles précédents
 const $ = (id: string) => document.getElementById(id) as any;
 const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.shadowMap.enabled = true;
 renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.35 : 1.75)); document.body.prepend(renderer.domElement);
@@ -82,10 +88,11 @@ const hazards = HAZARDS.map(h => ({ ...h, cool: 0 }));
 let deathSpot: Spot | undefined;
 
 let audio: AudioContext;
-function sound(f: number, d = .12) {
-  if (!audio) return; const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+function sound(f: number, d = .12, bus: 'volgun' | 'volfx' = 'volfx') {
+  const level = settings.vol * settings[bus];
+  if (!audio || !level) return; const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
   o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(30, t + d);
-  g.gain.setValueAtTime(settings.vol * .4 + .0001, t); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  g.gain.setValueAtTime(level * .4 + .0001, t); g.gain.exponentialRampToValueAtTime(.0001, t + d);
   o.connect(g).connect(audio.destination); o.start(); o.stop(t + d);
 }
 const feedback = new DamageFeedback(sound), healthHud = new HealthHUD(() => !online.active && respawner.request());
@@ -139,10 +146,24 @@ function syncPlayers(dt: number) {
   local.combat = guns.reloading > 0 ? 'reloading' : input.firing ? 'firing' : input.aiming ? 'aiming' : 'idle';
 }
 const online = new Online(net, enemies, {
-  start() { maps.use(0); arena.cfg = null; arena.stop(); mission = null; over = false; started = true; running = selected; state.reset(); respawner.reset(); death.reset(); death.maxDeaths = 999; field.load([]); $('msg').textContent = 'La partie commence : appuyez sur JOUER'; },
+  start() {
+    closeResults(); closeBoard(); maps.use(0); arena.cfg = null; arena.stop(); sites.show(''); mission = null; over = false; started = true; running = selected; entered = false;
+    state.reset(); respawner.reset(); death.reset(); death.maxDeaths = 999; field.load([]); document.body.classList.remove('pause-sub'); openPage(''); $('msg').textContent = '';
+    toast('La partie commence : entrez dans la partie.', 'ok');
+  },
   respawn(x, z) { if (!state.canAct) { state.reset(); respawner.reset(); } place({ x, z }); },
   health(hp, by) { if (!state.canAct) return; if (hp < health.hp) feedback.hit({ x: pos.x, y: 1.3, z: pos.z }, health.hp - hp, 0); health.reset(); health.damage(100 - hp); if (hp <= 0) die({ name: by }); },
-  end(text, rows) { if (rows) showResults(text.split('\n')[0], 'Partie en ligne', rows); running = ''; over = true; document.exitPointerLock(); setPlaying(false); $('msg').textContent = rows ? '' : text; showMenu(); },
+  end(text, result) {
+    running = ''; started = over = false; closeBoard(); document.exitPointerLock(); setPlaying(false); document.body.classList.remove('pause-sub'); $('msg').textContent = result ? '' : text; showMenu();
+    if (!result) { openPage('multi'); return void toast(text, 'bad'); }
+    const me = result.rows.find(r => r.me), draw = /ÉGALITÉ|TEMPS/.test(result.winner);
+    const won = !draw && (me?.team === undefined ? result.winner === `${me?.name} gagne` : result.winner === `Équipe ${['BLEUE', 'ROUGE'][me.team]} gagne`);
+    showResults({
+      outcome: draw ? 'draw' : won ? 'win' : 'lose', title: draw ? 'ÉGALITÉ' : won ? 'VICTOIRE' : 'DÉFAITE', mode: MODES[result.mode].name, map: online.mapName, duration: clock(result.time),
+      winner: draw ? 'Aucun vainqueur' : result.winner.replace(/ gagne$/, ' remporte la partie'), teamScore: result.teamScore, rows: result.rows,
+      actions: [{ label: 'Retour au salon', primary: true, act: () => openPage('multi') }, { label: 'Menu principal', act: () => { online.leave(); openPage(''); } }],
+    });
+  },
 });
 const bridge = {
   player: () => ({ x: pos.x, z: pos.z, alive: state.canAct }),
@@ -184,45 +205,91 @@ function damage(e: Enemy, d: number, type: DamageType, point: Point, multiplier 
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function end(title: string) {
   if (over) return; over = true; document.exitPointerLock();
-  let lines = `${title}\nScore ${score.total} · ${score.kills} éliminations · ${death.deaths} morts · ${clock(time)}`;
+  const bonus: [string, string][] = [];
   if (mission) {
     const m = mission.mission, won = mission.status === 'COMPLETED';
     missions.finish(m.id, won);
     if (won) {
       const g = rewards.grant(m.id, m.reward, score.mission); score.add(g.points);
-      lines = `MISSION TERMINÉE\nScore de mission ${score.mission} (prime ${g.points}) · ${score.kills} éliminations\n${score.objectives} objectifs · ${clock(mission.time)} · Récompense : ${g.label}`;
+      bonus.push(['Score de mission', `${score.mission}`], ['Prime', `${g.points}`], ['Objectifs', `${score.objectives}`], ['Récompense', g.label]);
       const next = missions.missions.find(n => n.requires === m.id && missions.statusOf(n.id) === 'AVAILABLE'); if (next) selected = next.id;
-    } else lines = `MISSION ÉCHOUÉE : ${mission.reason}\n${lines.split('\n')[1]}`;
+    }
   }
   const mine = arena.match?.fighters[0];
   record(arena.match ? arena.match.winner : mission ? mission.status : title, mine ? mine.kills : score.kills, mine ? mine.deaths : death.deaths);
-  const match = arena.match, won = match ? match.winner : mission ? mission.status : title;
-  const verdict = /VICTOIRE|COMPLETED|Vous gagne|BLEUE gagne/.test(won) ? 'VICTOIRE' : /ÉGALITÉ|TEMPS/.test(won) ? won : 'DÉFAITE';
-  const rows: Row[] = match ? match.ranking().map(f => ({ ...f, team: match.teams ? f.team : undefined, me: f.id === 'p1' }))
+  const match = arena.match, winner = match ? match.winner : mission ? mission.status : title;
+  const outcome = outcomeOf(winner);
+  const rows: Row[] = match ? match.ranking().map(f => ({ name: f.name, team: match.teams && match.cfg.mode !== 'surv' ? f.team : undefined, kills: f.kills, deaths: f.deaths, assists: f.assists, score: f.score, me: f.id === 'p1', ai: f.id !== 'p1' }))
     : [{ name: 'Vous', kills: score.kills, deaths: death.deaths, score: score.total, me: true }];
-  const seconds = match ? Math.round(match.time) : 0;
-  const extra: [string, string][] = match ? match.summary() : mission ? [
-    ...mission.mission.steps.map((s, i): [string, string] => [s.title, i < mission!.index ? '✓ accompli' : '✗ manqué']),
-    ...mission.mission.secondary.map((s): [string, string] => [`Bonus : ${s.title}`, mission!.state(s) === 'ok' ? '✓' : '✗'])] : [];
-  setTimeout(() => showResults(verdict, match ? `Durée ${Math.floor(seconds / 60)} min ${seconds % 60} s${match.teams ? ` · Bleus ${match.teamScore[0]} – ${match.teamScore[1]} Rouges` : ''}` : mission ? 'Opération terminée' : 'Match à mort', rows, () => document.getElementById('play')!.click(), extra));
-  if (!mission) lines = ''; // la fenêtre de résultats suffit
-  running = ''; setPlaying(false); $('msg').textContent = lines; showMenu();
+  const facts: [string, string][] = match ? match.summary() : mission ? [
+    ...mission.mission.steps.map((s, i): [string, string] => [s.title, i < mission!.index ? 'Accompli' : 'Manqué']),
+    ...mission.mission.secondary.map((s): [string, string] => [`Bonus : ${s.title}`, mission!.state(s) === 'ok' ? 'Réussi' : 'Manqué']), ...bonus] : [['Objectif', `${WIN_KILLS} éliminations`]];
+  // on quitte l'écran de fin : la partie terminée ne doit plus être proposée à « Rejouer »
+  const home = () => { started = over = false; running = ''; $('msg').textContent = ''; showMenu(); };
+  const lobby = () => { home(); if (arena.cfg) arena.prepare(); openPage('play'); };
+  const result: Result = {
+    outcome, title: outcome === 'win' ? 'VICTOIRE' : outcome === 'lose' ? 'DÉFAITE' : winner,
+    mode: match ? MODES[match.cfg.mode].name : mission ? mission.mission.name : 'Match à mort', map: MAP_NAMES[maps.current], duration: clock(match ? match.time : mission ? mission.time : time),
+    winner: match ? (outcome === 'draw' ? 'Aucun vainqueur' : match.cfg.mode === 'surv' ? (outcome === 'win' ? 'Toutes les vagues sont repoussées' : 'Votre escouade est tombée') : match.winner.replace(/^Vous gagne$/, 'Vous remportez la partie').replace(/ gagne$/, ' remporte la partie'))
+      : mission ? (outcome === 'win' ? 'Mission terminée' : `Mission échouée : ${mission.reason}`) : outcome === 'win' ? 'Objectif atteint' : 'Plus de vies',
+    teamScore: match && match.teams && match.cfg.mode !== 'surv' ? [...match.teamScore] : undefined, rows, facts,
+    actions: [
+      { label: 'Rejouer', primary: true, act: () => $('play').click() },
+      { label: 'Retour au lobby', act: lobby },
+      { label: 'Menu principal', act: () => { arena.cfg = null; arena.match = null; openPage(''); home(); } },
+    ],
+  };
+  setTimeout(() => showResults(result), 250);
+  running = ''; closeBoard(); setPlaying(false); $('msg').textContent = ''; showMenu();
 }
-const quit = Object.assign(document.createElement('button'), { id: 'quit', type: 'button', hidden: true });
-let armed = false;
-quit.onclick = () => {
-  if (!armed) { armed = true; quit.textContent = 'Confirmer l’abandon'; return; }
-  arena.stop(); sites.show(''); mission = null; started = over = false; running = ''; objectiveHud.clear();
+// abandon de la partie en cours (confirmé depuis le menu pause)
+function abandon() {
+  if (online.active) online.leave();
+  arena.stop(); arena.cfg = null; sites.show(''); mission = null; started = over = false; running = ''; objectiveHud.clear(); closeBoard();
   for (const g of grenades) g.m.removeFromParent(); grenades.length = 0;
-  $('msg').textContent = 'Partie abandonnée'; showMenu();
-};
+  document.body.classList.remove('pause-sub', 'dead'); openPage(''); $('msg').textContent = 'Partie abandonnée'; showMenu();
+}
 function showMenu() {
-  armed = false; quit.textContent = 'Quitter la partie'; quit.hidden = over || !started || running !== selected || online.active;
-  if (quit.nextElementSibling !== $('play')) $('play').before(quit);
   objectiveHud.menu(missions, arena.cfg ? '' : selected, id => { arena.cfg = null; arena.match = null; selected = id; running = ''; showMenu(); });
   arena.menu($('modes'), () => { running = ''; showMenu(); });
   $('play').textContent = !over && started && running === selected ? 'REPRENDRE' : over && !mission ? 'REJOUER' : 'JOUER';
 }
+// ───── Menu pause et tableau des scores ─────
+let entered = false;
+function boardData(): Board {
+  if (online.active) return online.board();
+  if (arena.match) return arena.scores();
+  return {
+    title: mission ? mission.mission.name : 'Match à mort', subtitle: `${MAP_NAMES[maps.current]} · ${clock(time)}`,
+    rows: [{ name: 'Vous', kills: score.kills, deaths: death.deaths, score: score.total, me: true }],
+    notes: [`Objectif : ${mission ? mission.objective.step.title : `${WIN_KILLS} éliminations`}`],
+  };
+}
+const toggleBoard = () => boardOpen() ? closeBoard() : openBoard(boardData);
+const pauseMenu = createPause({
+  resume: () => { closeBoard(); $('play').click(); },
+  board: toggleBoard,
+  open: page => { closeBoard(); document.body.classList.add('pause-sub'); openPage(page); },
+  quit: async () => { if (await confirmBox('Quitter la partie ?', online.active ? 'Vous quitterez aussi la room.' : 'La progression de cette partie sera perdue.', 'Quitter')) abandon(); },
+});
+function showPause() {
+  const entering = online.active && !entered;
+  pauseMenu.show({
+    title: entering ? 'PARTIE PRÊTE' : online.active ? 'MENU' : 'PAUSE',
+    line: `${online.active ? MODES[online.mode].name : arena.match ? MODES[arena.match.cfg.mode].name : mission ? mission.mission.name : 'Match à mort'} · ${MAP_NAMES[maps.current]}`,
+    resume: entering ? 'Entrer dans la partie' : 'Reprendre',
+    warning: online.active ? 'Partie en ligne : le match continue pendant que ce menu est ouvert.' : undefined,
+    details: mission ? [mission.objective.step.title, ...mission.mission.secondary.map(x => `Bonus : ${x.title}`)] : [],
+    canGear: !online.active,
+  });
+}
+const sbbtn = Object.assign(document.createElement('button'), { id: 'sbbtn', type: 'button', innerHTML: icon('list'), ariaLabel: 'Tableau des scores' });
+sbbtn.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); toggleBoard(); }; document.body.append(sbbtn);
+addEventListener('keydown', e => {
+  if (e.code === 'Tab' && input.playing) { e.preventDefault(); if (!e.repeat && !boardOpen()) openBoard(boardData); }
+  if (e.code === 'Escape') closeBoard();
+});
+addEventListener('keyup', e => { if (e.code === 'Tab' && input.playing) closeBoard(); });
 // matière touchée : couleur de l'éclat et son
 function surface(m: any, py: number): [number, number] {
   if (py < .05) return [0xc9ad74, 90];
@@ -234,10 +301,10 @@ function surface(m: any, py: number): [number, number] {
 let stepDust = 0;
 function fire() {
   if (!state.canAct || over || arena.match?.state === 'COUNTDOWN') return; const shot = guns.fire(), g = guns.w;
-  if (shot === 'empty') { if (!reload()) { sound(1200, .03); guns.cool = .3; } return; }
+  if (shot === 'empty') { if (!reload()) { sound(1200, .03, 'volgun'); guns.cool = .3; } return; }
   if (shot !== 'shot') return;
   respawner.protection = 0;
-  sound(g.name === 'Pistolet' ? 500 : 250);
+  sound(g.name === 'Pistolet' ? 500 : 250, .12, 'volgun');
   const s = g.spread * (input.aiming ? .3 : 1), targets = [...solids, ...field.installations.filter(i => i.g.visible).map(i => i.g), ...field.active.filter(e => !e.dead).map(e => e.g)];
   for (let i = 0; i < g.pellets; i++) {
     ray.setFromCamera(new THREE.Vector2((Math.random() - .5) * s * 2, (Math.random() - .5) * s * 2), cam); ray.far = g.range;
@@ -258,7 +325,7 @@ function fire() {
   if (online.active) { ray.setFromCamera(new THREE.Vector2(), cam); ray.far = g.range; online.fire(cam.rotation.y, cam.rotation.x, ray.intersectObjects(solids, false)[0]?.distance ?? g.range, g.name); }
   cam.rotation.x += g.recoil; fx.muzzle(cam, guns.i); view.shoot(); shotPulse(); noise(pos.x, pos.z, 35);
 }
-function reload() { if (!state.canAct) return false; const ok = guns.reload(); if (ok) sound(120, .3); return ok; }
+function reload() { if (!state.canAct) return false; const ok = guns.reload(); if (ok) sound(120, .3, 'volgun'); return ok; }
 function throwNade() {
   if (!nades || !state.canAct || online.active) return; nades--; respawner.protection = 0; const m = shape(G.ball, 0x38502a, pos.x, cam.position.y, pos.z, .1, .13, .1, scene);
   grenades.push({ m, t: 2, v: cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(16).add(new THREE.Vector3(0, 4, 0)) });
@@ -283,17 +350,37 @@ function look(dx: number, dy: number) {
 }
 function setPlaying(on: boolean) {
   input.playing = on; arena.match?.pause(!on); $('menu').style.display = on ? 'none' : ''; document.body.classList.toggle('on', on); $('scope').style.display = 'none'; clearInput();
-  if (!on && !over) { $('msg').textContent = mission ? `Jeu en pause\n${mission.objective.step.title}\n${mission.mission.secondary.map(x => `• ${x.title}`).join('  ')}` : 'Jeu en pause'; showMenu(); }
+  if (on) { entered = true; hideLoading(); openPage(''); document.body.classList.remove('pause-sub'); closeBoard(); }
+  else if (!over) showMenu();
+}
+// construit la partie derrière l'écran de chargement (affiché avant le travail, sans fausse progression)
+function load() {
+  const map = !arena.cfg && missions.get(selected) ? 0 : maps.choice;
+  const name = arena.cfg ? MODES[arena.cfg.mode].name : missions.get(selected)?.name ?? 'Match à mort';
+  showLoading({ map: map < 0 ? 'Map au hasard' : MAP_NAMES[map], mode: name, image: previews[map] }, 'Préparation de la partie…');
+  requestAnimationFrame(() => setTimeout(() => {
+    try { reset(); } catch (error) {
+      console.error(error); started = false; running = '';
+      return failLoading((error as Error).message, () => $('play').click(), () => { openPage(''); showMenu(); });
+    }
+    showLoading({ map: MAP_NAMES[maps.current], mode: name, image: previews[maps.current] }, 'Entrée dans la partie…');
+    enter();
+  }, 30));
 }
 $('play').onclick = () => {
-  audio ??= new AudioContext(); if (!online.active && (over || !started || running !== selected)) reset();
-  if (!touch) return renderer.domElement.requestPointerLock();
+  audio ??= new AudioContext(); leaveSettings(); closeResults();
+  if (online.active || !(over || !started || running !== selected)) return enter();
+  load();
+};
+document.addEventListener('pointerlockerror', () => { hideLoading(); toast('Capture de la souris refusée : cliquez sur Reprendre.', 'bad'); });
+function enter() {
+  if (!touch) { renderer.domElement.requestPointerLock(); return; }
   // mobile : pas de partie dans une fenêtre avec barres, sauf si le navigateur n'a pas de plein écran
   enterFullscreen(true).then(ok => {
     if (!ok && document.fullscreenEnabled) return;
     setPlaying(true); (screen.orientation as any).lock?.('landscape')?.catch(() => {});
-  });
-};
+  }).finally(() => hideLoading());
+}
 document.addEventListener('pointerlockchange', () => setPlaying(!!document.pointerLockElement));
 document.addEventListener('visibilitychange', () => { if (document.hidden && input.playing) setPlaying(false); });
 bindControls(renderer.domElement, { look, fire, reload, nade: throwNade, interact, next: () => state.canAct && guns.select(guns.i + 1), select: n => state.canAct && guns.select(n), pause: () => setPlaying(false) });
@@ -316,7 +403,7 @@ function hud(dt: number) {
   const i = guns.i;
   if (!arena.match && !online.active) matchBar([['Score', `${score.total}`], ['Éliminations', mission ? `${score.kills}` : `${score.kills}/${WIN_KILLS}`], ['Temps', clock(time)], ['Morts', `${death.deaths}/${death.maxDeaths}`]]);
   objectiveHud.update(dt, mission, `Éliminez ${WIN_KILLS} ennemis`);
-  $('obj').style.display = arena.match ? 'none' : ''; if (arena.match) arena.hud();
+  $('obj').style.display = arena.match || online.active ? 'none' : ''; if (arena.match) arena.hud();
   healthHud.vitals(health, armor, respawner.protection > 0);
   healthHud.death({ state: state.state, timer: respawner.timer, killer: death.killer, score: score.total, kills: score.kills, deaths: death.deaths, max: death.maxDeaths, final: death.final });
   const threat = grenades.find(g => g.m.position.distanceTo(cam.position) < 7), yaw = cam.rotation.y;
@@ -378,8 +465,8 @@ function update(dt: number) {
   fx.update(dt, cam, renderer.domElement.height, health.hp);
   cam.updateMatrixWorld();
   if (online.active) online.update(dt, { x: pos.x, y, z: pos.z, yaw: cam.rotation.y, pitch: cam.rotation.x, move: local.move, combat: local.combat, weapon: guns.w.name });
-  else if (arena.match) { arena.update(dt, () => sound(160, .05)); if (arena.match.state === 'FINISHED') return end(''); }
-  else for (const e of enemies) e.update(dt, cam.position, state.canAct, d => { sound(160, .08);
+  else if (arena.match) { arena.update(dt, () => sound(160, .05, 'volgun')); if (arena.match.state === 'FINISHED') return end(''); }
+  else for (const e of enemies) e.update(dt, cam.position, state.canAct, d => { sound(160, .08, 'volgun');
       const from = new THREE.Vector3(e.x, 1.35, e.z), to = cam.position.clone(); if (!d) { to.x += Math.random() * 3 - 1.5; to.y -= Math.random(); to.z += Math.random() * 3 - 1.5; } fx.tracer(from, to);
       if (d) hurt({ name: e.name }, d, 'bullet', { x: e.x, y: 1.3, z: e.z }); });
   for (const e of field.active) e.lod(cam.position);
@@ -415,14 +502,18 @@ const interrupted = () => { if (touch && input.playing && ((document.fullscreenE
 document.addEventListener('fullscreenchange', interrupted); addEventListener('resize', interrupted);
 const stage = menuScene(scene); let hd = -1;
 setTimeout(() => { buildLoadout($('page-gear'), renderer, n => { guns.start = n; if (!started || over) guns.i = n; }); mapPreview(renderer); document.getElementById('boot')?.classList.add('done'); }, 1100);
-let last = performance.now();
+let last = performance.now(), shadows = -1, shownUi = '';
 renderer.setAnimationLoop((now: number) => {
   const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now;
   if (input.playing && !over) { update(dt); syncPlayers(dt); if (!over) { hud(dt); if (online.active) online.hud(); } }
+  if (shadows !== settings.shadows) { shadows = settings.shadows; for (const o of scene.children) if ((o as THREE.DirectionalLight).isDirectionalLight) o.castShadow = !!shadows; renderer.shadowMap.needsUpdate = true; }
+  fx.density(settings.fxq);
   if (hd !== settings.hd) { hd = settings.hd; renderer.setPixelRatio(hd ? Math.min(devicePixelRatio, touch ? 1.35 : 1.75) : 1); resize(); }
   // décor du menu tant qu'aucune partie n'est en cours ; en pause, on garde la vue du joueur
   const idle = !input.playing && (!started || over);
   stage.show(idle); cam.visible = !idle;
   updateUI({ playing: input.playing, started, over, canAct: state.canAct, respawning: state.state === 'RESPAWNING' });
+  const ui = document.body.dataset.ui ?? '';
+  if (ui !== shownUi) { shownUi = ui; if (ui === 'pause') showPause(); if (ui === 'menu' || ui === 'end') document.body.classList.remove('pause-sub'); }
   renderer.render(scene, idle ? stage.camera(now / 1000) : cam);
 });

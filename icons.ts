@@ -12,6 +12,8 @@ const P: Record<string, string> = {
   ffa: 'M12 4a8 8 0 1 0 .1 0M12 2v6M12 16v6M2 12h6M16 12h6', tdm: 'M5 4l14 14M19 4L5 18M4 16l4 4M20 16l-4 4', dom: 'M6 21V4h12l-3 4 3 4H6', ctf: 'M5 21V3M5 4h7v2h7v9h-7v-2H5', surv: 'M12 3l8 3v6q-1 6-8 9-7-3-8-9V6z',
   skull: 'M12 3a8 8 0 0 0-5 14v3h10v-3a8 8 0 0 0-5-14M9 10.500v2M15 10.500v2M10 20v-2M14 20v-2',
   heal: 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z', warn: 'M12 3l10 18H2zM12 10v5M12 18v.500', shield: 'M12 3l8 3v6q-1 6-8 9-7-3-8-9V6z',
+  check: 'M4 12l5 5L20 6', info: 'M12 3a9 9 0 1 0 .1 0M12 11v6M12 7v.500', back: 'M15 5l-7 7 7 7', play: 'M7 4l13 8-13 8z', list: 'M4 6h16M4 12h16M4 18h16', exit: 'M10 4H4v16h6M9 12h11M16 8l4 4-4 4',
+  gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6', lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', refresh: 'M20 12a8 8 0 1 1-2.500-5.800M19 3v4h-4', host: 'M4 18h16M4 18L3 7l5 4 4-6 4 6 5-4-1 11', signal: 'M5 20v-3M10 20v-7M15 20V9M20 20V4',
   // silhouettes des quatre armes (mêmes proportions que les modèles 3D)
   gun0: 'M2 10h5l2-1h7V7h1v2h5v1h-4v2h-5l1 2 2 4-3 1-2-5h-2l-1 4H6l1-4-5 2z',
   gun1: 'M4 7h16v4h-7l-1 3h-2l-1 5H5l2-8H4zM10 11v2',

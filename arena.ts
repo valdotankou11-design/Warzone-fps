@@ -8,7 +8,11 @@ import { chooseSpawn } from './respawn';
 import { SPAWNS } from './config';
 import { icon } from './icons';
 import { maps, MAP_NAMES } from './maps';
-import { settings } from './settings';
+import { settings, commit } from './settings';
+import { el, chip, avatar, clock } from './kit';
+import { matchBar } from './hudfx';
+import { previews } from './scenery';
+import { teamColor, Board } from './scoreboard';
 
 const $ = (id: string) => document.getElementById(id)!;
 const mat = (color: number, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, side: THREE.DoubleSide });
@@ -86,20 +90,31 @@ export class Arena {
     this.flagM.forEach((b, i) => b.position.set(m.flags[i].x, 2.8, m.flags[i].z));
   }
   hud() {
-    const m = this.match!, t = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`, mode = m.cfg.mode;
-    let s = `${MODES[mode].name} · ${t(Math.max(0, m.cfg.duration - m.time))}`;
-    if (m.state === 'COUNTDOWN') s += ` · Départ dans ${Math.ceil(m.countdown)}`;
-    else if (mode === 'surv') s += ` · Vague ${m.wave}/${m.cfg.target} · ${m.wave && m.remaining ? `${m.remaining} ennemis` : `préparation ${Math.ceil(m.prep)} s`} · ${m.fighters[0].score} pts`;
-    else if (m.teams) s += ` · Bleus ${m.teamScore[0]} – ${m.teamScore[1]} Rouges (but ${m.cfg.target})`;
-    else s += ` · ${m.fighters[0].kills}/${m.cfg.target}`;
-    if (mode === 'dom') s += ' · ' + m.zones.map(z => `${z.name} ${z.owner < 0 ? '—' : TEAM[z.owner].name} ${Math.round(z.gauge * 100)}%${z.contested ? ' contestée' : ''}`).join(' | ');
-    if (mode === 'ctf') s += ' · ' + m.flags.map(f => `Drapeau ${TEAM[f.team].name} : ${f.carrier ? 'porté par ' + m.get(f.carrier)!.name : f.x === f.home.x && f.z === f.home.z ? 'à la base' : 'au sol'}`).join(' | ');
-    $('top').textContent = s;
+    const m = this.match!, mode = m.cfg.mode, me = m.fighters[0];
+    const items: [string, string][] = [['Temps', clock(Math.max(0, m.cfg.duration - m.time))]];
+    if (m.state === 'COUNTDOWN') items.push(['Départ', `${Math.ceil(m.countdown)}`]);
+    else if (mode === 'surv') items.push(['Vague', `${m.wave}/${m.cfg.target}`], m.wave && m.remaining ? ['Ennemis', `${m.remaining}`] : ['Préparation', `${Math.ceil(m.prep)} s`], ['Points', `${me.score}`]);
+    else if (m.teams) items.push(['Bleus', `${m.teamScore[0]}`], ['Rouges', `${m.teamScore[1]}`], ['But', `${m.cfg.target}`]);
+    else items.push(['Vous', `${me.kills}/${m.cfg.target}`]);
+    if (mode === 'dom') for (const z of m.zones) items.push([`Zone ${z.name}`, z.contested ? 'Contestée' : z.owner < 0 ? `${Math.round(z.gauge * 100)} %` : TEAM[z.owner].name]);
+    if (mode === 'ctf') for (const f of m.flags) items.push([`Drapeau ${TEAM[f.team].name}`, f.carrier ? 'Porté' : f.x === f.home.x && f.z === f.home.z ? 'Base' : 'Au sol']);
+    matchBar(items);
     this.board.textContent = m.ranking().slice(0, 5).map(f => this.row(f)).join('\n');
   }
-  private row(f: Fighter) { return `${f.name}${this.match!.teams ? ` [${TEAM[f.team].name}]` : ''}  ${f.kills}/${f.deaths}/${f.assists}  R ${(f.kills / Math.max(1, f.deaths)).toFixed(1)}  ${f.score}`; }
-  results() { const m = this.match!, r = m.ranking(); return `${m.winner}\n${m.teams ? `Score ${m.teamScore.join(' – ')} · ` : ''}Durée ${Math.round(m.time)} s · Meilleur : ${r[0].name}\nÉlim./Morts/Assist. · Ratio · Score\n${r.map(f => this.row(f)).join('\n')}`; }
+  private row(f: Fighter) { return `${f.name}${this.match!.teams ? ` [${TEAM[f.team].name}]` : ''}  ${f.kills}/${f.deaths}/${f.assists}  ${f.score}`; }
+  scores(): Board {
+    const m = this.match!, mode = m.cfg.mode, notes: string[] = [];
+    if (mode === 'dom') notes.push(m.zones.map(z => `Zone ${z.name} : ${z.contested ? 'contestée' : z.owner < 0 ? 'neutre' : TEAM[z.owner].name}`).join(' · '));
+    if (mode === 'ctf') notes.push(m.flags.map(f => `Drapeau ${TEAM[f.team].name} : ${f.carrier ? 'porté par ' + m.get(f.carrier)!.name : f.x === f.home.x && f.z === f.home.z ? 'à la base' : 'au sol'}`).join(' · '));
+    return {
+      title: MODES[mode].name,
+      subtitle: mode === 'surv' ? `${MAP_NAMES[maps.current]} · vague ${m.wave}/${m.cfg.target}` : `${MAP_NAMES[maps.current]} · ${clock(Math.max(0, m.cfg.duration - m.time))} restantes · objectif ${m.cfg.target}`,
+      teamScore: m.teams && mode !== 'surv' ? [...m.teamScore] : undefined, notes,
+      rows: m.fighters.map((f, i) => ({ name: f.name, team: m.teams ? f.team : undefined, kills: f.kills, deaths: f.deaths, assists: f.assists, score: f.score, me: !i, ai: !!i, down: !f.alive })),
+    };
+  }
 
+  prepare = () => {}; // rouvre la préparation du dernier mode (« retour au lobby »)
   menu(box: HTMLElement, chosen: () => void) {
     const sel = (label: string, values: [number, string][], v: number, set: (n: number) => void) => {
       const l = document.createElement('label'), s = document.createElement('select'); l.append(label + ' ', s);
@@ -117,22 +132,43 @@ export class Arena {
         box.append(b);
       }
     };
-    // réglages du mode choisi, dans une fenêtre au-dessus du menu
+    // préparation du mode choisi : réglages, map et composition réelle des équipes
     const sheet = () => {
       const c = this.cfg!, d = MODES[c.mode], opts = (l: number[], unit = ''): [number, string][] => l.map(n => [n, n + unit]);
-      const el = (tag: string, text = '') => Object.assign(document.createElement(tag), { textContent: text });
-      const veil = el('div'), card = el('section'), fields = el('div'), actions = el('footer'), back = el('button', 'Retour'), go = el('button', 'Lancer la partie');
+      const veil = el('div'), card = el('section'), cols = el('div', 'cols'), left = el('div', 'left'), roster = el('div', 'roster'), shot = el('img', 'shot'), fields = el('div'), actions = el('footer'), back = el('button', '', 'Retour'), go = el('button', '', 'Lancer la partie');
       document.getElementById('modecfg')?.remove(); veil.id = 'modecfg';
+      const picture = () => { const src = previews[maps.choice]; shot.hidden = !src; if (src) { shot.src = src; shot.alt = `Vue aérienne : ${MAP_NAMES[maps.choice]}`; } };
+      // les combattants affichés sont ceux que le match créera : vous et des bots, rien d'autre
+      const compose = () => {
+        const m = new Match({ ...c }), teams = el('div', 'teams');
+        const player = (f: Fighter, i: number) => {
+          const p = el('div', `player${i ? '' : ' me'}`), who = el('div', 'who2'), tags = el('div', 'tags');
+          tags.append(i ? chip('IA') : chip('Hôte', '', 'host'));
+          who.append(el('b', '', f.name), tags); p.append(avatar(f.name, teamColor(d.teams ? f.team : undefined)), who); return p;
+        };
+        const column = (title: string, team?: number) => {
+          const col = el('section'), h = el('h4'), list = m.fighters.map((f, i) => [f, i] as const).filter(([f]) => team === undefined || f.team === team);
+          if (team !== undefined) col.style.setProperty('--team', teamColor(team));
+          h.append(el('span', '', title), el('span', '', `${list.length}`)); col.append(h, ...list.map(([f, i]) => player(f, i))); teams.append(col);
+        };
+        if (c.mode === 'surv') { column('VOTRE ESCOUADE', 0); teams.append(el('p', '', 'Les ennemis IA arrivent par vagues.')); }
+        else if (d.teams) TEAM.forEach((t, i) => column(`ÉQUIPE ${t.name}`, i));
+        else column('PARTICIPANTS');
+        roster.replaceChildren(teams);
+      };
       fields.append(
-        sel('Map', [[-1, 'Au hasard'], ...MAP_NAMES.map((n, i): [number, string] => [i, n])], maps.choice, n => maps.choice = n),
+        sel('Map', [[-1, 'Au hasard'], ...MAP_NAMES.map((n, i): [number, string] => [i, n])], maps.choice, n => { maps.choice = n; picture(); }),
         sel('Durée', [[d.duration / 2, `${d.duration / 120} min`], [d.duration, `${d.duration / 60} min`], [d.duration * 2, `${d.duration / 30} min`]], c.duration, n => c.duration = n),
         sel(c.mode === 'surv' ? 'Vagues' : 'Score cible', opts([Math.ceil(d.target / 2), d.target, d.target * 2]), c.target, n => c.target = n),
-        sel('Difficulté', [[1, 'Facile'], [2, 'Normale'], [3, 'Difficile']], c.difficulty, n => c.difficulty = settings.diff = n));
-      if (c.mode !== 'surv') fields.append(sel(d.teams ? 'Bots (2 équipes égales)' : 'Bots', opts(d.teams ? [3, 5, 9, 11] : [3, 5, 7, 11]), c.bots, n => c.bots = n));
+        sel('Difficulté', [[1, 'Facile'], [2, 'Normale'], [3, 'Difficile']], c.difficulty, n => { c.difficulty = n; commit('diff', n); }));
+      if (c.mode !== 'surv') fields.append(sel(d.teams ? 'Bots (2 équipes égales)' : 'Bots', opts(d.teams ? [3, 5, 9, 11] : [3, 5, 7, 11]), c.bots, n => { c.bots = n; compose(); }));
+      back.type = go.type = 'button'; back.dataset.back = '';
       back.onclick = () => { veil.remove(); this.cfg = null; chosen(); };
       go.onclick = () => { veil.remove(); document.getElementById('play')!.click(); };
-      actions.append(back, go); card.append(el('h2', d.name), el('p', d.text), fields, actions); veil.append(card); document.body.append(veil);
+      left.append(shot, fields); cols.append(left, roster); picture(); compose();
+      actions.append(back, go); card.append(el('h2', '', `${d.name} · préparation`), el('p', '', `${d.text} Partie solo contre des bots.`), cols, actions); veil.append(card); document.body.append(veil);
     };
+    this.prepare = () => { if (this.cfg) sheet(); };
     draw();
   }
 }

@@ -15,6 +15,8 @@ a.send('set', { locked: true }); await wait(100); b.send('join', { name: 'B', co
 a.send('set', { locked: false }); await wait(100); b.send('join', { name: 'B', code, password: 'secret' }); await wait(200); ok(a.got.room.room.members.length === 2, 'rejoindre par code, vu par l’hôte');
 x.send('join', { name: 'X', code, password: 'secret' }); await wait(100); ok(x.got.error.text === 'Room complète.', 'room complète');
 b.send('start'); await wait(100); ok(!a.got.respawn, 'lancement refusé à un invité');
+a.send('start'); await wait(150); ok(a.got.error?.text === 'Tous les joueurs doivent être prêts.' && !a.got.respawn, 'lancement refusé tant que l’invité n’est pas prêt');
+b.send('ready', { on: true }); await wait(150); ok(a.got.room.room.members.every(m => m.id === a.got.room.you || m.ready), 'statut prêt vu par l’hôte');
 a.send('start'); await wait(3600); ok(a.got.snap?.match.state === 'PLAYING' && b.got.snap, 'match synchronisé');
 x.send('join', { name: 'X', code, password: 'secret' }); await wait(100); ok(x.got.error.text === 'Partie déjà commencée.', 'partie commencée');
 const A = () => a.got.respawn, B = () => b.got.respawn, move = { pitch: 0, yaw: 0, move: 'idle', combat: 'idle', weapon: '' };

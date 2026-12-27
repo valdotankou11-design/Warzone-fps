@@ -1,21 +1,50 @@
-// Écran de résultat de match : verdict, durée et statistiques de chaque combattant
+// Écran de fin de match : victoire, défaite ou égalité, avec les seules données réelles de la partie
 import './results.css';
-export type Row = { name: string; team?: number; kills: number; deaths: number; assists?: number; score: number; me?: boolean };
-export function showResults(verdict: string, info: string, rows: Row[], replay?: () => void, extra: [string, string][] = []) {
-  document.getElementById('results')?.remove();
-  const el = (tag: string, text = '', cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
-  const box = el('div'), card = el('div', '', 'card'), table = el('table'), actions = el('div', '', 'actions'); box.id = 'results';
-  const teams = rows.some(r => r.team !== undefined);
-  const line = (cells: (string | number)[], tag: string, cls = '') => { const tr = el('tr', '', cls); tr.append(...cells.map(c => el(tag, String(c)))); table.append(tr); };
-  line(['#', 'Combattant', ...(teams ? ['Équipe'] : []), 'Élim.', 'Morts', 'Assist.', 'Ratio', 'Score'], 'th');
-  [...rows].sort((a, b) => b.score - a.score || b.kills - a.kills).forEach((r, i) =>
-    line([i + 1, r.name, ...(teams ? [r.team ? 'Rouge' : 'Bleue'] : []), r.kills, r.deaths, r.assists ?? '—', (r.kills / Math.max(1, r.deaths)).toFixed(2), r.score], 'td', r.me ? 'me' : ''));
-  const button = (label: string, act?: () => void) => { const b = el('button', label) as HTMLButtonElement; b.onclick = () => { box.remove(); act?.(); }; actions.append(b); };
-  if (replay) button('Rejouer', replay);
-  button('Continuer');
-  const scroll = el('div', '', 'scroll'); scroll.append(table);
-  const facts = el('div', '', 'facts');
-  for (const [label, value] of extra) { const d = el('div'); d.append(el('b', value), el('span', label)); facts.append(d); }
-  card.append(el('h2', verdict, /DÉFAITE/.test(verdict) ? 'lost' : ''), el('p', info), facts, scroll, actions);
-  box.append(card); document.body.append(box);
+import { el, button } from './kit';
+import { scoreGroups, ScoreRow } from './scoreboard';
+
+export type Row = ScoreRow;
+export type Outcome = 'win' | 'lose' | 'draw';
+export type Result = {
+  outcome: Outcome; title: string; mode: string; map: string; winner: string; duration?: string;
+  teamScore?: number[]; rows: Row[]; facts?: [string, string][];
+  actions: { label: string; primary?: boolean; act?: () => void }[];
+};
+const MARK: Record<Outcome, string> = {
+  win: 'M32 6l7 15 17 2-12 12 3 17-15-8-15 8 3-17L8 23l17-2z', lose: 'M32 4l24 9v17q-3 22-24 30Q11 52 8 30V13zm-9 17l18 18m0-18L23 39', draw: 'M12 24h40M12 40h40',
+};
+export function outcomeOf(winner: string): Outcome {
+  return /VICTOIRE|COMPLETED|Vous gagne|BLEUE gagne/.test(winner) ? 'win' : /ÉGALITÉ|TEMPS/.test(winner) ? 'draw' : 'lose';
+}
+export function closeResults() { document.getElementById('results')?.remove(); }
+
+export function showResults(r: Result) {
+  closeResults();
+  const box = el('div'), card = el('div', `card ${r.outcome}`), banner = el('header'), body = el('div', 'body'), actions = el('div', 'actions');
+  box.id = 'results'; box.className = r.outcome; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', r.title);
+  const mark = el('span', 'mark'); mark.innerHTML = `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="${MARK[r.outcome]}"/></svg>`;
+  const head = el('div');
+  head.append(el('h2', '', r.title), el('p', 'ctx', [r.mode, r.map, r.duration].filter(Boolean).join(' · ')), el('p', 'winner', r.winner));
+  banner.append(mark, head);
+  if (r.teamScore) { const s = el('div', 'final'); s.append(el('b', 't0', `${r.teamScore[0]}`), el('span', '', '–'), el('b', 't1', `${r.teamScore[1]}`)); banner.append(s); }
+
+  const me = r.rows.find(x => x.me);
+  if (me) {
+    const mine = el('section', 'mine'), tiles = el('div', 'tiles');
+    const rank = [...r.rows].sort((a, b) => b.score - a.score || b.kills - a.kills).indexOf(me) + 1;
+    const stats: [string, string][] = [['Score', `${me.score}`], ['Éliminations', `${me.kills}`], ['Morts', `${me.deaths}`],
+      ...(me.assists !== undefined ? [['Assistances', `${me.assists}`] as [string, string]] : []),
+      ['Ratio', (me.kills / Math.max(1, me.deaths)).toFixed(2)], ...(r.rows.length > 1 ? [['Rang', `${rank} / ${r.rows.length}`] as [string, string]] : [])];
+    for (const [k, v] of stats) { const d = el('div'); d.append(el('b', '', v), el('span', '', k)); tiles.append(d); }
+    mine.append(el('h3', '', 'Vos statistiques'), tiles); body.append(mine);
+  }
+  if (r.facts?.length) {
+    const sum = el('section'), facts = el('div', 'facts');
+    for (const [k, v] of r.facts) { const d = el('div'); d.append(el('span', '', k), el('b', '', v)); facts.append(d); }
+    sum.append(el('h3', '', 'Résumé de la partie'), facts); body.append(sum);
+  }
+  if (r.rows.length > 1) { const sum = el('section'); sum.append(el('h3', '', 'Classement'), scoreGroups(r.rows, r.teamScore)); body.append(sum); }
+
+  for (const a of r.actions) actions.append(button(a.label, () => { box.remove(); a.act?.(); }, a.primary ? 'primary' : ''));
+  card.append(banner, body, actions); box.append(card); document.body.append(box);
 }

@@ -29,7 +29,6 @@ fieldset{border:0;border-top:1px solid var(--line);padding:10px 0 14px}legend{co
 #menu #settings{display:none}fieldset label{display:flex;justify-content:space-between;align-items:center;max-width:460px;min-height:40px;gap:16px;font-weight:400}
 fieldset input[type=range],fieldset input[type=checkbox]{accent-color:var(--sand)}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}.stats div{background:#1b2218e0;padding:14px}.stats dd{font:700 34px "Saira Condensed",sans-serif}.stats dt{color:var(--steel);font-size:13px}
-#online{justify-content:flex-start}#online p,#online>div{text-align:left}#online>div button{width:100%!important;margin-bottom:6px}
 #boot{position:fixed;inset:0;z-index:20;display:grid;place-content:center;justify-items:center;gap:22px;background:radial-gradient(circle at 50% 40%,#2b3522,#070907 70%);transition:opacity .5s,visibility .5s}
 #boot b{font-size:clamp(40px,11vw,92px);animation:logo 1s both}#boot i{width:220px;height:2px;background:linear-gradient(90deg,transparent,var(--sand),transparent) 0/50% 100% no-repeat #fff1;animation:load 1s linear infinite}
 #boot.done{opacity:0;visibility:hidden}

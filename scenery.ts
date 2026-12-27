@@ -76,13 +76,15 @@ for (const o of scene.children) {
 
 // aperçus des 4 maps : de vraies images rendues par le jeu ; toucher une carte la choisit pour les modes
 const ABOUT = ['Hangar, entrepôt, carrefour', 'Dunes, rochers, cactus', 'Conteneurs, cuves, usines', 'Forêt dense et troncs'];
+export const previews: string[] = []; // vues réelles des maps, pour le chargement et la préparation
 export function mapPreview(renderer: THREE.WebGLRenderer) {
   const cam = new THREE.PerspectiveCamera(48, renderer.domElement.width / renderer.domElement.height, .1, 300);
   cam.position.set(38, 30, 46); cam.lookAt(0, 0, -6);
   const grid = Object.assign(document.createElement('div'), { id: 'mapgrid' }), back = maps.current;
   MAP_NAMES.forEach((name, i) => {
     maps.use(i); renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam);
-    const b = Object.assign(document.createElement('button'), { type: 'button', innerHTML: `<img alt="Vue aérienne : ${name}" src="${renderer.domElement.toDataURL('image/jpeg', .7)}"><b>${name}</b><small>${ABOUT[i]}</small>` });
+    previews[i] = renderer.domElement.toDataURL('image/jpeg', .7);
+    const b = Object.assign(document.createElement('button'), { type: 'button', innerHTML: `<img alt="Vue aérienne : ${name}" src="${previews[i]}"><b>${name}</b><small>${ABOUT[i]}</small>` });
     b.onclick = () => { maps.choice = maps.choice === i ? -1 : i; [...grid.children].forEach((c, j) => c.classList.toggle('sel', j === maps.choice)); };
     grid.append(b);
   });

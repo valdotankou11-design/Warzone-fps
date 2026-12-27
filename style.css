@@ -89,4 +89,3 @@ body.dead #notice,body:not(.on) #notice{display:none}
 #modes button.sel{border-color:#ffc414;background:#3f4a2c}
 #board{position:fixed;right:8px;top:170px;white-space:pre;font:11px sans-serif;color:#fff;text-shadow:0 0 3px #000;pointer-events:none;display:none}
 body.on #board{display:block}
-#online{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;max-width:720px}#online p,#online>div{width:100%;text-align:center;margin:2px}#online button,#online input,#online select{padding:8px}

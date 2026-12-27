@@ -3,9 +3,13 @@ import * as THREE from 'three';
 import { buildGun } from './gunmodels';
 import { weapons, PLAYER } from './config';
 import { icon } from './icons';
+import { toast } from './kit';
 
 const KIND = ['Principale · fusil d’assaut', 'Secondaire · arme de poing', 'Principale · fusil de précision', 'Principale · fusil à pompe'];
 const KEY = 'wz-arme';
+const ABOUT = ['Automatique et polyvalent : tir continu tant que la détente est tenue.', 'Léger, au coup par coup, rechargement le plus court.',
+  'Tir unique très puissant avec lunette, pour les longues distances.', 'Huit plombs par tir : redoutable de près, inefficace au loin.'];
+const GROUP = ['primary', 'secondary', 'primary', 'primary'];
 export const startWeapon = () => { try { const n = Number(localStorage.getItem(KEY)); return Number.isInteger(n) && n >= 0 && n < weapons.length ? n : 0; } catch { return 0; } };
 
 export function buildLoadout(page: HTMLElement, renderer: THREE.WebGLRenderer, equip: (n: number) => void) {
@@ -27,8 +31,8 @@ export function buildLoadout(page: HTMLElement, renderer: THREE.WebGLRenderer, e
     out.getContext('2d')!.drawImage(c, (c.width - w) / 2, (c.height - h) / 2, w, h, 0, 0, 640, 320);
     return out.toDataURL('image/jpeg', .9);
   };
-  const box = document.createElement('div'); box.className = 'loadout'; page.querySelectorAll(':scope>:not(h2)').forEach(n => n.remove()); page.append(box);
-  let sel = startWeapon(), yaw = -1.25;
+  const box = document.createElement('div'); box.className = 'loadout'; page.querySelectorAll(':scope>:not(.page-head)').forEach(n => n.remove()); page.append(box);
+  let sel = startWeapon(), yaw = -1.25, group = 'all';
   const max = (f: (w: typeof weapons[number]) => number) => Math.max(...weapons.map(f));
   const bars: [string, (w: typeof weapons[number]) => number, (w: typeof weapons[number]) => string][] = [
     ['Dégâts', w => w.dmg * w.pellets, w => `${w.dmg}${w.pellets > 1 ? ` × ${w.pellets}` : ''}`], ['Cadence', w => 1 / w.rate, w => `${Math.round(60 / w.rate)}/min`],
@@ -38,18 +42,22 @@ export function buildLoadout(page: HTMLElement, renderer: THREE.WebGLRenderer, e
   const thumbs = weapons.map((_, i) => shot(i, -Math.PI / 2 + .25));
   function draw() {
     const w = weapons[sel], on = startWeapon();
-    box.innerHTML = `<figure><img alt="Modèle 3D : ${w.name}" draggable="false"><figcaption>${w.name}<small>${KIND[sel]} · glissez pour tourner</small></figcaption></figure>
+    box.innerHTML = `<div class="tabs" role="tablist">${[['all', 'Toutes les armes'], ['primary', 'Principales'], ['secondary', 'Secondaire']].map(([id, t]) => `<button type="button" role="tab" data-g="${id}" aria-selected="${id === group}">${t}</button>`).join('')}</div>
+      <figure><img alt="Modèle 3D : ${w.name}" draggable="false"><figcaption>${w.name}<small>${KIND[sel]} · glissez pour tourner</small></figcaption></figure>
       <div><div>${bars.map(([label, v, text]) => `<div class="stat"><span>${label}</span><i><b style="width:${Math.round(v(w) / max(v) * 100)}%"></b></i><span>${text(w)}</span></div>`).join('')}</div>
       <button type="button" class="equip">${on === sel ? 'Arme en main au départ' : 'Prendre en main au départ'}</button></div>
-      <div class="slots">${weapons.map((x, i) => `<button type="button" class="${i === sel ? 'sel' : ''}"><img alt="" src="${thumbs[i]}"><b>${x.name}</b><small>${on === i ? 'En main' : `Touche ${i + 1}`}</small></button>`).join('')}</div>
-      <div class="kit"><span>${icon('nade')}Grenades : 2 au départ</span><span>${icon('shield')}Armure : ${PLAYER.startArmor} / ${PLAYER.maxArmor}</span><span>${icon('heal')}Trousses à ramasser sur le terrain</span></div>`;
+      <div class="slots">${weapons.map((x, i) => `<button type="button" class="${i === sel ? 'sel' : ''}" ${group !== 'all' && GROUP[i] !== group ? 'hidden' : ''}><img alt="" src="${thumbs[i]}"><b>${x.name}</b><small>${on === i ? 'En main' : `Touche ${i + 1}`}</small></button>`).join('')}</div>
+      <p class="desc">${ABOUT[sel]}</p>
+      <div class="kit"><span>${icon('nade')}Grenades : 2 au départ</span><span>${icon('shield')}Armure : ${PLAYER.startArmor} / ${PLAYER.maxArmor}</span><span>${icon('heal')}Trousses à ramasser sur le terrain</span></div>
+      <div class="missing"><span class="chip">${icon('lock')}Accessoires d’arme : indisponibles</span><span class="chip">${icon('lock')}Apparence du soldat : indisponible</span></div>`;
+    box.querySelectorAll<HTMLButtonElement>('[data-g]').forEach(b => b.onclick = () => { group = b.dataset.g!; if (group !== 'all' && GROUP[sel] !== group) sel = GROUP.indexOf(group); draw(); });
     const img = box.querySelector('figure img') as HTMLImageElement; img.src = shot(sel, yaw);
     let x: number | null = null;
     img.onpointerdown = e => { x = e.clientX; img.setPointerCapture(e.pointerId); };
     img.onpointermove = e => { if (x === null) return; yaw += (e.clientX - x) * .012; x = e.clientX; img.src = shot(sel, yaw); };
     img.onpointerup = img.onpointercancel = () => x = null;
     box.querySelectorAll<HTMLButtonElement>('.slots button').forEach((b, i) => b.onclick = () => { sel = i; yaw = -1.25; draw(); });
-    (box.querySelector('.equip') as HTMLButtonElement).onclick = () => { try { localStorage.setItem(KEY, `${sel}`); } catch { /* ignore */ } equip(sel); draw(); };
+    (box.querySelector('.equip') as HTMLButtonElement).onclick = () => { try { localStorage.setItem(KEY, `${sel}`); toast(`${weapons[sel].name} sera en main au départ.`, 'ok'); } catch { toast('Impossible d’enregistrer le choix sur cet appareil.', 'bad'); } equip(sel); draw(); };
   }
   draw();
 }

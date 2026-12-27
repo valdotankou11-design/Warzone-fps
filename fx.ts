@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { scene } from './world';
 
 const touch = matchMedia('(pointer: coarse)').matches;
-let quality = touch ? .65 : 1, slow = 0;
+let quality = touch ? .65 : 1, slow = 0, level = 1; // level : réglage du joueur
 export type Kind = 'concrete' | 'metal' | 'sand' | 'wood' | 'leaf' | 'flesh';
 type P = { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; s0: number; s1: number; a: number; g: number; drag: number; c0: THREE.Color; c1: THREE.Color };
 const R = (a = 1, b = -a) => b + Math.random() * (a - b);
@@ -45,7 +45,7 @@ const colors = new Map<number, THREE.Color>(), C = (h: number) => colors.get(h) 
 
 type Burst = { n: number; c0: number; c1?: number; v: number; up?: number; life: number; s0: number; s1: number; a?: number; g?: number; drag?: number; spread?: number; delay?: number; flat?: boolean; dir?: THREE.Vector3 };
 function burst(layer: typeof soft, at: THREE.Vector3, o: Burst) {
-  const n = Math.max(1, Math.round(o.n * quality)), sp = o.spread ?? 0;
+  const n = Math.max(1, Math.round(o.n * quality * level)), sp = o.spread ?? 0;
   for (let i = 0; i < n; i++) {
     const a = R(Math.PI), u = o.flat ? 0 : R(1), r = Math.sqrt(1 - u * u), v = o.v * R(1, .4), d = o.dir;
     layer.add({ x: at.x + R(sp), y: at.y + R(sp * .5), z: at.z + R(sp), vx: Math.cos(a) * r * v + (d ? d.x * v : 0), vy: u * v + (o.up ?? 0) * R(1, .5) + (d ? d.y * v : 0), vz: Math.sin(a) * r * v + (d ? d.z * v : 0),
@@ -63,7 +63,7 @@ function pool(geo: THREE.BufferGeometry, mat: THREE.Material, max: number) {
 const shards = pool(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), 90);
 const debris: ({ p: THREE.Vector3; v: THREE.Vector3; t: number; s: number } | null)[] = Array(90).fill(null); let di = 0;
 function throwBits(at: THREE.Vector3, color: number, n: number, v: number, s: number) {
-  for (let i = 0; i < Math.round(n * quality); i++) {
+  for (let i = 0; i < Math.round(n * quality * level); i++) {
     debris[di] = { p: at.clone(), v: new THREE.Vector3(R(v), R(v, v * .3), R(v)), t: R(2, 1), s: s * R(1.5, .6) };
     shards.setColorAt(di, C(color)); di = (di + 1) % 90;
   }
@@ -87,6 +87,7 @@ const low = veil('box-shadow:inset 0 0 18vmin 4vmin #6d0000'), heal = veil('box-
 let lastHp = 100, pulse = 0;
 
 export const fx = {
+  density(v: number) { level = v; },
   impact(at: THREE.Vector3, normal: THREE.Vector3, kind: Kind, marks = true) {
     const o = { dir: normal, drag: 4 };
     if (kind === 'metal') { burst(glow, at, { ...o, n: 9, c0: 0xfff2b0, c1: 0xff6a10, v: 4, life: .28, s0: .07, s1: .03, g: 9, drag: 1 }); burst(glow, at, { n: 1, c0: 0xffffff, v: 0, life: .07, s0: .3, s1: .15 }); }
