@@ -9,11 +9,11 @@ export type Zone = Vec & { name: string; owner: number; side: number; gauge: num
 export const BASES: Vec[] = [{ x: 0, z: 34 }, { x: 4, z: -36 }];
 export const TEAM = [{ name: 'BLEUE', color: 0x2f8cff }, { name: 'ROUGE', color: 0xff3b30 }];
 export const MODES = {
-  ffa: { name: 'Chacun pour soi', icon: '🎯', teams: false, target: 15, duration: 300, bots: 7, text: 'Tous adversaires. 1 élimination = 1 point.' },
-  tdm: { name: 'Combat en équipes', icon: '⚔️', teams: true, target: 30, duration: 420, bots: 9, text: 'Bleus contre Rouges. Tir allié désactivé.' },
-  dom: { name: 'Domination', icon: '🚩', teams: true, target: 150, duration: 480, bots: 9, text: 'Tenez les zones A, B, C pour marquer.' },
-  ctf: { name: 'Capture du drapeau', icon: '🏴', teams: true, target: 3, duration: 480, bots: 9, text: 'Rapportez leur drapeau quand le vôtre est à la base.' },
-  surv: { name: 'Survie', icon: '🛡️', teams: true, target: 8, duration: 900, bots: 0, text: 'Tenez contre les vagues. Une seule vie.' },
+  ffa: { name: 'Chacun pour soi', teams: false, target: 15, duration: 300, bots: 7, text: 'Tous adversaires. 1 élimination = 1 point.' },
+  tdm: { name: 'Combat en équipes', teams: true, target: 30, duration: 420, bots: 9, text: 'Bleus contre Rouges. Tir allié désactivé.' },
+  dom: { name: 'Domination', teams: true, target: 150, duration: 480, bots: 9, text: 'Tenez les zones A, B, C pour marquer.' },
+  ctf: { name: 'Capture du drapeau', teams: true, target: 3, duration: 480, bots: 9, text: 'Rapportez leur drapeau quand le vôtre est à la base.' },
+  surv: { name: 'Survie', teams: true, target: 8, duration: 900, bots: 0, text: 'Tenez contre les vagues. Une seule vie.' },
 } as const;
 const near = (a: Vec, b: Vec, r: number) => Math.hypot(a.x - b.x, a.z - b.z) < r;
 

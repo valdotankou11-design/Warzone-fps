@@ -13,8 +13,8 @@ export type DeathInfo = { state: PlayerState; timer: number; killer: string; sco
 export class HealthHUD {
   constructor(onRespawn: () => void) { $('respawn').onclick = onRespawn; }
   vitals(h: Health, a: Armor, protectedNow: boolean) {
-    set('hpv', 'textContent', `✚ ${Math.ceil(h.hp)} / ${h.max}`); set('hpb', 'width', `${h.ratio * 100}%`);
-    set('arv', 'textContent', `⛨ ${Math.ceil(a.value)} / ${a.max}`); set('arb', 'width', `${a.value / a.max * 100}%`);
+    set('hpv', 'textContent', `${Math.ceil(h.hp)} / ${h.max}`); set('hpb', 'width', `${h.ratio * 100}%`);
+    set('arv', 'textContent', `${Math.ceil(a.value)} / ${a.max}`); set('arb', 'width', `${a.value / a.max * 100}%`);
     set('vit', 'className', `p${h.ratio <= .3 ? ' low' : ''}${protectedNow ? ' safe' : ''}`);
   }
   death(d: DeathInfo) {

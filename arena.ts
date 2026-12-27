@@ -6,6 +6,7 @@ import { Match, MODES, TEAM, BASES, ModeId, Config, Fighter, Vec } from './modes
 import { applyDamage } from './damage';
 import { chooseSpawn } from './respawn';
 import { SPAWNS } from './config';
+import { icon } from './icons';
 import { settings } from './settings';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -109,8 +110,9 @@ export class Arena {
       for (const id of Object.keys(MODES) as ModeId[]) {
         const d = MODES[id], b = document.createElement('button');
         b.className = this.cfg?.mode === id ? 'sel' : '';
-        b.textContent = `${d.icon} ${d.name}\n${d.text}\n${id === 'surv' ? 'Solo' : `${d.bots + 1} combattants`} · ${d.duration / 60} min max`;
+        b.textContent = `${d.name}\n${d.text}\n${id === 'surv' ? 'Solo' : `${d.bots + 1} combattants`} · ${d.duration / 60} min max`;
         b.onclick = () => { this.cfg = { mode: id, duration: d.duration, target: d.target, bots: d.bots, difficulty: Math.round(settings.diff) }; this.match = null; chosen(); draw(); };
+        b.insertAdjacentHTML('beforeend', `<span class="mode-ic">${icon(id)}</span>`);
         box.append(b);
       }
       const c = this.cfg; if (!c) return;

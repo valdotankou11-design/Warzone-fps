@@ -41,7 +41,7 @@ export class Online {
     const draw = () => {
       rows.textContent = '';
       for (const r of this.list.filter(r => (r.name + r.mode).toLowerCase().includes(search.value.toLowerCase()))) {
-        const b = document.createElement('button'); b.textContent = `${r.password ? '🔒 ' : ''}${r.name} · ${r.hostName} · ${r.mode} · ${r.map} · ${r.count}/${r.limit} · ${r.status}${r.count >= r.limit ? ' · complète' : ''}`;
+        const b = document.createElement('button'); b.textContent = `${r.password ? 'Protégée · ' : ''}${r.name} · ${r.hostName} · ${r.mode} · ${r.map} · ${r.count}/${r.limit} · ${r.status}${r.count >= r.limit ? ' · complète' : ''}`;
         b.onclick = () => this.net.send('join', { name: name.value, code: r.code, password: pw.value }); rows.append(b);
       }
     };
@@ -54,7 +54,7 @@ export class Online {
     this.el('p', `${r.name} · code ${r.code} · ${r.mode} · ${r.map} · ${r.members.length}/${r.limit} · ${r.duration / 60} min ${this.note}`);
     this.el('button', 'Copier le code', () => navigator.clipboard?.writeText(r.code));
     for (const p of r.members) {
-      this.el('p', `${p.id === r.host ? '★ ' : ''}${p.name}${r.mode === 'ffa' ? '' : ` · ${TEAM[p.team].name}`}`);
+      this.el('p', `${p.id === r.host ? 'Hôte · ' : ''}${p.name}${r.mode === 'ffa' ? '' : ` · ${TEAM[p.team].name}`}`);
       if (r.mode !== 'ffa' && (host || p.id === this.me)) this.el('button', 'Changer d’équipe', () => this.net.send('team', { id: p.id, team: 1 - p.team }));
       if (host && p.id !== this.me) this.el('button', 'Expulser', () => this.net.send('kick', { id: p.id }));
     }

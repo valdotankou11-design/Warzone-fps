@@ -64,7 +64,7 @@ export class ObjectiveManager {
     if (s.type === 'reach') return { ratio: 0, text: dist };
     if (s.type === 'eliminate') { const l = this.left; return { ratio: 1 - l / (this.total || 1), text: `${l} ennemi(s) restant(s) · ${dist}` }; }
     if (s.type === 'capture') { const z = this.zone!; return { ratio: z.progress, text: z.contested ? 'ZONE CONTESTÉE' : z.has(p) && p.alive ? `Capture ${Math.floor(z.progress * 100)} %` : `Entrez dans la zone · ${dist}` }; }
-    if (s.type === 'defend') { const d = this.defense!, w = d.waves; const foes = w.remaining + this.field.soldiers().filter(e => !e.dead).length, step = w.index < 0 ? `attaque dans ${Math.ceil(w.wait)} s` : `V${w.index + 1}/${w.total} · ${foes} ennemis`; return { ratio: d.integrity, text: `Poste ${Math.ceil(d.integrity * 100)} %${d.threats ? ' ⚠' : ''} · ${step}` }; }
+    if (s.type === 'defend') { const d = this.defense!, w = d.waves; const foes = w.remaining + this.field.soldiers().filter(e => !e.dead).length, step = w.index < 0 ? `attaque dans ${Math.ceil(w.wait)} s` : `V${w.index + 1}/${w.total} · ${foes} ennemis`; return { ratio: d.integrity, text: `Poste ${Math.ceil(d.integrity * 100)} %${d.threats ? ' · attaqué' : ''} · ${step}` }; }
     if (s.type === 'destroy') { const h = this.field.installation(s.target).health; return { ratio: 1 - h.ratio, text: `Intégrité ${Math.ceil(h.ratio * 100)} % · ${dist}` }; }
     return { ratio: this.stay / s.duration, text: `${dist} · ${Math.ceil(s.limit - this.time)} s` };
   }

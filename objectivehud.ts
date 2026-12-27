@@ -5,7 +5,7 @@ import type { MissionManager } from './missions';
 const $ = (id: string) => document.getElementById(id)!;
 const cache = new Map<string, string>();
 const set = (id: string, v: string) => { if (cache.get(id) !== v) { cache.set(id, v); $(id).textContent = v; } };
-const STATUS = { LOCKED: '🔒 Verrouillée', AVAILABLE: 'Disponible', ACTIVE: 'En cours', COMPLETED: '✔ Terminée', FAILED: 'Échouée' };
+const STATUS = { LOCKED: 'Verrouillée', AVAILABLE: 'Disponible', ACTIVE: 'En cours', COMPLETED: 'Fait : Terminée', FAILED: 'Échouée' };
 
 export class ObjectiveHUD {
   private queue: [string, string][] = []; private busy = 0;
@@ -31,7 +31,7 @@ export class ObjectiveHUD {
     const o = m.objective, v = o.view();
     set('mname', `${m.mission.name} · ${Math.min(m.index + 1, m.mission.steps.length)}/${m.mission.steps.length}`);
     set('mgoal', o.step.title); set('mprog', v.text);
-    set('msec', m.mission.secondary.map(s => `${({ ok: '✔', raté: '✘', 'en cours': '○' })[m.state(s)]} ${s.title}`).join('\n'));
+    set('msec', m.mission.secondary.map(s => `${({ ok: 'Fait :', raté: 'Raté :', 'en cours': '○' })[m.state(s)]} ${s.title}`).join('\n'));
     $('mbar').style.width = `${Math.round(v.ratio * 100)}%`;
   }
   menu(missions: MissionManager, selected: string, pick: (id: string) => void) {
