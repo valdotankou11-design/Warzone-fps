@@ -4,7 +4,7 @@ import { scene } from './world';
 import { Enemy } from './enemy';
 import { NetworkManager, Interpolation, NET } from './net';
 import { TEAM } from './modes';
-export type Hooks = { start(): void; respawn(x: number, z: number): void; health(hp: number, by: string): void; end(text: string): void };
+export type Hooks = { start(): void; respawn(x: number, z: number): void; health(hp: number, by: string): void; end(text: string, rows?: { name: string; kills: number; deaths: number; score: number }[]): void };
 export class Online {
   active = false; private me = ''; private snap: any; private remotes = new Map<string, { e: Enemy; net: Interpolation; flash: number }>();
   private marks = new THREE.Group(); private acc = 0; private seq = 0;
@@ -88,7 +88,7 @@ export class Online {
       const mark = (x: number, z: number, team: number, rad: number, h: number) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, h, 20, 1, true), new THREE.MeshBasicMaterial({ color: TEAM[team]?.color ?? 0xbbbbbb, transparent: true, opacity: .3, side: THREE.DoubleSide })); m.position.set(x, h / 2, z); this.marks.add(m); };
       if (d.match.mode === 'dom') d.match.zones.forEach((z: any) => mark(z.x, z.z, z.owner, 5, 3));
       if (d.match.mode === 'ctf') d.match.flags.forEach((f: any) => mark(f.x, f.z, f.team, .6, 4));
-      if (d.match.state === 'FINISHED') { const list = [...d.players].sort((a, b) => b.score - a.score).map(p => `${p.name} ${p.kills}/${p.deaths} ${p.score}`).join('\n'); this.active = false; this.marks.clear(); this.remotes.forEach(r => r.e.retire()); this.remotes.clear(); this.hooks.end(`${d.match.winner}\n${list}`); }
+      if (d.match.state === 'FINISHED') { const list = [...d.players].sort((a, b) => b.score - a.score).map(p => `${p.name} ${p.kills}/${p.deaths} ${p.score}`).join('\n'); this.active = false; this.marks.clear(); this.remotes.forEach(r => r.e.retire()); this.remotes.clear(); this.hooks.end(`${d.match.winner}\n${list}`, d.players.map((p: any) => ({ ...p, team: d.match.mode === 'ffa' ? undefined : p.team, me: p.id === this.me }))); }
     }
   }
   fire(yaw: number, pitch: number, max: number, weapon: string) { this.net.send('action', { name: 'fire', yaw, pitch, max, weapon }); }

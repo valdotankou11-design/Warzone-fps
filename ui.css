@@ -28,4 +28,8 @@ body[data-ui=map] #map{left:50%;top:50%;right:auto;margin:0;transform:translate(
 #touch #joy{width:112px;height:112px;left:calc(20px + env(safe-area-inset-left));bottom:14px}#touch #run{left:24px;bottom:150px}#touch #fire2{left:150px;top:40%;width:56px;height:56px}
 #touch #fire{width:80px;height:80px;right:64px;bottom:36px}#touch #jump{right:10px;bottom:112px}#touch #aim{right:72px;bottom:128px}#touch #sw{right:10px;bottom:176px}
 #touch #use{right:90px;bottom:196px}#touch #rel{right:160px;bottom:74px}#touch #duck{right:160px;bottom:14px}#touch #nade{right:160px;bottom:140px}}
-@media (pointer:coarse) and (orientation:portrait){body #rot{display:grid!important;position:fixed;inset:0;z-index:30;place-content:center;justify-items:center;gap:16px;padding:24px;text-align:center;background:#0c100c;color:#d9c79a}}
+/* ── Porte d'entrée mobile ── */
+body #rot{position:fixed;inset:0;z-index:30;place-content:center;justify-items:center;gap:16px;padding:24px;text-align:center;background:#0c100c;color:#d9c79a}
+#rot button{width:auto;min-height:52px;padding:12px 28px;font:700 20px "Saira Condensed",sans-serif;background:#d9c79a;color:#0c100c;border:0;touch-action:manipulation}
+@media (pointer:coarse){body.gate #rot{display:grid!important}#fs{display:none!important}}
+@media (pointer:coarse) and (orientation:portrait){body #rot{display:grid!important}}
