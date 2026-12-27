@@ -30,6 +30,9 @@ import { bindDirector } from './director';
 import { createViewmodel } from './viewmodel';
 import { feed } from './effects';
 import { fx, Kind } from './fx';
+import { sites } from './sites';
+import { MODES } from './modes';
+import { MAP_NAMES } from './maps';
 import { combatHud, matchBar, confirmHit, confirmKill, shotPulse, resetHud } from './hudfx';
 import { buildLoadout, startWeapon } from './loadout';
 import { settings } from './settings';
@@ -154,6 +157,9 @@ function reset() {
   const m = arena.cfg ? undefined : missions.get(selected);
   arena.stop();
   maps.use(m ? 0 : maps.pick());
+  sites.show(arena.cfg ? arena.cfg.mode : m ? m.id : '');
+  if (arena.cfg) { const d = MODES[arena.cfg.mode]; sites.intro(d.name.toUpperCase(), `${MAP_NAMES[maps.current]} · ${d.teams ? 'Vous êtes dans l’équipe bleue' : 'Chacun pour soi'}`, d.text); }
+  else if (m) sites.intro(m.name, `${MAP_NAMES[0]} · Opération`, m.description);
   field.load(m ? m.steps.flatMap(s => s.type === 'defend' || s.type === 'destroy' ? [s.target] : []) : []);
   death.maxDeaths = m?.maxDeaths ?? PLAYER.maxDeaths;
   place(m?.start ?? SPAWNS[0]);
@@ -206,7 +212,7 @@ const quit = Object.assign(document.createElement('button'), { id: 'quit', type:
 let armed = false;
 quit.onclick = () => {
   if (!armed) { armed = true; quit.textContent = 'Confirmer l’abandon'; return; }
-  arena.stop(); mission = null; started = over = false; running = ''; objectiveHud.clear();
+  arena.stop(); sites.show(''); mission = null; started = over = false; running = ''; objectiveHud.clear();
   for (const g of grenades) g.m.removeFromParent(); grenades.length = 0;
   $('msg').textContent = 'Partie abandonnée'; showMenu();
 };
@@ -377,6 +383,7 @@ function update(dt: number) {
       const from = new THREE.Vector3(e.x, 1.35, e.z), to = cam.position.clone(); if (!d) { to.x += Math.random() * 3 - 1.5; to.y -= Math.random(); to.z += Math.random() * 3 - 1.5; } fx.tracer(from, to);
       if (d) hurt({ name: e.name }, d, 'bullet', { x: e.x, y: 1.3, z: e.z }); });
   for (const e of field.active) e.lod(cam.position);
+  sites.update(time, arena.match?.cfg.mode === 'dom' ? arena.match.zones : undefined, mission?.mission.id === 'ironshield' ? mission.index : undefined);
   for (const e of field.active) if (!e.dead && e.spotted()) events.emit('enemy-detected', { x: e.x, z: e.z });
   for (let i = grenades.length - 1; i >= 0; i--) {
     const n = grenades[i]; n.v.y -= 15 * dt;

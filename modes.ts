@@ -19,7 +19,7 @@ const near = (a: Vec, b: Vec, r: number) => Math.hypot(a.x - b.x, a.z - b.z) < r
 
 export class Match {
   state: MatchState = 'WAITING'; countdown = 3; time = 0; teamScore = [0, 0]; fighters: Fighter[] = []; winner = '';
-  zones: Zone[] = [['A', -18, -12], ['B', 0, 2], ['C', 18, -20]].map(([name, x, z]) => ({ name: name as string, x: x as number, z: z as number, owner: -1, side: -1, gauge: 0, contested: false }));
+  zones: Zone[] = [['A', -18, -10], ['B', 0, 2], ['C', 23, -8]].map(([name, x, z]) => ({ name: name as string, x: x as number, z: z as number, owner: -1, side: -1, gauge: 0, contested: false }));
   flags: Flag[] = BASES.map((home, team) => ({ team, home, ...home, carrier: null, idle: 0 }));
   wave = 0; prep = 8; pending = 0; private points = 0;
   events: { t: number; type: string; a?: string; b?: string }[] = []; // à synchroniser plus tard

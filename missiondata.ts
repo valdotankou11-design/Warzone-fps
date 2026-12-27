@@ -16,6 +16,16 @@ const wave = (kinds: number[], level: number): Wave => ({ kinds, level, points: 
 
 export const MISSIONS: Mission[] = [
   {
+    id: 'ironshield', name: 'OPÉRATION IRON SHIELD', description: 'Prenez trois installations : poste de contrôle, communications, dépôt.', start: { x: -18, z: 20 }, maxDeaths: 4,
+    steps: [
+      { type: 'capture', title: 'Phase 1 sur 3 : poste de contrôle Alpha', duration: 10, at: { x: -18, z: -10 }, r: 6, spawn: [guard(0, -20, -14, hold(-18, -10, 8)), guard(0, -14, -8, hold(-18, -10, 8)), guard(1, -22, -6, hold(-18, -10, 8))] },
+      { type: 'capture', title: 'Phase 2 sur 3 : centre de communication Bravo', duration: 12, at: { x: 0, z: 2 }, r: 6, spawn: [guard(3, -3, -2, hold(0, 2, 8)), guard(0, 3, 5, hold(0, 2, 8)), guard(2, 2, -14, hold(0, -6, 8)), guard(1, -8, 2, hold(0, 2, 8))] },
+      { type: 'capture', title: 'Phase 3 sur 3 : dépôt logistique Charlie', duration: 14, at: { x: 23, z: -8 }, r: 6, spawn: [guard(3, 21, -11, hold(23, -8, 8), undefined, true), guard(0, 26, -6, hold(23, -8, 8)), guard(1, 24, -13, hold(23, -8, 8)), guard(2, 32, -2, hold(28, -5, 8)), attack(0, 34, -16, { x: 23, z: -8 })] },
+    ],
+    secondary: [{ id: 'commander', title: 'Neutraliser le commandant' }, { id: 'nodeath', title: 'Ne pas mourir' }],
+    reward: { points: 1200, label: 'Insigne « Iron Shield »' },
+  },
+  {
     id: 'reconquete', name: 'RECONQUÊTE', description: 'Reprenez le hangar A1.', start: { x: 0, z: 34 }, maxDeaths: 3,
     steps: [
       { type: 'reach', title: 'Rejoindre le hangar A1', at: { x: -24, z: -12 }, r: 9, spawn: [
