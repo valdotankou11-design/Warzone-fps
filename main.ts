@@ -20,8 +20,6 @@ import { ObjectiveHUD } from './objectivehud';
 import { PlayerManager, LocalPlayer, NetworkManager, NET } from './net';
 import { buildShell, menuScene, record } from './shell';
 import { enterFullscreen, watchViewport } from './mobile';
-import { initUI, updateUI } from './ui';
-import { showResults, Row } from './results';
 import { Online } from './online';
 import { Arena } from './arena';
 import { bindDirector } from './director';
@@ -133,7 +131,7 @@ const online = new Online(net, enemies, {
   start() { arena.cfg = null; arena.stop(); mission = null; over = false; started = true; running = selected; state.reset(); respawner.reset(); death.reset(); death.maxDeaths = 999; field.load([]); $('msg').textContent = 'La partie commence : appuyez sur JOUER'; },
   respawn(x, z) { if (!state.canAct) { state.reset(); respawner.reset(); } place({ x, z }); },
   health(hp, by) { if (!state.canAct) return; if (hp < health.hp) feedback.hit({ x: pos.x, y: 1.3, z: pos.z }, health.hp - hp, 0); health.reset(); health.damage(100 - hp); if (hp <= 0) die({ name: by }); },
-  end(text, rows) { if (rows) showResults(text.split('\n')[0], 'Partie en ligne', rows); running = ''; over = true; document.exitPointerLock(); setPlaying(false); $('msg').textContent = rows ? '' : text; showMenu(); },
+  end(text) { running = ''; over = true; document.exitPointerLock(); setPlaying(false); $('msg').textContent = text; showMenu(); },
 });
 const bridge = {
   player: () => ({ x: pos.x, z: pos.z, alive: state.canAct }),
@@ -161,7 +159,7 @@ function damage(e: Enemy, d: number, type: DamageType, point: Point, multiplier 
   if (!r?.killed) return;
   const head = multiplier > 1;
   events.emit('enemy-killed', { kind: e.kind, weapon, head, commander: e.commander, team: 'alpha' });
-  feed(`Vous éliminez ${e.commander ? 'Commandant' : e.kind} (${weapon}${head ? ', tête' : ''})`);
+  feed(`Vous ➤ ${e.commander ? 'Commandant' : e.kind} (${weapon}${head ? ', tête' : ''})`);
   if (e.commander) mission?.commanderKilled();
   if (Math.random() < .35) supplies.drop(e.x, e.z);
   if (!mission && !arena.match && score.kills >= WIN_KILLS) end('VICTOIRE !');
@@ -181,19 +179,13 @@ function end(title: string) {
   }
   const mine = arena.match?.fighters[0];
   record(arena.match ? arena.match.winner : mission ? mission.status : title, mine ? mine.kills : score.kills, mine ? mine.deaths : death.deaths);
-  const match = arena.match, won = match ? match.winner : mission ? mission.status : title;
-  const verdict = /VICTOIRE|COMPLETED|Vous gagne|BLEUE gagne/.test(won) ? 'VICTOIRE' : /ÉGALITÉ|TEMPS/.test(won) ? won : 'DÉFAITE';
-  const rows: Row[] = match ? match.ranking().map(f => ({ ...f, team: match.teams ? f.team : undefined, me: f.id === 'p1' }))
-    : [{ name: 'Vous', kills: score.kills, deaths: death.deaths, score: score.total, me: true }];
-  const seconds = match ? Math.round(match.time) : 0;
-  setTimeout(() => showResults(verdict, match ? `Durée ${Math.floor(seconds / 60)} min ${seconds % 60} s${match.teams ? ` · Bleus ${match.teamScore[0]} – ${match.teamScore[1]} Rouges` : ''}` : mission ? 'Opération terminée' : 'Match à mort', rows, () => document.getElementById('play')!.click()));
-  if (!mission) lines = ''; // la fenêtre de résultats suffit
+  if (arena.match) lines = arena.results();
   running = ''; setPlaying(false); $('msg').textContent = lines; showMenu();
 }
 function showMenu() {
   objectiveHud.menu(missions, arena.cfg ? '' : selected, id => { arena.cfg = null; arena.match = null; selected = id; running = ''; showMenu(); });
   arena.menu($('modes'), () => { running = ''; showMenu(); });
-  $('play').textContent = !over && started && running === selected ? 'REPRENDRE' : over && !mission ? 'REJOUER' : 'JOUER';
+  $('play').textContent = !over && started && running === selected ? '▶ REPRENDRE' : over && !mission ? 'REJOUER' : '▶ JOUER';
 }
 // matière touchée : couleur de l'éclat et son
 function surface(m: any, py: number): [number, number] {
@@ -248,17 +240,14 @@ function look(dx: number, dy: number) {
   cam.rotation.y -= dx * s; cam.rotation.x = THREE.MathUtils.clamp(cam.rotation.x - dy * s * (settings.invert ? -1 : 1), -1.5, 1.5);
 }
 function setPlaying(on: boolean) {
-  input.playing = on; arena.match?.pause(!on); $('menu').style.display = on ? 'none' : ''; document.body.classList.toggle('on', on); $('scope').style.display = 'none'; clearInput();
+  if (!on && touch) try { (screen.orientation as any).unlock?.(); } catch { /* non pris en charge */ }
+  input.playing = on; arena.match?.pause(!on); $('menu').style.display = on ? 'none' : 'flex'; document.body.classList.toggle('on', on); $('scope').style.display = 'none'; clearInput();
   if (!on && !over) { $('msg').textContent = mission ? `Jeu en pause\n${mission.objective.step.title}\n${mission.mission.secondary.map(x => `• ${x.title}`).join('  ')}` : 'Jeu en pause'; showMenu(); }
 }
 $('play').onclick = () => {
   audio ??= new AudioContext(); if (!online.active && (over || !started || running !== selected)) reset();
   if (!touch) return renderer.domElement.requestPointerLock();
-  // mobile : pas de partie dans une fenêtre avec barres, sauf si le navigateur n'a pas de plein écran
-  enterFullscreen(true).then(ok => {
-    if (!ok && document.fullscreenEnabled) return;
-    setPlaying(true); (screen.orientation as any).lock?.('landscape')?.catch(() => {});
-  });
+  setPlaying(true); enterFullscreen().then(ok => ok && (screen.orientation as any).lock?.('landscape')).catch(() => {});
 };
 document.addEventListener('pointerlockchange', () => setPlaying(!!document.pointerLockElement));
 document.addEventListener('visibilitychange', () => { if (document.hidden && input.playing) setPlaying(false); });
@@ -277,7 +266,7 @@ function assist(dt: number) {
   if (!dir) return; const k = Math.min(1, dt * 4), yaw = Math.atan2(-dir.x, -dir.z) - cam.rotation.y;
   cam.rotation.y += Math.atan2(Math.sin(yaw), Math.cos(yaw)) * k; cam.rotation.x += (Math.asin(dir.y) - cam.rotation.x) * k;
 }
-const ctx = $('map').getContext('2d'); $('map').width = $('map').height = 450; ctx.setTransform(3, 0, 0, 3, 0, 0);
+const ctx = $('map').getContext('2d');
 function hud(dt: number) {
   const i = guns.i;
   $('top').textContent = `Score ${score.total}  |  ${mission ? `Élim. ${score.kills}` : `Élim. ${score.kills}/${WIN_KILLS}`}  |  ${clock(time)}  |  Morts ${death.deaths}/${death.maxDeaths}`;
@@ -297,10 +286,7 @@ function hud(dt: number) {
   for (const b of boxes) if (b.max.y > 2.5 && b.max.x - b.min.x < 20 && b.max.z - b.min.z < 20) { ctx.fillStyle = '#8886'; ctx.fillRect(75 + b.min.x * 1.8, 75 + b.min.z * 1.8, (b.max.x - b.min.x) * 1.8, (b.max.z - b.min.z) * 1.8); }
   for (const e of field.active) if (!e.dead && (e.alert > 0 || e.tag || e.commander || (arena.match && !arena.hostile(e)))) dot(e.g.position.x, e.g.position.z, e.commander ? '#ffc414' : arena.match && !arena.hostile(e) ? '#2f8cff' : '#f33');
   if (mission) { const a = mission.objective.step.at; ctx.strokeStyle = '#ffc414'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(75 + a.x * 1.8, 75 + a.z * 1.8, 7, 0, 7); ctx.stroke(); }
-  if (arena.match?.cfg.mode === 'dom') for (const q of arena.match.zones) dot(q.x, q.z, q.owner === 0 ? '#2f8cff' : q.owner === 1 ? '#ff3b30' : '#ddd');
-  if (arena.match?.cfg.mode === 'ctf') for (const f of arena.match.flags) dot(f.x, f.z, f.team ? '#ff3b30' : '#2f8cff');
-  ctx.save(); ctx.translate(75 + pos.x * 1.8, 75 + pos.z * 1.8); ctx.rotate(-cam.rotation.y); ctx.fillStyle = '#3cf';
-  ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(5, 5); ctx.lineTo(-5, 5); ctx.fill(); ctx.restore();
+  dot(pos.x, pos.z, '#3cf');
 }
 function update(dt: number) {
   time += dt; guns.tick(dt); state.tick(dt); respawner.tick(dt); healing.tick(dt); supplies.tick(dt, pos.x, pos.z, state.canAct ? owner : undefined);
@@ -357,9 +343,6 @@ function update(dt: number) {
 }
 place(SPAWNS[0]); showMenu(); buildShell();
 watchViewport(resize);
-initUI(clearInput);
-const interrupted = () => { if (touch && input.playing && ((document.fullscreenEnabled && !document.fullscreenElement) || innerHeight > innerWidth)) setPlaying(false); };
-document.addEventListener('fullscreenchange', interrupted); addEventListener('resize', interrupted);
 const stage = menuScene(scene); let hd = -1;
 setTimeout(() => document.getElementById('boot')?.classList.add('done'), 1100);
 let last = performance.now();
@@ -370,6 +353,5 @@ renderer.setAnimationLoop((now: number) => {
   // décor du menu tant qu'aucune partie n'est en cours ; en pause, on garde la vue du joueur
   const idle = !input.playing && (!started || over);
   stage.show(idle); cam.visible = !idle;
-  updateUI({ playing: input.playing, started, over, canAct: state.canAct, respawning: state.state === 'RESPAWNING' });
   renderer.render(scene, idle ? stage.camera(now / 1000) : cam);
 });
