@@ -17,7 +17,6 @@ body[data-ui=map] #map{left:50%;top:50%;right:auto;margin:0;transform:translate(
 #hpv::before{clip-path:polygon(35% 0,65% 0,65% 35%,100% 35%,100% 65%,65% 65%,65% 100%,35% 100%,35% 65%,0 65%,0 35%,35% 35%)}
 #arv::before{clip-path:polygon(50% 0,100% 15%,92% 70%,50% 100%,8% 70%,0 15%)}#play::before{clip-path:polygon(15% 0,100% 50%,15% 100%)}
 .mode-ic{position:absolute;top:10px;left:14px;font-size:22px;color:#d9c79a}#menu #modes button{position:relative}
-#rot .ic{width:64px;height:64px}
 /* ── HUD mobile en paysage ── */
 @media (pointer:coarse){
 #map{width:96px;height:96px;right:10px;top:8px}#mapbtn{right:114px;top:8px}
@@ -28,8 +27,4 @@ body[data-ui=map] #map{left:50%;top:50%;right:auto;margin:0;transform:translate(
 #touch #joy{width:112px;height:112px;left:calc(20px + env(safe-area-inset-left));bottom:14px}#touch #run{left:24px;bottom:150px}#touch #fire2{left:150px;top:40%;width:56px;height:56px}
 #touch #fire{width:80px;height:80px;right:64px;bottom:36px}#touch #jump{right:10px;bottom:112px}#touch #aim{right:72px;bottom:128px}#touch #sw{right:10px;bottom:176px}
 #touch #use{right:90px;bottom:196px}#touch #rel{right:160px;bottom:74px}#touch #duck{right:160px;bottom:14px}#touch #nade{right:160px;bottom:140px}}
-/* ── Porte d'entrée mobile ── */
-body #rot{position:fixed;inset:0;z-index:30;place-content:center;justify-items:center;gap:16px;padding:24px;text-align:center;background:#0c100c;color:#d9c79a}
-#rot button{width:auto;min-height:52px;padding:12px 28px;font:700 20px "Saira Condensed",sans-serif;background:#d9c79a;color:#0c100c;border:0;touch-action:manipulation}
-@media (pointer:coarse){body.gate #rot{display:grid!important}#fs{display:none!important}}
-@media (pointer:coarse) and (orientation:portrait){body #rot{display:grid!important}}
+@media (pointer:coarse){#fs{display:none!important}}
