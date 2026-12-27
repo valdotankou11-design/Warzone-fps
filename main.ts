@@ -133,7 +133,7 @@ const online = new Online(net, enemies, {
   start() { arena.cfg = null; arena.stop(); mission = null; over = false; started = true; running = selected; state.reset(); respawner.reset(); death.reset(); death.maxDeaths = 999; field.load([]); $('msg').textContent = 'La partie commence : appuyez sur JOUER'; },
   respawn(x, z) { if (!state.canAct) { state.reset(); respawner.reset(); } place({ x, z }); },
   health(hp, by) { if (!state.canAct) return; if (hp < health.hp) feedback.hit({ x: pos.x, y: 1.3, z: pos.z }, health.hp - hp, 0); health.reset(); health.damage(100 - hp); if (hp <= 0) die({ name: by }); },
-  end(text, rows) { if (rows) showResults(text.split('\n')[0], 'Partie en ligne', rows); running = ''; over = true; document.exitPointerLock(); setPlaying(false); $('msg').textContent = text; showMenu(); },
+  end(text, rows) { if (rows) showResults(text.split('\n')[0], 'Partie en ligne', rows); running = ''; over = true; document.exitPointerLock(); setPlaying(false); $('msg').textContent = rows ? '' : text; showMenu(); },
 });
 const bridge = {
   player: () => ({ x: pos.x, z: pos.z, alive: state.canAct }),
@@ -187,7 +187,7 @@ function end(title: string) {
     : [{ name: 'Vous', kills: score.kills, deaths: death.deaths, score: score.total, me: true }];
   const seconds = match ? Math.round(match.time) : 0;
   setTimeout(() => showResults(verdict, match ? `Durée ${Math.floor(seconds / 60)} min ${seconds % 60} s${match.teams ? ` · Bleus ${match.teamScore[0]} – ${match.teamScore[1]} Rouges` : ''}` : mission ? 'Opération terminée' : 'Match à mort', rows, () => document.getElementById('play')!.click()));
-  if (match) lines = arena.results();
+  if (!mission) lines = ''; // la fenêtre de résultats suffit
   running = ''; setPlaying(false); $('msg').textContent = lines; showMenu();
 }
 function showMenu() {
