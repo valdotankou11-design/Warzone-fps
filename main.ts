@@ -23,6 +23,7 @@ import { enterFullscreen, watchViewport } from './mobile';
 import { initUI, updateUI } from './ui';
 import { showResults, Row } from './results';
 import { mapPreview } from './scenery';
+import { maps } from './maps';
 import { Online } from './online';
 import { Arena } from './arena';
 import { bindDirector } from './director';
@@ -50,6 +51,7 @@ const resize = () => { const c = renderer.domElement, w = c.clientWidth || inner
 resize();
 const view = createViewmodel(cam);
 bake();
+maps.init();
 const supplies = new SupplyManager();
 for (const [x, z] of [[-3, 30], [-18, -12]]) { box(x, z, 1.4, .8, 1, 0x3f5a2c); box(x, z, 1.42, .15, 1.02, 0xffc414, .35, false); supplies.add('station', x, z, 1, 45); }
 for (const p of PICKUPS) supplies.add(p.kind, p.x, p.z, 1, 40);
@@ -131,7 +133,7 @@ function syncPlayers(dt: number) {
   local.combat = guns.reloading > 0 ? 'reloading' : input.firing ? 'firing' : input.aiming ? 'aiming' : 'idle';
 }
 const online = new Online(net, enemies, {
-  start() { arena.cfg = null; arena.stop(); mission = null; over = false; started = true; running = selected; state.reset(); respawner.reset(); death.reset(); death.maxDeaths = 999; field.load([]); $('msg').textContent = 'La partie commence : appuyez sur JOUER'; },
+  start() { maps.use(0); arena.cfg = null; arena.stop(); mission = null; over = false; started = true; running = selected; state.reset(); respawner.reset(); death.reset(); death.maxDeaths = 999; field.load([]); $('msg').textContent = 'La partie commence : appuyez sur JOUER'; },
   respawn(x, z) { if (!state.canAct) { state.reset(); respawner.reset(); } place({ x, z }); },
   health(hp, by) { if (!state.canAct) return; if (hp < health.hp) feedback.hit({ x: pos.x, y: 1.3, z: pos.z }, health.hp - hp, 0); health.reset(); health.damage(100 - hp); if (hp <= 0) die({ name: by }); },
   end(text, rows) { if (rows) showResults(text.split('\n')[0], 'Partie en ligne', rows); running = ''; over = true; document.exitPointerLock(); setPlaying(false); $('msg').textContent = rows ? '' : text; showMenu(); },
@@ -148,6 +150,7 @@ function reset() {
   for (const g of grenades) g.m.removeFromParent(); grenades.length = 0;
   const m = arena.cfg ? undefined : missions.get(selected);
   arena.stop();
+  maps.use(m ? 0 : maps.pick());
   field.load(m ? m.steps.flatMap(s => s.type === 'defend' || s.type === 'destroy' ? [s.target] : []) : []);
   death.maxDeaths = m?.maxDeaths ?? PLAYER.maxDeaths;
   place(m?.start ?? SPAWNS[0]);
@@ -320,7 +323,7 @@ function update(dt: number) {
     vy -= 20 * dt; y += vy * dt; if (y < ground) { y = ground; vy = 0; }
     if (input.firing && guns.i === 0) fire();
     if (!guns.ammo[guns.i] && guns.cool <= 0) reload();
-    for (const h of hazards) if (!online.active && (h.cool -= dt) <= 0 && y < 1 && Math.hypot(h.x - pos.x, h.z - pos.z) < h.radius) { h.cool = h.every; hurt({ name: h.name }, h.damage, 'environment', { x: h.x, y: 0, z: h.z }); }
+    for (const h of hazards) if (!online.active && maps.current === 0 && (h.cool -= dt) <= 0 && y < 1 && Math.hypot(h.x - pos.x, h.z - pos.z) < h.radius) { h.cool = h.every; hurt({ name: h.name }, h.damage, 'environment', { x: h.x, y: 0, z: h.z }); }
   } else if (!alive) { fall = Math.min(1, fall + dt * 1.8); y = Math.max(0, y - dt * 6); }
   // mort : la caméra s'affaisse et bascule en douceur
   const eyes = alive ? (crouch ? 1.05 : 1.65) : 1.65 - 1.35 * fall * fall;

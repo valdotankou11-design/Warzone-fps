@@ -7,6 +7,7 @@ import { applyDamage } from './damage';
 import { chooseSpawn } from './respawn';
 import { SPAWNS } from './config';
 import { icon } from './icons';
+import { maps, MAP_NAMES } from './maps';
 import { settings } from './settings';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -123,6 +124,7 @@ export class Arena {
       const veil = el('div'), card = el('section'), fields = el('div'), actions = el('footer'), back = el('button', 'Retour'), go = el('button', 'Lancer la partie');
       document.getElementById('modecfg')?.remove(); veil.id = 'modecfg';
       fields.append(
+        sel('Map', [[-1, 'Au hasard'], ...MAP_NAMES.map((n, i): [number, string] => [i, n])], maps.choice, n => maps.choice = n),
         sel('Durée', [[d.duration / 2, `${d.duration / 120} min`], [d.duration, `${d.duration / 60} min`], [d.duration * 2, `${d.duration / 30} min`]], c.duration, n => c.duration = n),
         sel(c.mode === 'surv' ? 'Vagues' : 'Score cible', opts([Math.ceil(d.target / 2), d.target, d.target * 2]), c.target, n => c.target = n),
         sel('Difficulté', [[1, 'Facile'], [2, 'Normale'], [3, 'Difficile']], c.difficulty, n => c.difficulty = settings.diff = n));

@@ -1,7 +1,7 @@
 // Stockage, couverts, végétation, nuages, incendie + fusion du décor fixe
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { scene, statics, box, shape, G, collider } from './world';
+import { scene, statics, box, baseMap, shape, G, collider } from './world';
 import { animateHeli } from './vehicles';
 let seed = 7; const r = (a: number, b: number) => a + (seed = seed * 16807 % 2147483647) / 2147483647 * (b - a);
 function tree(x: number, z: number, s: number) {
@@ -34,9 +34,9 @@ export function bake() {
     }
     o.visible = false;
   }
-  for (const [m, list] of groups) { const mesh = new THREE.Mesh(mergeGeometries(list)!, m); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh); }
+  for (const [m, list] of groups) { const mesh = new THREE.Mesh(mergeGeometries(list)!, m); mesh.castShadow = mesh.receiveShadow = true; baseMap.add(mesh); }
 }
 const cloud = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
 for (let i = 0; i < 16; i++) { const a = r(0, 6.3), d = r(60, 100), y = r(32, 50); for (let j = 0; j < 4; j++) { const m = new THREE.Mesh(G.ball, cloud); m.position.set(Math.cos(a) * d + j * 4, y + r(-1, 1), Math.sin(a) * d); m.scale.set(r(3, 6), r(1.5, 3), r(3, 5)); scene.add(m); } }
-const flames = [0xff6a00, 0xffa500, 0xffe060].map((c, i) => { const m = new THREE.Mesh(G.cone, new THREE.MeshBasicMaterial({ color: c })); m.position.set(-9 + i * .2, .8 - i * .15, -25); m.scale.set(.8 - i * .2, 1.8 - i * .4, .8 - i * .2); scene.add(m); return m; });
+const flames = [0xff6a00, 0xffa500, 0xffe060].map((c, i) => { const m = new THREE.Mesh(G.cone, new THREE.MeshBasicMaterial({ color: c })); m.position.set(-9 + i * .2, .8 - i * .15, -25); m.scale.set(.8 - i * .2, 1.8 - i * .4, .8 - i * .2); baseMap.add(m); return m; });
 export function animateProps(t: number) { animateHeli(t); flames.forEach((f, i) => { f.scale.y = 1.8 - i * .4 + Math.sin(t * 13 + i * 2) * .25; f.rotation.y = t * (i + 1); }); }

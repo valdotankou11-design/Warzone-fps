@@ -8,6 +8,7 @@ export const solids: THREE.Mesh[] = [], boxes: THREE.Box3[] = [];
 const geo = new THREE.BoxGeometry(1, 1, 1), mats = new Map<number, THREE.Material>();
 export const mat = (c: number) => mats.get(c) ?? mats.set(c, new THREE.MeshLambertMaterial({ color: c, flatShading: true })).get(c)!;
 export const statics = new THREE.Group(); scene.add(statics);
+export const baseMap = new THREE.Group(); scene.add(baseMap); // décor propre à la base d'origine
 export const G = { box: geo, cyl: new THREE.CylinderGeometry(1, 1, 1, 10), cone: new THREE.ConeGeometry(1, 1, 7), rock: new THREE.DodecahedronGeometry(1), ball: new THREE.IcosahedronGeometry(1, 1) };
 export function shape(g: THREE.BufferGeometry, c: number, x: number, y: number, z: number, w: number, h: number, d: number, parent: THREE.Object3D = statics) {
   const m = new THREE.Mesh(g, mat(c)); m.position.set(x, y, z); m.scale.set(w, h, d); parent.add(m); return m;

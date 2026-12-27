@@ -1,7 +1,7 @@
 // Habillage de la map : sols, routes, façades, horizon, lumière. Aucun couvert ajouté dans la zone de combat.
 // Tout passe par box()/shape() : bake() fusionne par couleur, donc très peu d'appels de dessin.
 import * as THREE from 'three';
-import { scene, box, shape, G, collider } from './world';
+import { scene, box, shape, G, collider, baseMap } from './world';
 
 let seed = 41; const r = (a: number, b: number) => a + (seed = seed * 16807 % 2147483647) / 2147483647 * (b - a);
 const lite = matchMedia('(pointer:coarse)').matches;
@@ -51,7 +51,7 @@ const lamp = new THREE.MeshBasicMaterial({ color: 0xfff1bd });
 for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
   const x = sx * 38.4, z = sz * 38.4; box(x, z, .3, 9, .3, 0x4b4f52, 0, false); collider(x, z, .4, 3, .4);
   deco(x, z, 1.4, .5, .5, 0x333a40, 9);
-  for (const d of [-.4, .4]) { const m = new THREE.Mesh(G.box, lamp); m.position.set(x + d - sx * .05, 9.25, z - sz * .28); m.scale.set(.4, .3, .08); scene.add(m); }
+  for (const d of [-.4, .4]) { const m = new THREE.Mesh(G.box, lamp); m.position.set(x + d - sx * .05, 9.25, z - sz * .28); m.scale.set(.4, .3, .08); baseMap.add(m); }
 }
 // horizon : château d'eau, radôme, pylônes électriques et câbles
 for (const [a, b] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) deco(48 + a, -26 + b, .4, 13, .4, 0x5d6468);

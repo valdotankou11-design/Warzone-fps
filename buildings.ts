@@ -1,11 +1,11 @@
 // Hangar, entrepôt à quai, casernes, tours, poste de contrôle
 import * as THREE from 'three';
-import { box, shape, G, scene, collider } from './world';
+import { box, shape, G, scene, collider, baseMap } from './world';
 function sign(text: string, x: number, y: number, z: number, bg: string) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 128; const k = c.getContext('2d')!;
   k.fillStyle = bg; k.fillRect(0, 0, 256, 128); k.fillStyle = '#fff'; k.font = '900 84px Impact,sans-serif'; k.textAlign = 'center'; k.fillText(text, 128, 95);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.5), new THREE.MeshLambertMaterial({ map: t })); m.position.set(x, y, z); scene.add(m);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.5), new THREE.MeshLambertMaterial({ map: t })); m.position.set(x, y, z); baseMap.add(m);
 }
 // hangar voûté, ouvert vers le sud
 for (const s of [-7, 7]) box(-24 + s, -23, .6, 4, 14, 0x6e7a70);
