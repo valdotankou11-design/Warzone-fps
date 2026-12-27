@@ -28,3 +28,4 @@ body[data-ui=map] #map{left:50%;top:50%;right:auto;margin:0;transform:translate(
 #touch #fire{width:80px;height:80px;right:64px;bottom:36px}#touch #jump{right:10px;bottom:112px}#touch #aim{right:72px;bottom:128px}#touch #sw{right:10px;bottom:176px}
 #touch #use{right:90px;bottom:196px}#touch #rel{right:160px;bottom:74px}#touch #duck{right:160px;bottom:14px}#touch #nade{right:160px;bottom:140px}}
 @media (pointer:coarse){#fs{display:none!important}}
+#menu .mode-ic .ic{fill:none;stroke:currentColor;width:1.5em;height:1.5em}
