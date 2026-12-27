@@ -1,7 +1,7 @@
 // Boucle de jeu, joueur, tir et HUD
 import './style.css';
 import * as THREE from 'three';
-import { scene, solids, boxes, box } from './world';
+import { shape, G, scene, solids, boxes, box } from './world';
 import './terrain';
 import './buildings';
 import './vehicles';
@@ -29,6 +29,7 @@ import { Arena } from './arena';
 import { bindDirector } from './director';
 import { createViewmodel } from './viewmodel';
 import { feed } from './effects';
+import { fx, Kind } from './fx';
 import { combatHud, matchBar, confirmHit, confirmKill, shotPulse, resetHud } from './hudfx';
 import { buildLoadout, startWeapon } from './loadout';
 import { settings } from './settings';
@@ -149,7 +150,7 @@ const bridge = {
 function reset() {
   time = ending = 0; over = false; started = true; deathSpot = undefined; running = selected; mission = null;
   state.reset(); respawner.reset(); death.reset(); healing.reset(); supplies.reset(); score.newMission(); objectiveHud.clear();
-  for (const g of grenades) g.m.removeFromParent(); grenades.length = 0;
+  for (const g of grenades) g.m.removeFromParent(); grenades.length = 0; fx.clear();
   const m = arena.cfg ? undefined : missions.get(selected);
   arena.stop();
   maps.use(m ? 0 : maps.pick());
@@ -165,6 +166,7 @@ function damage(e: Enemy, d: number, type: DamageType, point: Point, multiplier 
   const r = applyDamage({ source: { name: 'Vous', weapon }, target: e, amount: d, type, point, multiplier });
   if (arena.match && r) arena.playerHit(e, r.killed);
   if (!r?.killed) return;
+  setTimeout(() => fx.dust(e.x, e.z, true), 550);
   const head = multiplier > 1;
   confirmHit(head, true); confirmKill(`${e.commander ? 'Commandant' : e.name} · ${weapon}`, head);
   events.emit('enemy-killed', { kind: e.kind, weapon, head, commander: e.commander, team: 'alpha' });
@@ -223,6 +225,7 @@ function surface(m: any, py: number): [number, number] {
   if ([0, 0x2f62a8, 0x9a4034, 0x3f7a55, 0x56633a, 0x66704a, 0x55643a].includes(c)) return [0xffd35a, 900];
   return [0xbbbbbb, 300];
 }
+let stepDust = 0;
 function fire() {
   if (!state.canAct || over || arena.match?.state === 'COUNTDOWN') return; const shot = guns.fire(), g = guns.w;
   if (shot === 'empty') { if (!reload()) { sound(1200, .03); guns.cool = .3; } return; }
@@ -238,15 +241,20 @@ function fire() {
     const t = h.object.userData.target as Installation | undefined;
     if (t?.hostile) { confirmHit(false); applyDamage({ source: { name: 'Vous', weapon: g.name }, target: t, amount: g.dmg, type: 'bullet', point: h.point }); }
     const [color, tone] = e ? [0xaa1111, 140] : surface(h.object, h.point.y);
-    const p = box(h.point.x, h.point.z, .1, .1, .1, color, h.point.y - .05, false); setTimeout(() => p.removeFromParent(), 250);
+    const nrm = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : ray.ray.direction.clone().negate();
+    let kind: Kind = e ? 'flesh' : tone === 90 ? 'sand' : tone === 180 ? 'wood' : tone === 900 ? 'metal' : 'concrete';
+    const hidden = !!h.object.userData.hidden; // volumes de collision : sacs, troncs, véhicules
+    if (hidden && kind === 'metal') kind = h.object.scale.y <= 1.2 ? 'sand' : h.object.scale.x < .9 ? 'leaf' : 'metal';
+    fx.impact(h.point, nrm, kind, !hidden && !e && !t);
+    if (!i) fx.tracer(cam.localToWorld(new THREE.Vector3(.17, -.13, -1)), h.point);
     if (!i) setTimeout(() => sound(tone, .05), 40);
   }
   if (online.active) { ray.setFromCamera(new THREE.Vector2(), cam); ray.far = g.range; online.fire(cam.rotation.y, cam.rotation.x, ray.intersectObjects(solids, false)[0]?.distance ?? g.range, g.name); }
-  cam.rotation.x += g.recoil; view.shoot(); shotPulse(); noise(pos.x, pos.z, 35);
+  cam.rotation.x += g.recoil; fx.muzzle(cam, guns.i); view.shoot(); shotPulse(); noise(pos.x, pos.z, 35);
 }
 function reload() { if (!state.canAct) return false; const ok = guns.reload(); if (ok) sound(120, .3); return ok; }
 function throwNade() {
-  if (!nades || !state.canAct || online.active) return; nades--; respawner.protection = 0; const m = box(pos.x, pos.z, .2, .2, .2, 0x2f4a22, cam.position.y, false);
+  if (!nades || !state.canAct || online.active) return; nades--; respawner.protection = 0; const m = shape(G.ball, 0x38502a, pos.x, cam.position.y, pos.z, .1, .13, .1, scene);
   grenades.push({ m, t: 2, v: cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(16).add(new THREE.Vector3(0, 4, 0)) });
 }
 // ce que le joueur peut recevoir du ravitaillement
@@ -360,22 +368,29 @@ function update(dt: number) {
   });
   const scoped = alive && input.aiming && guns.i === 2 && guns.reloading <= 0;
   cam.children.forEach(c => c.visible = alive && !scoped); $('scope').style.display = scoped ? 'block' : 'none';
-  animateProps(time); updateMedkits(time); updatePickups(time); cam.updateMatrixWorld();
+  animateProps(time); updateMedkits(time); updatePickups(time); if (moving && sprint && y < .1 && (stepDust -= dt) <= 0) { stepDust = .22; fx.dust(pos.x, pos.z); }
+  fx.update(dt, cam, renderer.domElement.height, health.hp);
+  cam.updateMatrixWorld();
   if (online.active) online.update(dt, { x: pos.x, y, z: pos.z, yaw: cam.rotation.y, pitch: cam.rotation.x, move: local.move, combat: local.combat, weapon: guns.w.name });
   else if (arena.match) { arena.update(dt, () => sound(160, .05)); if (arena.match.state === 'FINISHED') return end(''); }
-  else for (const e of enemies) e.update(dt, cam.position, state.canAct, d => { sound(160, .08); if (d) hurt({ name: e.name }, d, 'bullet', { x: e.x, y: 1.3, z: e.z }); });
+  else for (const e of enemies) e.update(dt, cam.position, state.canAct, d => { sound(160, .08);
+      const from = new THREE.Vector3(e.x, 1.35, e.z), to = cam.position.clone(); if (!d) { to.x += Math.random() * 3 - 1.5; to.y -= Math.random(); to.z += Math.random() * 3 - 1.5; } fx.tracer(from, to);
+      if (d) hurt({ name: e.name }, d, 'bullet', { x: e.x, y: 1.3, z: e.z }); });
   for (const e of field.active) e.lod(cam.position);
   for (const e of field.active) if (!e.dead && e.spotted()) events.emit('enemy-detected', { x: e.x, z: e.z });
   for (let i = grenades.length - 1; i >= 0; i--) {
     const n = grenades[i]; n.v.y -= 15 * dt;
     const next = n.m.position.clone().addScaledVector(n.v, dt);
     if (next.y < .1 || boxes.some(b => b.containsPoint(next))) n.v.multiplyScalar(-.35); else n.m.position.copy(next);
+    n.m.rotation.x += dt * 9; if (n.v.lengthSq() > 4) fx.trail(n.m.position);
     if ((n.t -= dt) > 0) continue;
     const at = n.m.position;
+    fx.explosion(at, maps.current === 0 && (Math.abs(at.x) < 4 || Math.abs(at.z) < 3), cam.position);
+    for (const e of field.active) if (!e.dead && e.g.position.distanceTo(at) < 6) fx.dust(e.g.position.x, e.g.position.z);
     for (const e of field.active) if (e.g.position.distanceTo(at) < 6) damage(e, 120, 'grenade', at, 1, 'Grenade');
     field.blast(at.x, at.z, 200, 'Grenade');
     if (cam.position.distanceTo(at) < 5) hurt(player, 60, 'grenade', at);
-    sound(90, .6); noise(n.m.position.x, n.m.position.z, 45); n.m.removeFromParent(); grenades.splice(i, 1);
+    sound(90, .6); sound(45, 1); sound(600, .07); noise(n.m.position.x, n.m.position.z, 45); n.m.removeFromParent(); grenades.splice(i, 1);
   }  if (mission && !over) {
     mission.update(dt);
     if (mission.status !== 'ACTIVE') { // échec par mort : on laisse voir l'écran de mort
