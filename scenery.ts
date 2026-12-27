@@ -87,5 +87,8 @@ export function mapPreview(renderer: THREE.WebGLRenderer) {
     grid.append(b);
   });
   maps.use(back); renderer.shadowMap.needsUpdate = true;
-  document.getElementById('modes')?.before(grid);
+  const toggle = Object.assign(document.createElement('button'), { id: 'maptoggle', type: 'button' });
+  const show = (on: boolean) => { grid.hidden = !on; toggle.textContent = `Maps ${on ? '▴' : '▾'}`; toggle.setAttribute('aria-expanded', `${on}`); };
+  toggle.onclick = () => show(!!grid.hidden); show(false);
+  document.getElementById('modes')?.before(toggle, grid);
 }

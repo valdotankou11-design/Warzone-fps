@@ -91,3 +91,5 @@ body #menu #mapgrid button{display:flex;flex-direction:column;align-items:flex-s
 body #menu #mapgrid button.sel{border-color:#5fb4e8}
 #mapgrid img{width:100%;aspect-ratio:2/1;object-fit:cover}#mapgrid b,#mapgrid small{padding:0 8px}#mapgrid b{color:#d9c79a;font-size:15px}#mapgrid small{font:400 11px Barlow,sans-serif;color:#9aa4a6}
 body #menu #quit{background:#7a2a22;color:#fff;min-height:48px;padding:0 16px;width:auto}
+#mapgrid[hidden]{display:none}
+body #menu #maptoggle{width:auto;min-height:44px;margin-bottom:10px;padding:0 22px;background:#28301f;color:#d9c79a;border:1px solid #d9c79a66;font-size:18px}

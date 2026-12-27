@@ -3,16 +3,20 @@ import * as THREE from 'three';
 import { merge, limb, solid, Part } from './parts';
 import { gunGeometry } from './gunmodels';
 
-const SKINS = [[0x59633f, 0x39422a, 0x2f3524], [0x8a4b32, 0x6d2a22, 0x4a2a20], [0x6b6f45, 0x4e5434, 0x3a3a26], [0x5a6068, 0x2c3138, 0x24282e]]; // uniforme, casque, gilet
+// uniforme, casque, gilet par classe ; alliés : bleu-gris, ennemis : olive, sable et brun
+const SKINS = [
+  [[0x52667a, 0x33475c, 0x273646], [0x5d7488, 0x2d4054, 0x223140], [0x68798a, 0x42566a, 0x2f3f50], [0x485a70, 0x26374a, 0x1d2a38]],
+  [[0x6a6a42, 0x474a2c, 0x34361f], [0x86603e, 0x5a3a28, 0x3f2a1c], [0x8a7c52, 0x5e5636, 0x454028], [0x5c5446, 0x39332a, 0x27231c]],
+];
 const FACES = [0xc48a64, 0xa8754f, 0x8a5a3a, 0x65402b];
 const BOOT = 0x1a1612, GEAR = 0x202319, GLOVE = 0x23261f, STRAP = 0x15170f, LENS = 0x1d3a46;
-type Geos = { torso: THREE.BufferGeometry; extra: THREE.BufferGeometry; head: THREE.BufferGeometry; thigh: THREE.BufferGeometry; shin: THREE.BufferGeometry; arms: THREE.BufferGeometry; badge: THREE.BufferGeometry };
+type Geos = { torso: THREE.BufferGeometry; extra: THREE.BufferGeometry; head: THREE.BufferGeometry; thigh: THREE.BufferGeometry; shin: THREE.BufferGeometry; arms: THREE.BufferGeometry; armL: THREE.BufferGeometry; badge: THREE.BufferGeometry };
 const cache = new Map<number, Geos>();
 export const RIFLE = { pivot: 1.38 };
 
-function geometries(type: number, variant: number): Geos {
-  const key = type * 4 + variant; let g = cache.get(key); if (g) return g;
-  const [uni, helmet, vest] = SKINS[type], face = FACES[(type + variant) % 4];
+function geometries(type: number, variant: number, side: number): Geos {
+  const key = side * 16 + type * 4 + variant; let g = cache.get(key); if (g) return g;
+  const [uni, helmet, vest] = SKINS[side][type], face = FACES[(type + variant) % 4];
   const shade = (c: number) => ((c >> 1) & 0x7f7f7f) + ((c >> 2) & 0x3f3f3f); // environ 75 % de la teinte
   const torso: Part[] = [
     ['box', uni, 0, 1.27, 0, .54, .42, .3], ['box', uni, 0, 1.0, 0, .44, .2, .26], ['box', shade(uni), 0, .87, 0, .46, .12, .28],
@@ -44,6 +48,14 @@ function geometries(type: number, variant: number): Geos {
   if (variant === 2) head.push(['box', vest, 0, 1.585, .105, .21, .085, .09]); // cache-nez
   if (variant === 3) head.push(['box', GEAR, -.175, 1.645, 0, .055, .1, .09], ['box', GEAR, .175, 1.645, 0, .055, .1, .09], ['cyl', STRAP, -.13, 1.6, .11, .008, .13, .008, 1.2, 0, -.5]); // casque radio
 
+  // silhouettes de classe
+  if (type === 1) torso.push(['box', STRAP, 0, 1.24, .2, .07, .56, .02, 0, 0, .7], ['box', GEAR, -.09, 1.17, .23, .07, .1, .05], ['box', GEAR, .08, 1.31, .23, .07, .1, .05]); // cartouchière
+  if (type === 2) torso.push(['box', shade(uni), 0, 1.18, -.23, .62, .66, .08, .12], ['ball', uni, -.25, 1.44, -.14, .16, .09, .16], ['ball', uni, .25, 1.44, -.14, .16, .09, .16]); // cape de camouflage
+  if (type === 3) torso.push(['box', vest, -.35, 1.43, 0, .2, .09, .28], ['box', vest, .35, 1.43, 0, .2, .09, .28], ['box', vest, 0, .93, .17, .3, .2, .05], ['box', vest, 0, 1.49, -.12, .3, .12, .08]); // protections lourdes
+  // camp : foulard côté ennemi, épaulières claires côté allié
+  if (side) head.push(['box', 0x9a7a52, 0, 1.565, .09, .24, .09, .14], ['box', 0x9a7a52, 0, 1.5, .11, .17, .09, .05]);
+  else torso.push(['box', 0xb9c7d4, -.33, 1.47, 0, .12, .035, .16], ['box', 0xb9c7d4, .33, 1.47, 0, .12, .035, .16]);
+
   const thigh: Part[] = [['box', uni, 0, -.2, 0, .2, .42, .23], ['box', shade(uni), .0, -.22, .12, .13, .15, .035], ['box', GEAR, 0, -.12, -.12, .15, .14, .04]];
   const shin: Part[] = [
     ['box', uni, 0, -.17, 0, .17, .34, .19], ['box', STRAP, 0, -.03, .1, .16, .14, .06], ['box', shade(uni), 0, -.31, 0, .2, .07, .22],
@@ -52,35 +64,43 @@ function geometries(type: number, variant: number): Geos {
   // bras posés sur l'arme (repère : pivot des épaules)
   const y = -RIFLE.pivot, hand = (x: number, yy: number, z: number): Part => ['box', GLOVE, x, yy + y, z, .085, .095, .1];
   const arms: Part[] = [
-    limb(uni, [.33, 1.39 + y, 0], [.34, 1.13 + y, .07], .14), limb(uni, [.34, 1.14 + y, .06], [.13, 1.16 + y, .3], .115), hand(.1, 1.14, .33),
+    limb(uni, [.33, 1.39 + y, 0], [.34, 1.13 + y, .07], .14), limb(uni, [.34, 1.14 + y, .06], [.13, 1.16 + y, .3], .115), hand(.1, 1.14, .33), ['box', STRAP, .34, 1.14 + y, .06, .15, .1, .13],
+  ];
+  const armL: Part[] = [
     limb(uni, [-.33, 1.39 + y, 0], [-.3, 1.14 + y, .26], .14), limb(uni, [-.3, 1.15 + y, .24], [.04, 1.17 + y, .62], .115), hand(.085, 1.18, .66),
-    ['box', STRAP, .34, 1.14 + y, .06, .15, .1, .13], ['box', STRAP, -.3, 1.15 + y, .25, .15, .1, .13],
+    ['box', STRAP, -.3, 1.15 + y, .25, .15, .1, .13],
   ];
   // signe d'équipe : brassards et bande de casque, teintés à part
   const badge: Part[] = [['box', 0xffffff, -.385, 1.31, 0, .085, .075, .17], ['box', 0xffffff, .385, 1.31, 0, .085, .075, .17], ['box', 0xffffff, 0, 1.79, -.212, .12, .045, .02], ['box', 0xffffff, -.194, 1.775, -.02, .016, .035, .12], ['box', 0xffffff, .194, 1.775, -.02, .016, .035, .12]];
-  g = { torso: merge(torso), extra: merge(extra), head: merge(head), thigh: merge(thigh), shin: merge(shin), arms: merge(arms), badge: merge(badge) };
+  g = { torso: merge(torso), extra: merge(extra), head: merge(head), thigh: merge(thigh), shin: merge(shin), arms: merge(arms), armL: merge(armL), badge: merge(badge) };
   cache.set(key, g); return g;
 }
 const STEEL = 0x565d66;
 
 export function buildSoldier(type: number, variant: number, owner: object) {
-  const g = geometries(type, variant), up = new THREE.Group(), aim = new THREE.Group(), legs: THREE.Group[] = [], knees: THREE.Group[] = [];
+  let side = 1; const g = geometries(type, variant, side), up = new THREE.Group(), aim = new THREE.Group(), legs: THREE.Group[] = [], knees: THREE.Group[] = [];
   const badgeMat = new THREE.MeshBasicMaterial({ color: 0xff2d2d });
   const mesh = (geo: THREE.BufferGeometry, parent: THREE.Object3D, m: THREE.Material = solid) => { const o = new THREE.Mesh(geo, m); o.userData.enemy = owner; parent.add(o); return o; };
-  const root = new THREE.Group();
+  const root = new THREE.Group(), parts: [THREE.Mesh, keyof Geos][] = [];
+  const part = (k: keyof Geos, parent: THREE.Object3D, m?: THREE.Material) => { const o = mesh(g[k], parent, m); parts.push([o, k]); return o; };
   for (const x of [-.135, .135]) {
-    const hip = new THREE.Group(); hip.position.set(x, .86, 0); root.add(hip); legs.push(hip); mesh(g.thigh, hip);
-    const knee = new THREE.Group(); knee.position.set(0, -.4, 0); hip.add(knee); knees.push(knee); mesh(g.shin, knee);
+    const hip = new THREE.Group(); hip.position.set(x, .86, 0); root.add(hip); legs.push(hip); part('thigh', hip);
+    const knee = new THREE.Group(); knee.position.set(0, -.4, 0); hip.add(knee); knees.push(knee); part('shin', knee);
   }
-  root.add(up); mesh(g.torso, up); mesh(g.head, up);
-  const extra = mesh(g.extra, up), badge = mesh(g.badge, up, badgeMat);
-  aim.position.set(0, RIFLE.pivot, 0); up.add(aim); mesh(g.arms, aim);
+  root.add(up); part('torso', up); const head = part('head', up);
+  const extra = part('extra', up); part('badge', up, badgeMat);
+  aim.position.set(0, RIFLE.pivot, 0); up.add(aim); part('arms', aim);
+  const armL = new THREE.Group(); armL.position.set(-.33, .01, 0); aim.add(armL); part('armL', armL).position.set(.33, -.01, 0);
   const gunId = type === 2 ? 2 : 0;
   const gun = mesh(gunGeometry(gunId), aim); gun.position.set(.09, 1.2 - RIFLE.pivot, type === 2 ? .45 : .42); gun.rotation.y = Math.PI;
   let weapon = gunId;
   return {
-    root, up, aim, legs, knees, extra,
-    team(color: number) { badgeMat.color.setHex(color); },
+    root, up, aim, armL, head, legs, knees, extra,
+    team(color: number) {
+      badgeMat.color.setHex(color);
+      const next = (color & 255) > (color >> 16 & 255) ? 0 : 1; if (next === side) return;
+      side = next; const set = geometries(type, variant, side); for (const [o, k] of parts) o.geometry = set[k];
+    },
     hold(i: number) { if (i === weapon || i < 0) return; weapon = i; gun.geometry = gunGeometry(i); gun.position.z = i === 1 ? .6 : i === 2 ? .45 : .42; },
     muzzle: () => ({ z: gun.position.z + [.68, .22, .94, .72][weapon], y: gun.position.y + .04, x: gun.position.x }),
   };

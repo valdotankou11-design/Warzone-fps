@@ -4,6 +4,7 @@ import { scene, shape, G, boxes, solids } from './world';
 import { Brain, World, Vec } from './brain';
 import { settings } from './settings';
 import { buildSoldier } from './soldier';
+import { animate, die, newAnim, Anim } from './soldieranim';
 import type { Order, Unit } from './objectives';
 import type { Damageable, DamageEvent, DamageResult } from './damage';
 export const free = (x: number, z: number, y = 0, r = .4) => !boxes.some(b => x > b.min.x - r && x < b.max.x + r && z > b.min.z - r && z < b.max.z + r && b.max.y > y + .35 && b.min.y < y + 1.6);
@@ -30,14 +31,14 @@ export const lineOfSight = (a: Vec, b: Vec) => getWorld().los(a, b, 1.5);
 export function noise(x: number, z: number, radius: number) { for (const b of squad) if (Math.hypot(b.x - x, b.z - z) < radius) b.hear({ x, z }); }
 const RED = new THREE.MeshBasicMaterial({ color: 0xff2d2d });
 export class Enemy implements Damageable {
-  g = new THREE.Group(); dead = 0; private brain: Brain; private body: ReturnType<typeof buildSoldier>; private clock = 0;
-  private flash: THREE.Mesh; private walk = 0; private flinch = 0; private kick = 0;
+  g = new THREE.Group(); dead = 0; private brain: Brain; private body: ReturnType<typeof buildSoldier>; 
+  private flash: THREE.Mesh; private flinch = 0; private kick = 0; private anim: Anim = newAnim(); private fall = 0; private style = 0; private reloadMax = 0; private startle = 0; private calm = true; private lived = false;
   private playerAt: Vec = { x: 0, z: 0 };
   active = false; auto = true; commander = false; tag?: string; private tagMesh!: THREE.Mesh; private saw = false;
   readonly type: number;
   constructor(i: number) {
     this.type = i % 4; this.brain = new Brain(i % 4); squad.push(this.brain);
-    this.body = buildSoldier(i % 4, Math.floor(i / 4 + i) % 4, this); this.g.add(this.body.root); this.clock = i;
+    this.body = buildSoldier(i % 4, Math.floor(i / 4 + i) % 4, this); this.g.add(this.body.root); this.g.rotation.order = 'YXZ'; this.anim = newAnim(i);
     this.flash = shape(G.rock, 0, 0, 0, 0, .1, .1, .2, this.body.aim); this.flash.material = new THREE.MeshBasicMaterial({ color: 0xffd35a }); this.flash.visible = false;
     const disc = shape(G.cyl, 0x4a402c, 0, .02, 0, .45, .02, .45, this.g);
     const tag = shape(G.cone, 0, 0, 2.3, 0, .13, .22, .13, this.g); tag.rotation.x = Math.PI; tag.material = RED;
@@ -46,7 +47,7 @@ export class Enemy implements Damageable {
     this.tagMesh = tag; scene.add(this.g); this.retire();
   }
   get mind() { return this.brain; }
-  paint(c: number) { this.tagMesh.material = new THREE.MeshBasicMaterial({ color: c }); this.body.team(c); }
+  paint(c: number) { this.tagMesh.geometry = (c & 255) > (c >> 16 & 255) ? G.ball : G.cone; this.tagMesh.material = new THREE.MeshBasicMaterial({ color: c }); this.body.team(c); }
   private aimFlash() { const m = this.body.muzzle(); this.flash.position.set(m.x, m.y, m.z); }
   // détails masqués au loin (optimisation)
   lod(eye: { x: number; z: number }) { this.body.extra.visible = Math.hypot(this.g.position.x - eye.x, this.g.position.z - eye.z) < 28; }
@@ -84,45 +85,43 @@ export class Enemy implements Damageable {
   spotted() { const s = this.brain.sees, first = s && !this.saw; this.saw = s; return first; }
   onDamage(e: DamageEvent, r: DamageResult) {
     this.flinch = .2; this.brain.react(e.source.name === 'Vous' ? this.playerAt : e.point);
-    if (r.killed) { this.dead = 6; this.flash.visible = false; this.kick = 0; }
+    if (r.killed) { this.dead = 6; this.flash.visible = false; this.kick = 0; this.style = Math.floor(Math.random() * 3); }
   }
-  private pose() { const b = this.body; b.up.rotation.set(0, 0, 0); b.up.position.set(0, 0, 0); b.aim.rotation.set(0, 0, 0); b.aim.position.z = 0; for (const o of [...b.legs, ...b.knees]) o.rotation.x = 0; }
-  // marche : hanches et genoux, léger rebond du buste ; à l'arrêt, respiration
-  private gait(dt: number, speed: number, moving: number) {
-    const b = this.body; this.clock += dt;
-    const swing = moving ? Math.sin(this.walk) * (speed > 2.5 ? .75 : .45) : 0;
-    b.legs[0].rotation.x = swing; b.legs[1].rotation.x = -swing;
-    b.knees[0].rotation.x = moving ? Math.max(0, Math.sin(this.walk + 1.6)) * (speed > 2.5 ? 1 : .55) : 0;
-    b.knees[1].rotation.x = moving ? Math.max(0, -Math.sin(this.walk + 1.6)) * (speed > 2.5 ? 1 : .55) : 0;
-    b.up.position.y = moving ? Math.abs(Math.cos(this.walk)) * .035 : Math.sin(this.clock * 1.8) * .006;
-    b.up.rotation.y = moving ? Math.sin(this.walk) * .06 : 0;
+  private pose() {
+    const b = this.body; this.anim = newAnim(Math.random() * 6); this.calm = true; this.reloadMax = 0;
+    for (const o of [b.up, b.aim, b.armL, b.head, ...b.legs, ...b.knees]) o.rotation.set(0, 0, 0);
+    b.root.position.y = b.up.position.y = b.aim.position.z = 0;
   }
   lower(angle: number) { this.body.aim.rotation.x = angle; }
   // avatar d'un joueur distant : aucune IA, positions fournies par le réseau
   puppet(p: { x: number; y: number; z: number; yaw: number }, alive: boolean, crouch: boolean, color: number, firing: boolean, dt: number, weapon = -1) {
-    const moved = Math.hypot(p.x - this.g.position.x, p.z - this.g.position.z); this.g.visible = alive;
-    this.g.position.set(p.x, p.y, p.z); this.g.rotation.set(0, p.yaw + Math.PI, 0); this.g.scale.set(1, crouch ? .7 : 1, 1);
-    this.body.up.rotation.x = 0; this.body.aim.rotation.x = 0; this.body.aim.position.z = firing ? -.05 : 0; this.body.hold(weapon);
-    this.walk += moved * 2.6; this.gait(dt, moved / Math.max(dt, .001), moved > .005 ? 1 : 0);
+    const yaw = p.yaw + Math.PI, dx = p.x - this.g.position.x, dz = p.z - this.g.position.z, k = Math.hypot(dx, dz) > 3 ? 0 : 1 / Math.max(dt, .001);
+    if (!alive) { // chute visible puis disparition du corps
+      if (!this.lived) { this.g.visible = false; return; }
+      if (!this.fall) this.style = Math.floor(Math.random() * 3);
+      this.fall += dt; this.g.visible = this.fall < 3; this.flash.visible = false; die(this.body, this.g, this.fall, this.style, p.y); return;
+    }
+    if (this.fall) { this.fall = 0; this.pose(); }
+    this.lived = true; this.g.visible = true; this.g.position.set(p.x, p.y, p.z); this.g.rotation.set(0, yaw, 0); this.g.scale.set(1, 1, 1);
+    this.body.hold(weapon);
+    animate(this.body, this.anim, { fwd: (dx * Math.sin(yaw) + dz * Math.cos(yaw)) * k, side: (dx * Math.cos(yaw) - dz * Math.sin(yaw)) * k, crouch, ready: true, reload: -1, kick: firing ? .07 : 0, flinch: 0, scan: false, air: p.y > .15 && Math.abs(p.y % .3) > .02 }, dt);
     this.aimFlash(); this.flash.visible = firing; if ((this.tagMesh.material as THREE.MeshBasicMaterial).color.getHex() !== color) this.paint(color);
   }
   update(dt: number, eye: THREE.Vector3, alive: boolean, shoot: (d: number) => void, mates = squad) {
     this.playerAt = { x: eye.x, z: eye.z };
     if (!this.active) return;
-    if (this.dead) { this.body.aim.rotation.x = Math.min(1.1, this.body.aim.rotation.x + dt * 4); this.body.knees[0].rotation.x = Math.min(.7, this.body.knees[0].rotation.x + dt * 3); this.g.rotation.x = Math.max(-1.55, this.g.rotation.x - dt * 4.5); if ((this.dead -= dt) <= 0) { if (this.auto) this.spawn(this.playerAt); else this.retire(); } return; }
+    if (this.dead) { die(this.body, this.g, 6 - this.dead, this.style, 0); if ((this.dead -= dt) <= 0) { if (this.auto) this.spawn(this.playerAt); else this.retire(); } return; }
     const b = this.brain, dmg = b.update(dt, { x: eye.x, z: eye.z, alive }, getWorld(), mates, Math.round(settings.diff) - 1);
     if (dmg !== null) { this.kick = .1; shoot(dmg); }
+    const dx = b.x - this.g.position.x, dz = b.z - this.g.position.z, k = 1 / Math.max(dt, .001);
     this.g.position.set(b.x, 0, b.z);
     const turn = Math.atan2(Math.sin(b.heading - this.g.rotation.y), Math.cos(b.heading - this.g.rotation.y)); this.g.rotation.y += turn * Math.min(1, dt * 10);
-    this.walk += dt * b.speed * 2.6; this.gait(dt, b.speed, b.speed ? 1 : 0);
-    this.flinch = Math.max(0, this.flinch - dt); this.kick = Math.max(0, this.kick - dt);
-    const crouch = b.state === 'couverture' && !b.speed, size = this.commander ? 1.15 : 1; this.g.scale.x = this.g.scale.z = size; this.g.scale.y += ((crouch ? .7 : 1) * size - this.g.scale.y) * Math.min(1, dt * 8);
-    const model = this.body;
-    model.up.rotation.x = (b.speed > 2.5 && !b.sees ? .2 : 0) - this.flinch * 1.8;
-    const ready = b.state === 'combat' || b.sees;
-    // arme basse en patrouille, relevée en combat, inclinée pendant le rechargement
-    model.aim.rotation.x += ((b.reloading > 0 ? .55 : ready ? 0 : .42) - model.aim.rotation.x) * Math.min(1, dt * 9);
-    model.aim.rotation.z = b.reloading > 0 ? Math.sin(this.clock * 9) * .07 : 0;
-    model.aim.position.z = -this.kick * .7; this.aimFlash(); this.flash.visible = this.kick > .05;
+    const h = this.g.rotation.y;
+    this.flinch = Math.max(0, this.flinch - dt); this.kick = Math.max(0, this.kick - dt); this.startle = Math.max(0, this.startle - dt);
+    const calm = b.state === 'patrouille'; if (this.calm && !calm) this.startle = .35; this.calm = calm; // réaction à la détection
+    this.reloadMax = b.reloading > 0 ? Math.max(this.reloadMax, b.reloading) : 0;
+    this.g.scale.setScalar(this.commander ? 1.15 : 1);
+    animate(this.body, this.anim, { fwd: (dx * Math.sin(h) + dz * Math.cos(h)) * k, side: (dx * Math.cos(h) - dz * Math.sin(h)) * k, crouch: b.state === 'couverture' && !b.speed, ready: b.state === 'combat' || b.sees, reload: this.reloadMax ? 1 - b.reloading / this.reloadMax : -1, kick: this.kick, flinch: Math.max(this.flinch, this.startle * .3), scan: (b.state === 'alerte' || b.state === 'recherche') && !b.sees, air: false }, dt);
+    this.aimFlash(); this.flash.visible = this.kick > .05;
   }
 }
