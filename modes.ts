@@ -80,11 +80,12 @@ export class Match {
     for (const z of this.zones) {
       const n = [0, 1].map(t => this.fighters.filter(f => f.alive && f.team === t && near(f, z, 5)).length);
       z.contested = n[0] > 0 && n[1] > 0;
+      const me = this.fighters[0]; if (me.alive && near(me, z, 5)) this.myZoneTime += dt;
       if (z.contested || !(n[0] + n[1])) continue;
       const t = n[0] ? 0 : 1, step = dt / 6 * Math.min(3, n[t]);
       if (z.side !== t && z.gauge > 0) { if ((z.gauge -= step) <= 0) { z.gauge = 0; z.owner = -1; } continue; }
       z.side = t; z.gauge = Math.min(1, z.gauge + step);
-      if (z.gauge === 1 && z.owner !== t) { z.owner = t; this.log('zone-captured', z.name); for (const f of this.fighters) if (f.alive && f.team === t && near(f, z, 5)) f.score += 200; }
+      if (z.gauge === 1 && z.owner !== t) { z.owner = t; this.log('zone-captured', z.name, String(t)); for (const f of this.fighters) if (f.alive && f.team === t && near(f, z, 5)) { f.score += 200; if (f === this.fighters[0]) this.myCaps++; } }
     }
     this.points += dt;
     while (this.points >= 2) { this.points -= 2; for (const z of this.zones) if (z.owner >= 0) this.teamScore[z.owner]++; }
@@ -107,6 +108,22 @@ export class Match {
     }
   }
   private home(f: Flag) { f.x = f.home.x; f.z = f.home.z; f.carrier = null; f.idle = 0; }
+  // statistiques propres au mode, pour l'écran de fin ; le joueur est fighters[0]
+  summary(): [string, string][] {
+    const me = this.fighters[0], n = (type: string, f: (e: { a?: string; b?: string }) => boolean) => String(this.events.filter(e => e.type === type && f(e)).length);
+    const mine = (e: { a?: string }) => e.a === me.id, of = (t: number) => (e: { a?: string }) => this.get(e.a ?? null)?.team === t;
+    if (this.cfg.mode === 'dom') return [
+      ['Captures Bleus', n('zone-captured', e => e.b === '0')], ['Captures Rouges', n('zone-captured', e => e.b === '1')], ['Vos captures', String(this.myCaps)],
+      ['Votre temps sur les zones', `${Math.round(this.myZoneTime)} s`],
+      ...this.zones.map((z): [string, string] => [`Zone ${z.name} à la fin`, z.owner < 0 ? 'Neutre' : z.owner ? 'Rouges' : 'Bleus'])];
+    if (this.cfg.mode === 'ctf') return [
+      ['Drapeaux rapportés Bleus', n('flag-captured', of(0))], ['Drapeaux rapportés Rouges', n('flag-captured', of(1))],
+      ['Vos prises de drapeau', n('flag-taken', mine)], ['Vos drapeaux rapportés', n('flag-captured', mine)], ['Vos récupérations', n('flag-returned', mine)]];
+    if (this.cfg.mode === 'surv') return [['Vagues repoussées', n('wave-cleared', () => true)], ['Vague atteinte', `${this.wave} / ${this.cfg.target}`], ['Temps de survie', `${Math.round(this.time)} s`]];
+    if (this.cfg.mode === 'tdm') return [['Score Bleus', String(this.teamScore[0])], ['Score Rouges', String(this.teamScore[1])], ['Votre part', `${me.kills} / ${this.teamScore[me.team]}`]];
+    return [['Votre rang', `${this.ranking().indexOf(me) + 1} / ${this.fighters.length}`], ['Objectif', `${this.cfg.target} éliminations`]];
+  }
+  private myCaps = 0; private myZoneTime = 0;
   ranking() { return [...this.fighters].sort((a, b) => b.score - a.score || a.deaths - b.deaths); }
   private check() {
     const { mode, target, duration } = this.cfg, me = this.fighters[0];

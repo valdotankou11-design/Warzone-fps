@@ -193,11 +193,24 @@ function end(title: string) {
   const rows: Row[] = match ? match.ranking().map(f => ({ ...f, team: match.teams ? f.team : undefined, me: f.id === 'p1' }))
     : [{ name: 'Vous', kills: score.kills, deaths: death.deaths, score: score.total, me: true }];
   const seconds = match ? Math.round(match.time) : 0;
-  setTimeout(() => showResults(verdict, match ? `Durée ${Math.floor(seconds / 60)} min ${seconds % 60} s${match.teams ? ` · Bleus ${match.teamScore[0]} – ${match.teamScore[1]} Rouges` : ''}` : mission ? 'Opération terminée' : 'Match à mort', rows, () => document.getElementById('play')!.click()));
+  const extra: [string, string][] = match ? match.summary() : mission ? [
+    ...mission.mission.steps.map((s, i): [string, string] => [s.title, i < mission!.index ? '✓ accompli' : '✗ manqué']),
+    ...mission.mission.secondary.map((s): [string, string] => [`Bonus : ${s.title}`, mission!.state(s) === 'ok' ? '✓' : '✗'])] : [];
+  setTimeout(() => showResults(verdict, match ? `Durée ${Math.floor(seconds / 60)} min ${seconds % 60} s${match.teams ? ` · Bleus ${match.teamScore[0]} – ${match.teamScore[1]} Rouges` : ''}` : mission ? 'Opération terminée' : 'Match à mort', rows, () => document.getElementById('play')!.click(), extra));
   if (!mission) lines = ''; // la fenêtre de résultats suffit
   running = ''; setPlaying(false); $('msg').textContent = lines; showMenu();
 }
+const quit = Object.assign(document.createElement('button'), { id: 'quit', type: 'button', hidden: true });
+let armed = false;
+quit.onclick = () => {
+  if (!armed) { armed = true; quit.textContent = 'Confirmer l’abandon'; return; }
+  arena.stop(); mission = null; started = over = false; running = ''; objectiveHud.clear();
+  for (const g of grenades) g.m.removeFromParent(); grenades.length = 0;
+  $('msg').textContent = 'Partie abandonnée'; showMenu();
+};
 function showMenu() {
+  armed = false; quit.textContent = 'Quitter la partie'; quit.hidden = over || !started || running !== selected || online.active;
+  if (quit.nextElementSibling !== $('play')) $('play').before(quit);
   objectiveHud.menu(missions, arena.cfg ? '' : selected, id => { arena.cfg = null; arena.match = null; selected = id; running = ''; showMenu(); });
   arena.menu($('modes'), () => { running = ''; showMenu(); });
   $('play').textContent = !over && started && running === selected ? 'REPRENDRE' : over && !mission ? 'REJOUER' : 'JOUER';

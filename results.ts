@@ -1,7 +1,7 @@
 // Écran de résultat de match : verdict, durée et statistiques de chaque combattant
 import './results.css';
 export type Row = { name: string; team?: number; kills: number; deaths: number; assists?: number; score: number; me?: boolean };
-export function showResults(verdict: string, info: string, rows: Row[], replay?: () => void) {
+export function showResults(verdict: string, info: string, rows: Row[], replay?: () => void, extra: [string, string][] = []) {
   document.getElementById('results')?.remove();
   const el = (tag: string, text = '', cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
   const box = el('div'), card = el('div', '', 'card'), table = el('table'), actions = el('div', '', 'actions'); box.id = 'results';
@@ -14,6 +14,8 @@ export function showResults(verdict: string, info: string, rows: Row[], replay?:
   if (replay) button('Rejouer', replay);
   button('Continuer');
   const scroll = el('div', '', 'scroll'); scroll.append(table);
-  card.append(el('h2', verdict, /DÉFAITE/.test(verdict) ? 'lost' : ''), el('p', info), scroll, actions);
+  const facts = el('div', '', 'facts');
+  for (const [label, value] of extra) { const d = el('div'); d.append(el('b', value), el('span', label)); facts.append(d); }
+  card.append(el('h2', verdict, /DÉFAITE/.test(verdict) ? 'lost' : ''), el('p', info), facts, scroll, actions);
   box.append(card); document.body.append(box);
 }

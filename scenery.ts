@@ -1,3 +1,4 @@
+import { maps, MAP_NAMES } from './maps';
 // Habillage de la map : sols, routes, façades, horizon, lumière. Aucun couvert ajouté dans la zone de combat.
 // Tout passe par box()/shape() : bake() fusionne par couleur, donc très peu d'appels de dessin.
 import * as THREE from 'three';
@@ -73,13 +74,18 @@ for (const o of scene.children) {
   if (o instanceof THREE.DirectionalLight) { o.color.set(0xffd49a); o.intensity = 2.5; o.position.set(30, 30, 16); if (lite) o.shadow.mapSize.set(1024, 1024); }
 }
 
-// aperçu de la map : une vraie image rendue par le jeu, ajoutée à la page Jouer
+// aperçus des 4 maps : de vraies images rendues par le jeu ; toucher une carte la choisit pour les modes
+const ABOUT = ['Hangar, entrepôt, carrefour', 'Dunes, rochers, cactus', 'Conteneurs, cuves, usines', 'Forêt dense et troncs'];
 export function mapPreview(renderer: THREE.WebGLRenderer) {
   const cam = new THREE.PerspectiveCamera(48, renderer.domElement.width / renderer.domElement.height, .1, 300);
   cam.position.set(38, 30, 46); cam.lookAt(0, 0, -6);
-  renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam);
-  const card = Object.assign(document.createElement('figure'), { id: 'mapcard' });
-  card.append(Object.assign(document.createElement('img'), { src: renderer.domElement.toDataURL('image/jpeg', .8), alt: 'Vue aérienne de la base' }),
-    Object.assign(document.createElement('figcaption'), { innerHTML: '<b>Base frontalière</b> Hangar, entrepôt, casernes et carrefour central.' }));
-  document.getElementById('modes')?.before(card);
+  const grid = Object.assign(document.createElement('div'), { id: 'mapgrid' }), back = maps.current;
+  MAP_NAMES.forEach((name, i) => {
+    maps.use(i); renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam);
+    const b = Object.assign(document.createElement('button'), { type: 'button', innerHTML: `<img alt="Vue aérienne : ${name}" src="${renderer.domElement.toDataURL('image/jpeg', .7)}"><b>${name}</b><small>${ABOUT[i]}</small>` });
+    b.onclick = () => { maps.choice = maps.choice === i ? -1 : i; [...grid.children].forEach((c, j) => c.classList.toggle('sel', j === maps.choice)); };
+    grid.append(b);
+  });
+  maps.use(back); renderer.shadowMap.needsUpdate = true;
+  document.getElementById('modes')?.before(grid);
 }
