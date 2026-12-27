@@ -5,6 +5,7 @@ import { WebSocketServer } from 'ws';
 import { NET, NetworkSerializer as codec } from './net.ts';
 import { Match, BASES } from './modes.ts';
 import { weapons } from './config.ts';
+import { packOutfit, unpackOutfit } from './catalog.ts';
 const MODES: Record<string, number> = { ffa: 15, tdm: 30, dom: 150, ctf: 3 }; // score cible
 const SPOTS = [[0, 34], [-33, 33], [33, 35], [-34, 2], [34, -16], [-12, -34], [4, -36], [16, 2]];
 const rooms = new Map<string, any>(), fails = new Map<string, number[]>();
@@ -14,7 +15,7 @@ const fail = (c: any, text: string) => send(c, 'error', { code: 'refus', text })
 const text = (v: unknown, n = 20) => String(v ?? '').replace(/[\x00-\x1f<>]/g, '').trim().slice(0, n);
 const hash = (pw: string, salt: Buffer) => scryptSync(pw, salt, 32);
 const setPassword = (r: any, pw: unknown) => { const p = text(pw, 40); r.salt = randomBytes(16); r.hash = p ? hash(p, r.salt) : null; };
-const view = (r: any) => ({ code: r.code, name: r.name, mode: r.mode, map: 'Base', limit: r.limit, duration: r.duration, status: r.status, locked: r.locked, password: !!r.hash, host: r.host, hostName: r.members.get(r.host)?.name, members: [...r.members.values()].map((p: any) => ({ id: p.c.id, name: p.name, team: p.team, ready: p.ready, ping: p.c.ping })) });
+const view = (r: any) => ({ code: r.code, name: r.name, mode: r.mode, map: 'Base', limit: r.limit, duration: r.duration, status: r.status, locked: r.locked, password: !!r.hash, host: r.host, hostName: r.members.get(r.host)?.name, members: [...r.members.values()].map((p: any) => ({ id: p.c.id, name: p.name, team: p.team, ready: p.ready, ping: p.c.ping, outfit: p.outfit })) });
 const lobby = (r: any) => r.members.forEach((p: any) => send(p.c, 'room', { room: view(r), you: p.c.id }));
 // sortie imposée (expulsion, expiration) : le client revient à la liste des rooms
 const out = (c: any, reason: string) => send(c, 'bye', { reason });
@@ -37,7 +38,7 @@ function leave(c: any) {
 function enter(c: any, r: any, name: string) {
   const teams = [...r.members.values()].map((p: any) => p.team);
   const team = r.mode === 'ffa' ? Math.max(-1, ...teams) + 1 : teams.filter(t => t === 0).length * 2 <= teams.length ? 0 : 1;
-  c.room = r; r.members.set(c.id, { c, name, team, ready: false, x: 0, y: 0, z: 0, yaw: 0, crouch: false, hp: 100, weapon: weapons[0].name, cool: 0, safe: 0, moved: 0 });
+  c.room = r; r.members.set(c.id, { c, name, team, ready: false, outfit: packOutfit(unpackOutfit(null)), x: 0, y: 0, z: 0, yaw: 0, crouch: false, hp: 100, weapon: weapons[0].name, cool: 0, safe: 0, moved: 0 });
   r.host ||= c.id; lobby(r);
 }
 function shoot(r: any, p: any, d: any) {
@@ -79,6 +80,8 @@ function handle(c: any, type: string, d: any) {
   if (!r) return;
   const p = r.members.get(c.id), host = r.host === c.id, playing = r.status === 'PLAYING' || r.status === 'COUNTDOWN';
   if (type === 'bye') leave(c);
+  // apparence seulement : articles inconnus remplacés par la tenue réglementaire, aucun effet en combat
+  else if (type === 'outfit') { const next = packOutfit(unpackOutfit(d.list)); if (next.join() !== p.outfit.join()) { p.outfit = next; lobby(r); } }
   else if (type === 'team' && !playing && r.mode !== 'ffa' && (d.id === c.id || host)) { const o = r.members.get(d.id); if (o) { o.team = d.team ? 1 : 0; o.ready = false; } lobby(r); }
   else if (type === 'ready' && !playing) { p.ready = d.on; lobby(r); }
   else if (type === 'kick' && host && d.id !== c.id) { const o = r.members.get(d.id); if (o) { out(o.c, 'Vous avez été expulsé de la room.'); leave(o.c); } }

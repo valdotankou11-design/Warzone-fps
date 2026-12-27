@@ -109,6 +109,13 @@ export class Match {
   }
   private home(f: Flag) { f.x = f.home.x; f.z = f.home.z; f.carrier = null; f.idle = 0; }
   // statistiques propres au mode, pour l'écran de fin ; le joueur est fighters[0]
+  // objectifs réalisés par le joueur local (sert aux récompenses)
+  myObjectives() {
+    const me = this.fighters[0];
+    if (this.cfg.mode === 'dom') return this.myCaps;
+    if (this.cfg.mode === 'ctf') return this.events.filter(e => e.type === 'flag-captured' && e.a === me.id).length * 2;
+    return this.cfg.mode === 'surv' ? this.events.filter(e => e.type === 'wave-cleared').length : 0;
+  }
   summary(): [string, string][] {
     const me = this.fighters[0], n = (type: string, f: (e: { a?: string; b?: string }) => boolean) => String(this.events.filter(e => e.type === type && f(e)).length);
     const mine = (e: { a?: string }) => e.a === me.id, of = (t: number) => (e: { a?: string }) => this.get(e.a ?? null)?.team === t;

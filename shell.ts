@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { Enemy, free } from './enemy';
 import { button } from './kit';
 import { buildSettings, leaveSettings } from './settings';
+import { bank } from './bank';
+import type { Outfit } from './catalog';
 
 const $ = (id: string) => document.getElementById(id)!;
 const h = (tag: string, cls = '', html = '') => Object.assign(document.createElement(tag), { className: cls, innerHTML: html });
@@ -19,12 +21,15 @@ export function record(result: string, kills: number, deaths: number) {
 }
 const NAV: [string, string, string][] = [
   ['play', 'Jouer', 'M7 4l13 8-13 8z'], ['multi', 'Multijoueur', 'M8 11a4 4 0 100-8 4 4 0 000 8zm9 0a3 3 0 100-6 3 3 0 000 6zM1 20c0-8 14-8 14 0zm15 0c0-3-1-5-2-6 4-2 9 0 9 6z'],
-  ['gear', 'Équipement', 'M2 8h20v4h-7l-2 3v5H8l2-7H6l-2 3H2z'], ['settings', 'Paramètres', 'M10 2h4l1 3 3 2 3-1 2 4-2 2v2l2 2-2 4-3-1-3 2-1 3h-4l-1-3-3-2-3 1-2-4 2-2v-2L1 10l2-4 3 1 3-2zm2 7a3 3 0 100 6 3 3 0 000-6z'],
+  ['gear', 'Équipement', 'M2 8h20v4h-7l-2 3v5H8l2-7H6l-2 3H2z'], ['shop', 'Boutique', 'M3 7h18l-2 13H5zM8 7V5a4 4 0 018 0v2h-2V5a2 2 0 00-4 0v2z'], ['settings', 'Paramètres', 'M10 2h4l1 3 3 2 3-1 2 4-2 2v2l2 2-2 4-3-1-3 2-1 3h-4l-1-3-3-2-3 1-2-4 2-2v-2L1 10l2-4 3 1 3-2zm2 7a3 3 0 100 6 3 3 0 000-6z'],
   ['profile', 'Profil et statistiques', 'M12 12a5 5 0 100-10 5 5 0 000 10zm-9 10c0-11 18-11 18 0z'], ['credits', 'Crédits', 'M11 10h2v8h-2zm0-5h2v3h-2zM12 1a11 11 0 110 22 11 11 0 010-22zm0 2a9 9 0 100 18 9 9 0 000-18z'],
 ];
 
 // ouverture d'une page depuis l'extérieur (pause, fin de match) ; '' revient au menu
 export let openPage: (id: string) => void = () => {};
+// atelier et boutique : prévenus à chaque changement de page
+let pageHook: (id: string, tab?: 'wallet') => void = () => {};
+export const onPage = (fn: typeof pageHook) => { pageHook = fn; };
 export function buildShell() {
   const menu = $('menu'), head = h('header'), nav = h('nav'), main = h('main'), dock = h('div', 'dock'), pages: Record<string, HTMLElement> = {};
   const brand = h('div', 'brand', 'WARZONE FPS'), who = h('button', 'who'); head.append(brand, who);
@@ -38,11 +43,12 @@ export function buildShell() {
     menu.dataset.page = id; main.scrollTop = 0;
     if (id === 'profile') profile();
     if (id === 'multi') document.getElementById('online')?.dispatchEvent(new Event('open'));
+    pageHook(id);
   };
   for (const [id, label, icon] of NAV) { const b = h('button', '', `${svg(icon)}<span>${label}</span>`); b.dataset.id = id; b.onclick = () => open(menu.dataset.page === id ? '' : id); nav.append(b); }
   page('play', 'Modes de combat').append($('modes'), h('h3', '', 'Opérations'), $('missions'));
   page('multi', 'Multijoueur').append($('online'));
-  page('gear', 'Équipement'); // contenu construit par loadout.ts
+  page('gear', 'Équipement'); page('shop', 'Boutique'); // contenu construit par wardrobe.ts
   buildSettings(page('settings', 'Paramètres'));
   const prof = page('profile', 'Profil local');
   function profile() {
@@ -54,6 +60,9 @@ export function buildShell() {
     prof.append(name, h('dl', 'stats', values.map(([k, v]) => `<div><dd>${v}</dd><dt>${k}</dt></div>`).join('')));
   }
   who.textContent = stats.name; who.onclick = () => open('profile');
+  const money = h('button', 'credits'); head.insertBefore(money, who); money.title = 'Portefeuille';
+  const balance = () => { money.textContent = `${bank.wallet.credits.toLocaleString('fr-FR')} cr`; };
+  money.onclick = () => { open('shop'); pageHook('shop', 'wallet'); }; bank.onChange(balance); balance();
   page('credits', 'Crédits').append(h('p', '', 'WARZONE FPS, FPS militaire low-poly. Rendu avec Three.js.'));
   dock.append($('msg'), $('play'));
   menu.querySelector('h1')?.remove();
@@ -74,6 +83,7 @@ export function menuScene(scene: THREE.Scene) {
   soldier.lower(.38);
   return {
     show(on: boolean) { soldier.g.visible = on; },
+    wear(outfit: Outfit) { soldier.wear(outfit, false); },
     camera(t: number) {
       const wide = innerWidth > innerHeight; cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix();
       soldier.g.position.set(x, 0, z); soldier.g.rotation.y = .25 + Math.sin(t * .4) * .06; soldier.g.scale.y = 1 + Math.sin(t * 1.8) * .006;

@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { merge, limb, solid, Part } from './parts';
 import { gunGeometry } from './gunmodels';
+import { outfitBody } from './outfit';
+import type { Outfit } from './catalog';
 
 // uniforme, casque, gilet par classe ; alliés : bleu-gris, ennemis : olive, sable et brun
 const SKINS = [
@@ -10,7 +12,7 @@ const SKINS = [
 ];
 const FACES = [0xc48a64, 0xa8754f, 0x8a5a3a, 0x65402b];
 const BOOT = 0x1a1612, GEAR = 0x202319, GLOVE = 0x23261f, STRAP = 0x15170f, LENS = 0x1d3a46;
-type Geos = { torso: THREE.BufferGeometry; extra: THREE.BufferGeometry; head: THREE.BufferGeometry; thigh: THREE.BufferGeometry; shin: THREE.BufferGeometry; arms: THREE.BufferGeometry; armL: THREE.BufferGeometry; badge: THREE.BufferGeometry };
+type Geos = { torso: THREE.BufferGeometry; extra: THREE.BufferGeometry; head: THREE.BufferGeometry; thighL: THREE.BufferGeometry; thighR: THREE.BufferGeometry; shin: THREE.BufferGeometry; arms: THREE.BufferGeometry; armL: THREE.BufferGeometry; badge: THREE.BufferGeometry };
 const cache = new Map<number, Geos>();
 export const RIFLE = { pivot: 1.38 };
 
@@ -72,10 +74,14 @@ function geometries(type: number, variant: number, side: number): Geos {
   ];
   // signe d'équipe : brassards et bande de casque, teintés à part
   const badge: Part[] = [['box', 0xffffff, -.385, 1.31, 0, .085, .075, .17], ['box', 0xffffff, .385, 1.31, 0, .085, .075, .17], ['box', 0xffffff, 0, 1.79, -.212, .12, .045, .02], ['box', 0xffffff, -.194, 1.775, -.02, .016, .035, .12], ['box', 0xffffff, .194, 1.775, -.02, .016, .035, .12]];
-  g = { torso: merge(torso), extra: merge(extra), head: merge(head), thigh: merge(thigh), shin: merge(shin), arms: merge(arms), armL: merge(armL), badge: merge(badge) };
+  const legs = merge(thigh);
+  g = { torso: merge(torso), extra: merge(extra), head: merge(head), thighL: legs, thighR: legs, shin: merge(shin), arms: merge(arms), armL: merge(armL), badge: merge(badge) };
   cache.set(key, g); return g;
 }
 const STEEL = 0x565d66;
+// signe d'équipe d'un soldat personnalisé : brassards seuls (la coiffe varie)
+let bands: THREE.BufferGeometry | undefined;
+const armbands = () => bands ??= merge([['box', 0xffffff, -.385, 1.31, 0, .085, .075, .17], ['box', 0xffffff, .385, 1.31, 0, .085, .075, .17]]);
 
 export function buildSoldier(type: number, variant: number, owner: object) {
   let side = 1; const g = geometries(type, variant, side), up = new THREE.Group(), aim = new THREE.Group(), legs: THREE.Group[] = [], knees: THREE.Group[] = [];
@@ -84,23 +90,27 @@ export function buildSoldier(type: number, variant: number, owner: object) {
   const root = new THREE.Group(), parts: [THREE.Mesh, keyof Geos][] = [];
   const part = (k: keyof Geos, parent: THREE.Object3D, m?: THREE.Material) => { const o = mesh(g[k], parent, m); parts.push([o, k]); return o; };
   for (const x of [-.135, .135]) {
-    const hip = new THREE.Group(); hip.position.set(x, .86, 0); root.add(hip); legs.push(hip); part('thigh', hip);
+    const thigh = x < 0 ? 'thighL' : 'thighR';
+    const hip = new THREE.Group(); hip.position.set(x, .86, 0); root.add(hip); legs.push(hip); part(thigh, hip);
     const knee = new THREE.Group(); knee.position.set(0, -.4, 0); hip.add(knee); knees.push(knee); part('shin', knee);
   }
   root.add(up); part('torso', up); const head = part('head', up);
-  const extra = part('extra', up); part('badge', up, badgeMat);
+  const extra = part('extra', up), badge = part('badge', up, badgeMat);
   aim.position.set(0, RIFLE.pivot, 0); up.add(aim); part('arms', aim);
   const armL = new THREE.Group(); armL.position.set(-.33, .01, 0); aim.add(armL); part('armL', armL).position.set(.33, -.01, 0);
   const gunId = type === 2 ? 2 : 0;
   const gun = mesh(gunGeometry(gunId), aim); gun.position.set(.09, 1.2 - RIFLE.pivot, type === 2 ? .45 : .42); gun.rotation.y = Math.PI;
-  let weapon = gunId;
+  let weapon = gunId, worn: Outfit | null = null;
+  const apply = () => { const set: Geos = worn ? { ...outfitBody(worn), badge: armbands() } : geometries(type, variant, side); for (const [o, k] of parts) o.geometry = set[k]; };
   return {
     root, up, aim, armL, head, legs, knees, extra,
     team(color: number) {
       badgeMat.color.setHex(color);
       const next = (color & 255) > (color >> 16 & 255) ? 0 : 1; if (next === side) return;
-      side = next; const set = geometries(type, variant, side); for (const [o, k] of parts) o.geometry = set[k];
+      side = next; if (!worn) apply();
     },
+    // tenue personnalisée d'un joueur ; null : apparence standard du soldat
+    dress(outfit: Outfit | null, mark = true) { if (outfit !== worn) { worn = outfit; apply(); } badge.visible = mark; },
     hold(i: number) { if (i === weapon || i < 0) return; weapon = i; gun.geometry = gunGeometry(i); gun.position.z = i === 1 ? .6 : i === 2 ? .45 : .42; },
     muzzle: () => ({ z: gun.position.z + [.68, .22, .94, .72][weapon], y: gun.position.y + .04, x: gun.position.x }),
   };

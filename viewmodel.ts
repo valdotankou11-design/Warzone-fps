@@ -2,23 +2,37 @@
 import * as THREE from 'three';
 import { buildGun, V3 } from './gunmodels';
 import { merge, limb, solid, Part } from './parts';
+import { paint, shade } from './outfit';
+import { Outfit } from './catalog';
 
-const SKIN = 0x3a3f36, PAD = 0x1d201c, SLEEVE = 0x55603c, SLEEVE2 = 0x434c2f, CUFF = 0x2a2f22;
+const PAD = 0x1d201c, BARE = 0xa8754f;
+type Look = { hand: number; finger: number; sleeve: number; watch: boolean };
+// motif resserré : les bras sont vus de tout près
+const fine = (c: number) => c >= 0x1000000 ? c + 10 * 0x1000000 : c;
+// mêmes gants et même uniforme qu'en vue extérieure
+function look(o: Outfit): Look {
+  const g = o.gloves.id.split('.')[1], hand = g === 'none' ? BARE : fine(paint(o.gloves.finish));
+  return { hand, finger: g === 'none' || g === 'fingerless' ? BARE : hand, sleeve: fine(paint(o.uniform.finish)), watch: o.arms.id === 'arms.watch' };
+}
 // bras ganté : la main est à l'origine, l'avant-bras part vers le coude
-function arm(side: 1 | -1, support: boolean) {
+function armParts(side: 1 | -1, support: boolean, l: Look) {
   const elbow = support ? [-.17, -.19, .25] : [.13, -.19, .25], wrist = [side * .022, -.022, .052];
   const parts: Part[] = [
-    ['box', SKIN, side * .026, -.008, .018, .036, .082, .072],
-    limb(CUFF, wrist, [wrist[0] + elbow[0] * .2, wrist[1] + elbow[1] * .2, wrist[2] + elbow[2] * .2], .062, .068),
-    limb(SLEEVE, [wrist[0] + elbow[0] * .18, wrist[1] + elbow[1] * .18, wrist[2] + elbow[2] * .18], elbow, .085, .092),
-    limb(SLEEVE2, elbow, [elbow[0] * 1.7, elbow[1] * 1.9, elbow[2] * 1.6], .105, .11),
+    ['box', l.hand, side * .026, -.008, .018, .036, .082, .072],
+    limb(shade(l.sleeve, .5), wrist, [wrist[0] + elbow[0] * .2, wrist[1] + elbow[1] * .2, wrist[2] + elbow[2] * .2], .062, .068),
+    limb(l.sleeve, [wrist[0] + elbow[0] * .18, wrist[1] + elbow[1] * .18, wrist[2] + elbow[2] * .18], elbow, .085, .092),
+    limb(shade(l.sleeve), elbow, [elbow[0] * 1.7, elbow[1] * 1.9, elbow[2] * 1.6], .105, .11),
     ['box', PAD, side * .046, .006, .018, .008, .045, .05],
   ];
   // doigts repliés autour de la prise
-  for (let i = 0; i < 4; i++) parts.push(['box', SKIN, side * .004, .026 - i * .022, -.028, .058, .019, .022], ['box', PAD, side * .03, .026 - i * .022, -.02, .012, .018, .016]);
-  parts.push(limb(SKIN, [-side * .024, .012, .03], [-side * .02, .044, -.028], .022));
-  const mesh = new THREE.Mesh(merge(parts), solid), g = new THREE.Group(); g.add(mesh);
-  return g;
+  for (let i = 0; i < 4; i++) parts.push(['box', l.finger, side * .004, .026 - i * .022, -.028, .058, .019, .022], ['box', PAD, side * .03, .026 - i * .022, -.02, .012, .018, .016]);
+  parts.push(limb(l.finger, [-side * .024, .012, .03], [-side * .02, .044, -.028], .022));
+  if (l.watch && support) parts.push(['box', 0x15170f, wrist[0] + elbow[0] * .1, wrist[1] + elbow[1] * .1 + .036, wrist[2] + elbow[2] * .1, .05, .014, .04]);
+  return merge(parts);
+}
+function arm(side: 1 | -1, support: boolean) {
+  const g = new THREE.Group(), mesh = new THREE.Mesh(new THREE.BufferGeometry(), solid); g.add(mesh);
+  return Object.assign(g, { paint(l: Look) { mesh.geometry.dispose(); mesh.geometry = armParts(side, support, l); } });
 }
 
 // pose par arme : hanche, visée (distance), recul
@@ -51,6 +65,7 @@ export function createViewmodel(cam: THREE.Camera) {
   const at = (v: V3, i: number) => new THREE.Vector3(v[0], v[1], v[2]).multiplyScalar(S).add(guns[i].group.position);
   return {
     root,
+    dress(o: Outfit) { const l = look(o); right.paint(l); left.paint(l); },
     shoot() { kick = 1; since = 0; pending = true; },
     hit() { jolt = 1; },
     reset() { kick = bob = sx = sy = jolt = aim = run = 0; since = 9; pending = false; for (const s of shells) s.m.visible = false; },

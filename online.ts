@@ -8,6 +8,8 @@ import { weapons } from './config';
 import { el, button, chip, avatar, toast, confirmBox, clock } from './kit';
 import { matchBar } from './hudfx';
 import { teamColor, Board, ScoreRow } from './scoreboard';
+import { bank } from './bank';
+import { packOutfit, unpackOutfit, Outfit } from './catalog';
 
 export type OnlineEnd = { winner: string; mode: ModeId; time: number; teamScore?: number[]; rows: ScoreRow[] };
 export type Hooks = { start(): void; respawn(x: number, z: number): void; health(hp: number, by: string): void; end(text: string, result?: OnlineEnd): void };
@@ -25,8 +27,10 @@ export class Online {
   private ws: WebSocket | null = null; private connected = false; private error = ''; private list: any[] | null = null; private timer = 0; private tab: 'browse' | 'create' | 'join' = 'browse';
   private form = { name: defaultName(), room: '', mode: 'ffa', limit: '8', duration: '5', protect: false, password: '', hidden: false, code: '', joinPw: '', search: '' };
   private hostPw = ''; private hostOpen = false;
+  private outfits = new Map<string, Outfit>(); private packs = new Map<string, string>();
 
   constructor(private net: NetworkManager, private pool: Enemy[], private hooks: Hooks) {
+    bank.onChange(() => this.sendOutfit());
     scene.add(this.marks); this.box.id = 'online'; this.box.className = 'mp'; document.getElementById('modes')!.before(this.box);
     this.box.addEventListener('open', () => { if (!this.ws) this.connect(); });
     this.render();
@@ -222,6 +226,8 @@ export class Online {
     else if (type === 'bye') { const playing = this.active; this.quit(); this.error = d.reason; toast(d.reason, 'bad'); this.render(); this.net.send('list', {}); if (playing) this.hooks.end(d.reason); }
     else if (type === 'room') {
       const first = !this.room; this.me = d.you; this.room = d.room; this.error = '';
+      for (const p of d.room.members) { const pack = String(p.outfit ?? ''); if (this.packs.get(p.id) !== pack) { this.packs.set(p.id, pack); this.outfits.set(p.id, unpackOutfit(p.outfit)); } }
+      if (first) this.sendOutfit();
       // le serveur a remis la room en attente en plein match : plus assez de joueurs
       if (this.active && d.room.status === 'WAITING') { this.active = false; this.marks.clear(); this.remotes.forEach(r => r.e.retire()); this.remotes.clear(); this.hooks.end('Partie terminée : plus assez de joueurs.'); }
       if (first) toast(`Vous êtes dans la room ${d.room.name}.`, 'ok');
@@ -248,6 +254,7 @@ export class Online {
       }
     }
   }
+  private sendOutfit() { if (this.room) this.net.send('outfit', { list: packOutfit(bank.wallet.outfit) }); }
   private rows(): ScoreRow[] {
     const ffa = this.snap?.match.mode === 'ffa';
     return (this.snap?.players ?? []).map((p: any) => ({ name: p.name, team: ffa ? undefined : p.team, kills: p.kills, deaths: p.deaths, assists: p.assists, score: p.score, ping: p.ping, me: p.id === this.me, down: !p.alive }));
@@ -265,6 +272,7 @@ export class Online {
     const out = { x: 0, y: 0, z: 0, yaw: 0 };
     for (const [id, r] of this.remotes) {
       const p = this.snap.players.find((p: any) => p.id === id);
+      r.e.wear(this.outfits.get(id) ?? null);
       if (p && r.net.sample(Date.now(), out)) r.e.puppet(out, p.alive, p.crouch, TEAM[p.team]?.color ?? 0xff3b30, (r.flash -= dt) > 0, dt, weapons.findIndex(w => w.name === p.weapon));
     }
   }

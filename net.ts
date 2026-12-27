@@ -38,7 +38,7 @@ const S = 'string', N = 'number', B = 'boolean', O = 'object';
 const SCHEMA = {
   hello: { name: S }, welcome: { playerId: S }, bye: { reason: S }, spawn: { id: S, name: S, team: N }, despawn: { id: S },
   state: { x: N, y: N, z: N, yaw: N, pitch: N, move: S, combat: S, weapon: S },
-  create: { name: S, room: S, mode: S }, join: { name: S, code: S }, list: {}, rooms: { list: O }, room: { room: O, you: S }, set: {}, kick: { id: S }, start: {}, ready: { on: B }, snap: { players: O, match: O }, respawn: { x: N, z: N }, shot: { from: S },
+  create: { name: S, room: S, mode: S }, join: { name: S, code: S }, list: {}, rooms: { list: O }, room: { room: O, you: S }, set: {}, kick: { id: S }, start: {}, ready: { on: B }, outfit: { list: O }, snap: { players: O, match: O }, respawn: { x: N, z: N }, shot: { from: S },
   action: { name: S }, // intention : fire, reload, jump, switch, respawn, interact
   health: { id: S, hp: N, armor: N, alive: B }, damage: { from: S, to: S, amount: N }, kill: { killer: S, victim: S }, team: { id: S, team: N },
   match: { state: S, mode: S, time: N, teamScore: O, winner: S }, objectives: { zones: O, flags: O }, error: { code: S, text: S },

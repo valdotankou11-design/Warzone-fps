@@ -4,6 +4,7 @@ import { scene, shape, G, boxes, solids } from './world';
 import { Brain, World, Vec } from './brain';
 import { settings } from './settings';
 import { buildSoldier } from './soldier';
+import type { Outfit } from './catalog';
 import { animate, die, newAnim, Anim } from './soldieranim';
 import type { Order, Unit } from './objectives';
 import type { Damageable, DamageEvent, DamageResult } from './damage';
@@ -60,7 +61,7 @@ export class Enemy implements Damageable {
   get z() { return this.brain.z; }
   forget() { this.brain.forget(); }
   // retiré du champ de bataille (réserve réutilisable, rien n'est recréé)
-  retire() { this.active = false; this.dead = 0; this.g.visible = false; this.brain.retire(); }
+  retire() { this.active = false; this.dead = 0; this.g.visible = false; this.brain.retire(); this.body.dress(null); }
   private place(p: Vec) {
     this.brain.spawn(p); this.active = true; this.dead = 0; this.saw = false; this.g.visible = true;
     this.g.rotation.set(0, 0, 0); this.g.position.set(p.x, 0, p.z); this.g.scale.set(1, 1, 1); this.pose();
@@ -93,6 +94,7 @@ export class Enemy implements Damageable {
     b.root.position.y = b.up.position.y = b.aim.position.z = 0;
   }
   lower(angle: number) { this.body.aim.rotation.x = angle; }
+  wear(outfit: Outfit | null, mark = true) { this.body.dress(outfit, mark); }
   // avatar d'un joueur distant : aucune IA, positions fournies par le réseau
   puppet(p: { x: number; y: number; z: number; yaw: number }, alive: boolean, crouch: boolean, color: number, firing: boolean, dt: number, weapon = -1) {
     const yaw = p.yaw + Math.PI, dx = p.x - this.g.position.x, dz = p.z - this.g.position.z, k = Math.hypot(dx, dz) > 3 ? 0 : 1 / Math.max(dt, .001);

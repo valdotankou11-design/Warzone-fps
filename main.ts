@@ -40,6 +40,11 @@ import { MODES } from './modes';
 import { MAP_NAMES } from './maps';
 import { combatHud, matchBar, confirmHit, confirmKill, shotPulse, resetHud } from './hudfx';
 import { buildLoadout, startWeapon } from './loadout';
+import { createWardrobe } from './wardrobe';
+import { bank } from './bank';
+import { statsOf, Stats } from './catalog';
+import { matchReward, Played } from './economy';
+import { onPage } from './shell';
 import { settings, leaveSettings } from './settings';
 import { Arsenal } from './arsenal';
 import { input, touch, clearInput, bindControls } from './controls';
@@ -86,6 +91,9 @@ const healing = new HealingSystem(); for (const m of MEDKITS) healing.add(m.x, m
 const updateMedkits = createMedkits(healing.items);
 const hazards = HAZARDS.map(h => ({ ...h, cool: 0 }));
 let deathSpot: Spot | undefined;
+// effets de l'équipement, figés à chaque apparition ; en ligne l'équipement est uniquement visuel
+let gear: Stats = statsOf(bank.wallet.outfit);
+const NEUTRAL: Stats = { armorStart: 0, protect: 0, speed: 0, reserve: 0, nades: 0, heal: 0, radar: 0 };
 
 let audio: AudioContext;
 function sound(f: number, d = .12, bus: 'volgun' | 'volfx' = 'volfx') {
@@ -113,12 +121,13 @@ function die(source: Source) {
   mission?.playerDied();
   if (death.final && !mission && !arena.match) ending = 3;
 }
-const hurt = (source: Source, amount: number, type: DamageType, point: Point) => applyDamage({ source, target: player, amount, type, point });
+const hurt = (source: Source, amount: number, type: DamageType, point: Point) => applyDamage({ source, target: player, amount: type === 'bullet' || type === 'grenade' ? amount * (1 - gear.protect) : amount, type, point });
 // place le joueur et remet caméra, vitals et capacités à neuf
 function place(p: Spot) {
   pos.set(p.x, 0, p.z); y = vy = fall = 0;
-  health.reset(); armor.reset(rewards.has('armor') ? armor.max : armor.start);
-  guns.start = startWeapon(); guns.reset(); resetHud(); nades = rewards.has('grenade') ? 3 : 2; clearInput(); feedback.reset(); view.reset();
+  gear = online.active ? NEUTRAL : statsOf(bank.wallet.outfit);
+  health.reset(); armor.reset(rewards.has('armor') ? armor.max : armor.start + gear.armorStart);
+  guns.start = startWeapon(); guns.bonus = gear.reserve; guns.reset(); resetHud(); nades = (rewards.has('grenade') ? 3 : 2) + gear.nades; clearInput(); feedback.reset(); view.reset();
   cam.rotation.set(0, Math.atan2(p.x, p.z), 0); // regard vers le centre de la carte
   cam.position.set(p.x, 1.65, p.z); cam.fov = 75; cam.updateProjectionMatrix();
 }
@@ -147,7 +156,7 @@ function syncPlayers(dt: number) {
 }
 const online = new Online(net, enemies, {
   start() {
-    closeResults(); closeBoard(); maps.use(0); arena.cfg = null; arena.stop(); sites.show(''); mission = null; over = false; started = true; running = selected; entered = false;
+    gameId = `net-${Date.now()}`; closeResults(); closeBoard(); maps.use(0); arena.cfg = null; arena.stop(); sites.show(''); mission = null; over = false; started = true; running = selected; entered = false;
     state.reset(); respawner.reset(); death.reset(); death.maxDeaths = 999; field.load([]); document.body.classList.remove('pause-sub'); openPage(''); $('msg').textContent = '';
     toast('La partie commence : entrez dans la partie.', 'ok');
   },
@@ -158,8 +167,10 @@ const online = new Online(net, enemies, {
     if (!result) { openPage('multi'); return void toast(text, 'bad'); }
     const me = result.rows.find(r => r.me), draw = /ÉGALITÉ|TEMPS/.test(result.winner);
     const won = !draw && (me?.team === undefined ? result.winner === `${me?.name} gagne` : result.winner === `Équipe ${['BLEUE', 'ROUGE'][me.team]} gagne`);
+    const objectives = me ? Math.max(0, Math.round(((me.score ?? 0) - me.kills * 100 - (me.assists ?? 0) * 50) / 200)) : 0;
+    const facts = payout(gameId, `En ligne · ${MODES[result.mode].name}`, { seconds: result.time, kills: me?.kills ?? 0, assists: me?.assists ?? 0, objectives, won, draw });
     showResults({
-      outcome: draw ? 'draw' : won ? 'win' : 'lose', title: draw ? 'ÉGALITÉ' : won ? 'VICTOIRE' : 'DÉFAITE', mode: MODES[result.mode].name, map: online.mapName, duration: clock(result.time),
+      facts, outcome: draw ? 'draw' : won ? 'win' : 'lose', title: draw ? 'ÉGALITÉ' : won ? 'VICTOIRE' : 'DÉFAITE', mode: MODES[result.mode].name, map: online.mapName, duration: clock(result.time),
       winner: draw ? 'Aucun vainqueur' : result.winner.replace(/ gagne$/, ' remporte la partie'), teamScore: result.teamScore, rows: result.rows,
       actions: [{ label: 'Retour au salon', primary: true, act: () => openPage('multi') }, { label: 'Menu principal', act: () => { online.leave(); openPage(''); } }],
     });
@@ -171,8 +182,17 @@ const bridge = {
   spawn: (u: Parameters<Battlefield['spawn']>[0]) => field.spawn(u),
   installation: (id: string) => field.installation(id),
 };
+// crédits de fin de partie : une seule fois par partie, rien pour un abandon
+let gameId = '';
+function payout(key: string, label: string, played: Played, bonus: [string, number][] = []): [string, string][] {
+  const r = matchReward(played), lines = [...r.lines, ...bonus], total = lines.reduce((n, l) => n + l[1], 0);
+  const level = bank.level, got = bank.award(total, label, key);
+  if (!got) return [['Crédits gagnés', total ? 'Non enregistrés' : 'Aucun (participation insuffisante)']];
+  if (bank.level > level) toast(`Niveau ${bank.level} atteint : nouveaux articles en boutique.`, 'ok');
+  return [...lines.map(([k, v]): [string, string] => [`Crédits · ${k}`, `+${v}`]), ['Crédits gagnés', `+${got} (solde ${bank.wallet.credits})`]];
+}
 function reset() {
-  time = ending = 0; over = false; started = true; deathSpot = undefined; running = selected; mission = null;
+  gameId = `solo-${Date.now()}`; time = ending = 0; over = false; started = true; deathSpot = undefined; running = selected; mission = null;
   state.reset(); respawner.reset(); death.reset(); healing.reset(); supplies.reset(); score.newMission(); objectiveHud.clear();
   for (const g of grenades) g.m.removeFromParent(); grenades.length = 0; fx.clear();
   const m = arena.cfg ? undefined : missions.get(selected);
@@ -227,6 +247,13 @@ function end(title: string) {
   // on quitte l'écran de fin : la partie terminée ne doit plus être proposée à « Rejouer »
   const home = () => { started = over = false; running = ''; $('msg').textContent = ''; showMenu(); };
   const lobby = () => { home(); if (arena.cfg) arena.prepare(); openPage('play'); };
+  const name = match ? MODES[match.cfg.mode].name : mission ? mission.mission.name : 'Match à mort';
+  const bonus2: [string, number][] = mission && mission.status === 'COMPLETED' ? [['Mission accomplie', rewards.profile.completed.includes(`paid-${mission.mission.id}`) ? 40 : 150]] : [];
+  facts.push(...payout(gameId, `${name} · ${outcome === 'win' ? 'victoire' : outcome === 'draw' ? 'égalité' : 'défaite'}`, {
+    seconds: match ? match.time : mission ? mission.time : time, kills: mine ? mine.kills : score.kills, assists: mine ? mine.assists : 0,
+    objectives: match ? match.myObjectives() : mission ? mission.index + score.objectives : 0, won: outcome === 'win', draw: outcome === 'draw',
+  }, bonus2));
+  if (mission?.status === 'COMPLETED') rewards.paid(mission.mission.id);
   const result: Result = {
     outcome, title: outcome === 'win' ? 'VICTOIRE' : outcome === 'lose' ? 'DÉFAITE' : winner,
     mode: match ? MODES[match.cfg.mode].name : mission ? mission.mission.name : 'Match à mort', map: MAP_NAMES[maps.current], duration: clock(match ? match.time : mission ? mission.time : time),
@@ -339,7 +366,7 @@ const owner: Owner = {
 function interact() {
   if (!state.canAct || online.active) return;
   const kit = healing.near(pos.x, pos.z);
-  if (kit && health.hp < health.max) { feed(`Soins : +${Math.ceil(healing.use(kit, health))} PV`); sound(900, .25); return; }
+  if (kit && health.hp < health.max) { const got = healing.use(kit, health), extra = health.heal(got * gear.heal); feed(`Soins : +${Math.ceil(got + extra)} PV`); sound(900, .25); return; }
   const item = supplies.near(pos.x, pos.z);
   if (item && supplies.use(item, owner)) { feed(`${LABELS[item.kind]} récupéré`); sound(700, .2); }
 }
@@ -423,7 +450,7 @@ function hud(dt: number) {
   ctx.clearRect(0, 0, 150, 150);
   const dot = (x: number, z: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(72 + x * 1.8, 72 + z * 1.8, 5, 5); };
   for (const b of boxes) if (b.max.y > 2.5 && b.max.x - b.min.x < 20 && b.max.z - b.min.z < 20) { ctx.fillStyle = '#8886'; ctx.fillRect(75 + b.min.x * 1.8, 75 + b.min.z * 1.8, (b.max.x - b.min.x) * 1.8, (b.max.z - b.min.z) * 1.8); }
-  for (const e of field.active) if (!e.dead && (e.alert > 0 || e.tag || e.commander || (arena.match && !arena.hostile(e)))) dot(e.g.position.x, e.g.position.z, e.commander ? '#ffc414' : arena.match && !arena.hostile(e) ? '#2f8cff' : '#f33');
+  for (const e of field.active) if (!e.dead && (e.alert > 0 || e.tag || e.commander || (arena.match && !arena.hostile(e)) || Math.hypot(e.x - pos.x, e.z - pos.z) < gear.radar)) dot(e.g.position.x, e.g.position.z, e.commander ? '#ffc414' : arena.match && !arena.hostile(e) ? '#2f8cff' : '#f33');
   if (mission) { const a = mission.objective.step.at; ctx.strokeStyle = '#ffc414'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(75 + a.x * 1.8, 75 + a.z * 1.8, 7, 0, 7); ctx.stroke(); }
   if (arena.match?.cfg.mode === 'dom') for (const q of arena.match.zones) dot(q.x, q.z, q.owner === 0 ? '#2f8cff' : q.owner === 1 ? '#ff3b30' : '#ddd');
   if (arena.match?.cfg.mode === 'ctf') for (const f of arena.match.flags) dot(f.x, f.z, f.team ? '#ff3b30' : '#2f8cff');
@@ -437,7 +464,7 @@ function update(dt: number) {
   const f = +!!k.KeyW - +!!k.KeyS - input.jy, r = +!!k.KeyD - +!!k.KeyA + input.jx;
   const moving = alive && Math.hypot(f, r) > .1, sprint = moving && f > .3 && !crouch && !input.aiming && !input.firing && (k.ShiftLeft || input.sprint || input.jy < -.95);
   if (alive && arena.match?.state !== 'COUNTDOWN' && !(online.active && online.frozen)) {
-    const a = cam.rotation.y, speed = dt * (crouch ? 2.5 : sprint ? 8 : 5) / Math.max(1, Math.hypot(f, r));
+    const a = cam.rotation.y, speed = dt * (crouch ? 2.5 : sprint ? 8 : 5) * (1 + gear.speed) / Math.max(1, Math.hypot(f, r));
     const dx = (r * Math.cos(a) - f * Math.sin(a)) * speed, dz = (-f * Math.cos(a) - r * Math.sin(a)) * speed;
     if (free(pos.x + dx, pos.z, y)) pos.x += dx;
     if (free(pos.x, pos.z + dz, y)) pos.z += dz;
@@ -501,7 +528,15 @@ initUI(clearInput);
 const interrupted = () => { if (touch && input.playing && ((document.fullscreenEnabled && !document.fullscreenElement) || innerHeight > innerWidth)) setPlaying(false); };
 document.addEventListener('fullscreenchange', interrupted); addEventListener('resize', interrupted);
 const stage = menuScene(scene); let hd = -1;
-setTimeout(() => { buildLoadout($('page-gear'), renderer, n => { guns.start = n; if (!started || over) guns.i = n; }); mapPreview(renderer); document.getElementById('boot')?.classList.add('done'); }, 1100);
+const wardrobe = createWardrobe(renderer);
+const suit = () => { stage.wear(bank.wallet.outfit); view.dress(bank.wallet.outfit); }; bank.onChange(suit); suit();
+onPage((id, tab) => wardrobe.open(id === 'gear' || id === 'shop' ? id : '', tab));
+setTimeout(() => {
+  const host = document.createElement('div'); host.className = 'gun-host';
+  buildLoadout(host, renderer, n => { guns.start = n; if (!started || over) guns.i = n; });
+  wardrobe.build('gear', $('page-gear'), [['soldier', 'Soldat'], ['weapons', 'Armes']], host);
+  wardrobe.build('shop', $('page-shop'), [['items', 'Articles'], ['wallet', 'Portefeuille']]);
+  mapPreview(renderer); document.getElementById('boot')?.classList.add('done'); }, 1100);
 let last = performance.now(), shadows = -1, shownUi = '';
 renderer.setAnimationLoop((now: number) => {
   const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now;
@@ -515,5 +550,6 @@ renderer.setAnimationLoop((now: number) => {
   updateUI({ playing: input.playing, started, over, canAct: state.canAct, respawning: state.state === 'RESPAWNING' });
   const ui = document.body.dataset.ui ?? '';
   if (ui !== shownUi) { shownUi = ui; if (ui === 'pause') showPause(); if (ui === 'menu' || ui === 'end') document.body.classList.remove('pause-sub'); }
+  if (!input.playing && wardrobe.render(dt, now / 1000)) return;
   renderer.render(scene, idle ? stage.camera(now / 1000) : cam);
 });

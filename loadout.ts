@@ -31,7 +31,7 @@ export function buildLoadout(page: HTMLElement, renderer: THREE.WebGLRenderer, e
     out.getContext('2d')!.drawImage(c, (c.width - w) / 2, (c.height - h) / 2, w, h, 0, 0, 640, 320);
     return out.toDataURL('image/jpeg', .9);
   };
-  const box = document.createElement('div'); box.className = 'loadout'; page.querySelectorAll(':scope>:not(.page-head)').forEach(n => n.remove()); page.append(box);
+  const box = document.createElement('div'); box.className = 'loadout'; page.append(box);
   let sel = startWeapon(), yaw = -1.25, group = 'all';
   const max = (f: (w: typeof weapons[number]) => number) => Math.max(...weapons.map(f));
   const bars: [string, (w: typeof weapons[number]) => number, (w: typeof weapons[number]) => string][] = [
@@ -49,7 +49,7 @@ export function buildLoadout(page: HTMLElement, renderer: THREE.WebGLRenderer, e
       <div class="slots">${weapons.map((x, i) => `<button type="button" class="${i === sel ? 'sel' : ''}" ${group !== 'all' && GROUP[i] !== group ? 'hidden' : ''}><img alt="" src="${thumbs[i]}"><b>${x.name}</b><small>${on === i ? 'En main' : `Touche ${i + 1}`}</small></button>`).join('')}</div>
       <p class="desc">${ABOUT[sel]}</p>
       <div class="kit"><span>${icon('nade')}Grenades : 2 au départ</span><span>${icon('shield')}Armure : ${PLAYER.startArmor} / ${PLAYER.maxArmor}</span><span>${icon('heal')}Trousses à ramasser sur le terrain</span></div>
-      <div class="missing"><span class="chip">${icon('lock')}Accessoires d’arme : indisponibles</span><span class="chip">${icon('lock')}Apparence du soldat : indisponible</span></div>`;
+      <div class="missing"><span class="chip">${icon('lock')}Accessoires d’arme : indisponibles</span></div>`;
     box.querySelectorAll<HTMLButtonElement>('[data-g]').forEach(b => b.onclick = () => { group = b.dataset.g!; if (group !== 'all' && GROUP[sel] !== group) sel = GROUP.indexOf(group); draw(); });
     const img = box.querySelector('figure img') as HTMLImageElement; img.src = shot(sel, yaw);
     let x: number | null = null;
