@@ -111,17 +111,25 @@ export class Arena {
         const d = MODES[id], b = document.createElement('button');
         b.className = this.cfg?.mode === id ? 'sel' : '';
         b.textContent = `${d.name}\n${d.text}\n${id === 'surv' ? 'Solo' : `${d.bots + 1} combattants`} · ${d.duration / 60} min max`;
-        b.onclick = () => { this.cfg = { mode: id, duration: d.duration, target: d.target, bots: d.bots, difficulty: Math.round(settings.diff) }; this.match = null; chosen(); draw(); };
+        b.onclick = () => { this.cfg = { mode: id, duration: d.duration, target: d.target, bots: d.bots, difficulty: Math.round(settings.diff) }; this.match = null; chosen(); sheet(); };
         b.insertAdjacentHTML('beforeend', `<span class="mode-ic">${icon(id)}</span>`);
         box.append(b);
       }
-      const c = this.cfg; if (!c) return;
-      const d = MODES[c.mode], opts = (l: number[], unit = ''): [number, string][] => l.map(n => [n, n + unit]);
-      box.append(
+    };
+    // réglages du mode choisi, dans une fenêtre au-dessus du menu
+    const sheet = () => {
+      const c = this.cfg!, d = MODES[c.mode], opts = (l: number[], unit = ''): [number, string][] => l.map(n => [n, n + unit]);
+      const el = (tag: string, text = '') => Object.assign(document.createElement(tag), { textContent: text });
+      const veil = el('div'), card = el('section'), fields = el('div'), actions = el('footer'), back = el('button', 'Retour'), go = el('button', 'Lancer la partie');
+      document.getElementById('modecfg')?.remove(); veil.id = 'modecfg';
+      fields.append(
         sel('Durée', [[d.duration / 2, `${d.duration / 120} min`], [d.duration, `${d.duration / 60} min`], [d.duration * 2, `${d.duration / 30} min`]], c.duration, n => c.duration = n),
         sel(c.mode === 'surv' ? 'Vagues' : 'Score cible', opts([Math.ceil(d.target / 2), d.target, d.target * 2]), c.target, n => c.target = n),
         sel('Difficulté', [[1, 'Facile'], [2, 'Normale'], [3, 'Difficile']], c.difficulty, n => c.difficulty = settings.diff = n));
-      if (c.mode !== 'surv') box.append(sel(d.teams ? 'Bots (2 équipes égales)' : 'Bots', opts(d.teams ? [3, 5, 9, 11] : [3, 5, 7, 11]), c.bots, n => c.bots = n));
+      if (c.mode !== 'surv') fields.append(sel(d.teams ? 'Bots (2 équipes égales)' : 'Bots', opts(d.teams ? [3, 5, 9, 11] : [3, 5, 7, 11]), c.bots, n => c.bots = n));
+      back.onclick = () => { veil.remove(); this.cfg = null; chosen(); };
+      go.onclick = () => { veil.remove(); document.getElementById('play')!.click(); };
+      actions.append(back, go); card.append(el('h2', d.name), el('p', d.text), fields, actions); veil.append(card); document.body.append(veil);
     };
     draw();
   }

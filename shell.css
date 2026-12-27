@@ -40,3 +40,11 @@ fieldset input[type=range],fieldset input[type=checkbox]{accent-color:var(--sand
 @media (orientation:landscape) and (max-height:520px){#menu{grid-template-columns:220px minmax(0,1fr)}#menu header{padding:4px 16px}#menu footer{display:none}#menu nav{justify-content:flex-start}#menu nav button{font-size:16px;min-height:36px;padding:4px 8px}#menu #msg{display:none}}
 @media (pointer:coarse) and (orientation:portrait){body:not(.on) #rot{display:none}}
 @media (prefers-reduced-motion:reduce){#menu *,#boot *{animation:none!important}}
+#modecfg{position:fixed;inset:0;z-index:11;display:grid;place-items:center;background:#070907d9;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));color:#eee9da}
+#modecfg section{width:min(620px,100%);max-height:100%;overflow:auto;background:#141a12;border-top:3px solid var(--sand);padding:14px 18px;touch-action:pan-y;overscroll-behavior:contain}
+#modecfg h2{font:700 28px "Saira Condensed",sans-serif;color:var(--sand)}#modecfg p{font:400 13px Barlow,sans-serif;color:var(--steel);margin:2px 0 10px}
+#modecfg div{display:grid;grid-template-columns:1fr 1fr;gap:10px}#modecfg label{display:flex;flex-direction:column;gap:3px;font-size:13px}
+#modecfg select{width:100%;min-height:42px;font:400 16px Barlow,sans-serif;background:#0c100c;color:#fff;border:1px solid var(--line);padding:8px}
+#modecfg footer{display:flex;gap:10px;margin-top:14px}#modecfg button{flex:1;width:auto;min-height:46px;font:700 19px "Saira Condensed",sans-serif;background:#2b3522;color:#eee9da;border:1px solid var(--line)}
+#modecfg button:last-child{background:var(--sand);color:var(--ink)}
+#boot b{font-size:clamp(30px,7.5vw,72px);letter-spacing:.2em;white-space:nowrap}

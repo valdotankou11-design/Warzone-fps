@@ -1,4 +1,4 @@
-// Habillage d'ECLIPSE : démarrage, navigation, pages et scène 3D du menu. Aucune règle de jeu ici.
+// Habillage d'WARZONE FPS : démarrage, navigation, pages et scène 3D du menu. Aucune règle de jeu ici.
 import './shell.css';
 import * as THREE from 'three';
 import { Enemy, free } from './enemy';
@@ -26,7 +26,7 @@ const NAV: [string, string, string][] = [
 
 export function buildShell() {
   const menu = $('menu'), head = h('header'), nav = h('nav'), main = h('main'), dock = h('div', 'dock'), pages: Record<string, HTMLElement> = {};
-  const brand = h('div', 'brand', 'ECLIPSE'), who = h('button', 'who'); head.append(brand, who);
+  const brand = h('div', 'brand', 'WARZONE FPS'), who = h('button', 'who'); head.append(brand, who);
   const page = (id: string, title: string) => { const p = pages[id] = h('section', 'page', `<h2>${title}</h2>`); p.hidden = true; main.append(p); return p; };
   const open = (id: string) => {
     for (const k in pages) pages[k].hidden = k !== id;
@@ -53,10 +53,10 @@ export function buildShell() {
     prof.append(name, h('dl', 'stats', values.map(([k, v]) => `<div><dd>${v}</dd><dt>${k}</dt></div>`).join('')));
   }
   who.textContent = stats.name; who.onclick = () => open('profile');
-  page('credits', 'Crédits').append(h('p', '', 'ECLIPSE, FPS militaire low-poly. Rendu avec Three.js.'));
+  page('credits', 'Crédits').append(h('p', '', 'WARZONE FPS, FPS militaire low-poly. Rendu avec Three.js.'));
   dock.append($('msg'), $('play'));
   menu.querySelector('h1')?.remove();
-  menu.append(head, nav, main, dock, h('footer', '', 'ECLIPSE · version de développement'));
+  menu.append(head, nav, main, dock, h('footer', '', 'WARZONE FPS · version de développement'));
   open('');
 }
 
