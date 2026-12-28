@@ -34,6 +34,7 @@ import { Arena } from './arena';
 import { bindDirector } from './director';
 import { createViewmodel } from './viewmodel';
 import { createThirdPerson } from './camera';
+import { audio, Ambience, Surface } from './audio';
 import { feed } from './effects';
 import { fx, Kind } from './fx';
 import { sites } from './sites';
@@ -108,14 +109,7 @@ let deathSpot: Spot | undefined;
 let gear: Stats = statsOf(bank.wallet.outfit);
 const NEUTRAL: Stats = { armorStart: 0, protect: 0, speed: 0, reserve: 0, nades: 0, heal: 0, radar: 0 };
 
-let audio: AudioContext;
-function sound(f: number, d = .12, bus: 'volgun' | 'volfx' = 'volfx') {
-  const level = settings.vol * settings[bus];
-  if (!audio || !level) return; const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
-  o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(30, t + d);
-  g.gain.setValueAtTime(level * .4 + .0001, t); g.gain.exponentialRampToValueAtTime(.0001, t + d);
-  o.connect(g).connect(audio.destination); o.start(); o.stop(t + d);
-}
+const sound = (f: number, d = .12, bus: 'volgun' | 'volfx' = 'volfx') => audio.beep(f, d, bus);
 const feedback = new DamageFeedback(sound), healthHud = new HealthHUD(() => !online.active && respawner.request());
 const player: Damageable = {
   name: 'Vous', health, armor,
@@ -181,6 +175,7 @@ const online = new Online(net, enemies, {
     const me = result.rows.find(r => r.me), draw = /ÉGALITÉ|TEMPS/.test(result.winner);
     const won = !draw && (me?.team === undefined ? result.winner === `${me?.name} gagne` : result.winner === `Équipe ${['BLEUE', 'ROUGE'][me.team]} gagne`);
     const objectives = me ? Math.max(0, Math.round(((me.score ?? 0) - me.kills * 100 - (me.assists ?? 0) * 50) / 200)) : 0;
+    finale = won ? 'victory' : draw ? null : 'defeat';
     const facts = payout(gameId, `En ligne · ${MODES[result.mode].name}`, { seconds: result.time, kills: me?.kills ?? 0, assists: me?.assists ?? 0, objectives, won, draw });
     showResults({
       facts, outcome: draw ? 'draw' : won ? 'win' : 'lose', title: draw ? 'ÉGALITÉ' : won ? 'VICTOIRE' : 'DÉFAITE', mode: MODES[result.mode].name, map: online.mapName, duration: clock(result.time),
@@ -249,9 +244,11 @@ function end(title: string) {
     }
   }
   const mine = arena.match?.fighters[0];
+  audio.hush();
   record(arena.match ? arena.match.winner : mission ? mission.status : title, mine ? mine.kills : score.kills, mine ? mine.deaths : death.deaths);
   const match = arena.match, winner = match ? match.winner : mission ? mission.status : title;
   const outcome = outcomeOf(winner);
+  finale = outcome === 'win' ? 'victory' : outcome === 'lose' ? 'defeat' : null;
   const rows: Row[] = match ? match.ranking().map(f => ({ name: f.name, team: match.teams && match.cfg.mode !== 'surv' ? f.team : undefined, kills: f.kills, deaths: f.deaths, assists: f.assists, score: f.score, me: f.id === 'p1', ai: f.id !== 'p1' }))
     : [{ name: 'Vous', kills: score.kills, deaths: death.deaths, score: score.total, me: true }];
   const facts: [string, string][] = match ? match.summary() : mission ? [
@@ -344,7 +341,7 @@ function fire() {
   if (shot === 'empty') { if (!reload()) { sound(1200, .03, 'volgun'); guns.cool = .3; } return; }
   if (shot !== 'shot') return;
   respawner.protection = 0;
-  sound(g.name === 'Pistolet' ? 500 : 250, .12, 'volgun');
+  audio.shot(guns.i); fought = 0;
   const s = g.spread * (input.aiming ? .3 : 1), targets = [...solids, ...field.installations.filter(i => i.g.visible).map(i => i.g), ...field.active.filter(e => !e.dead).map(e => e.g)];
   const base = third ? tps.aim(cam.position, targets, g.range) : cam.getWorldDirection(new THREE.Vector3());
   for (let i = 0; i < g.pellets; i++) {
@@ -411,7 +408,7 @@ function load() {
   }, 30));
 }
 $('play').onclick = () => {
-  audio ??= new AudioContext(); leaveSettings(); closeResults();
+  audio.unlock(); leaveSettings(); closeResults();
   if (online.active || !(over || !started || running !== selected)) return enter();
   load();
 };
@@ -484,17 +481,19 @@ function update(dt: number) {
     const dx = (r * Math.cos(a) - f * Math.sin(a)) * speed, dz = (-f * Math.cos(a) - r * Math.sin(a)) * speed;
     if (free(pos.x + dx, pos.z, y)) pos.x += dx;
     if (free(pos.x, pos.z + dz, y)) pos.z += dz;
+    fought += dt;
     let ground = 0;
     for (const b of boxes) if (pos.x > b.min.x - .3 && pos.x < b.max.x + .3 && pos.z > b.min.z - .3 && pos.z < b.max.z + .3 && b.max.y <= y + .36) ground = Math.max(ground, b.max.y);
     if (k.Space && y <= ground + .01) vy = 7;
     vy -= 20 * dt; y += vy * dt; if (y < ground) { y = ground; vy = 0; }
+    if (moving && y === ground && (stride += dt * (sprint ? 3.1 : crouch ? 1.6 : 2.3)) >= 1) { stride = 0; audio.footstep(y > .5 ? 'wood' : GROUND[maps.current], crouch ? .35 : sprint ? 1.2 : .8); }
     if (input.firing && guns.i === 0) fire();
     if (!guns.ammo[guns.i] && guns.cool <= 0) reload();
     for (const h of hazards) if (!online.active && maps.current === 0 && (h.cool -= dt) <= 0 && y < 1 && Math.hypot(h.x - pos.x, h.z - pos.z) < h.radius) { h.cool = h.every; hurt({ name: h.name }, h.damage, 'environment', { x: h.x, y: 0, z: h.z }); }
   } else if (!alive) { fall = Math.min(1, fall + dt * 1.8); y = Math.max(0, y - dt * 6); }
   // mort : la caméra s'affaisse et bascule en douceur
   const eyes = alive ? (crouch ? 1.05 : 1.65) : 1.65 - 1.35 * fall * fall;
-  cam.position.set(pos.x, y + eyes, pos.z); feedback.update(dt, pos.x, pos.z, cam.rotation.y);
+  cam.position.set(pos.x, y + eyes, pos.z); audio.listener(pos.x, y + eyes, pos.z, cam.rotation.y); feedback.update(dt, pos.x, pos.z, cam.rotation.y);
   cam.rotation.z = alive ? feedback.roll : .5 * fall * fall;
   cam.fov += ((input.aiming ? guns.w.fov : sprint ? 82 : 75) - cam.fov) * Math.min(1, dt * 12); cam.updateProjectionMatrix();
   if (touch && alive && (input.firing || input.aiming)) assist(dt);
@@ -514,8 +513,8 @@ function update(dt: number) {
   fx.update(dt, third ? tps.cam : cam, renderer.domElement.height, health.hp);
   cam.updateMatrixWorld();
   if (online.active) online.update(dt, { x: pos.x, y, z: pos.z, yaw: cam.rotation.y, pitch: cam.rotation.x, move: local.move, combat: local.combat, weapon: guns.w.name });
-  else if (arena.match) { arena.update(dt, () => sound(160, .05, 'volgun')); if (arena.match.state === 'FINISHED') return end(''); }
-  else for (const e of enemies) e.update(dt, cam.position, state.canAct, d => { sound(160, .08, 'volgun');
+  else if (arena.match) { arena.update(dt, () => audio.shot(0, 25)); if (arena.match.state === 'FINISHED') return end(''); }
+  else for (const e of enemies) e.update(dt, cam.position, state.canAct, d => { audio.shot(0, Math.hypot(e.x - pos.x, e.z - pos.z)); fought = 0;
       const from = new THREE.Vector3(e.x, 1.35, e.z), to = cam.position.clone(); if (!d) { to.x += Math.random() * 3 - 1.5; to.y -= Math.random(); to.z += Math.random() * 3 - 1.5; } fx.tracer(from, to);
       if (d) hurt({ name: e.name }, d, 'bullet', { x: e.x, y: 1.3, z: e.z }); });
   for (const e of field.active) e.lod(cam.position);
@@ -550,7 +549,17 @@ initUI(clearInput);
 const interrupted = () => { if (touch && input.playing && ((document.fullscreenEnabled && !document.fullscreenElement) || innerHeight > innerWidth)) setPlaying(false); };
 document.addEventListener('fullscreenchange', interrupted); addEventListener('resize', interrupted);
 const stage = menuScene(scene); let hd = -1;
-const wardrobe = createWardrobe(renderer);
+const wardrobe = createWardrobe(renderer, name => audio.play(name));
+// ambiance selon le lieu, musique selon ce qui se passe
+const AMBIENCE: Ambience[] = ['base', 'desert', 'industry', 'forest'], GROUND: Surface[] = ['concrete', 'sand', 'concrete', 'grass'];
+let fought = 99, stride = 0, finale: 'victory' | 'defeat' | null = null;
+function soundscape() {
+  if (!started || over) { audio.music(over && finale ? finale : 'menu'); audio.ambience('menu'); return; }
+  audio.ambience(AMBIENCE[maps.current]); audio.music(!state.canAct || health.hp < 30 ? 'tension' : fought < 6 ? 'combat' : 'explore');
+}
+events.on('objective-completed', () => audio.play('objective'));
+events.on('secondary-completed', () => audio.play('objective'));
+addEventListener('click', e => { if ((e.target as HTMLElement).closest?.('button')) audio.play('click'); });
 const suit = () => { stage.wear(bank.wallet.outfit); view.dress(bank.wallet.outfit); tps.dress(bank.wallet.outfit); }; bank.onChange(suit); suit();
 onPage((id, tab) => wardrobe.open(id === 'gear' || id === 'shop' ? id : '', tab));
 setTimeout(() => {
@@ -569,6 +578,7 @@ renderer.setAnimationLoop((now: number) => {
   // décor du menu tant qu'aucune partie n'est en cours ; en pause, on garde la vue du joueur
   const idle = !input.playing && (!started || over);
   stage.show(idle); cam.visible = !idle; if (idle) tps.hide();
+  soundscape();
   updateUI({ playing: input.playing, started, over, canAct: state.canAct, respawning: state.state === 'RESPAWNING' });
   const ui = document.body.dataset.ui ?? '';
   if (ui !== shownUi) { shownUi = ui; if (ui === 'pause') showPause(); if (ui === 'menu' || ui === 'end') document.body.classList.remove('pause-sub'); }

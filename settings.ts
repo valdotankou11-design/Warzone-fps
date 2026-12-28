@@ -8,6 +8,9 @@ const defs: Def[] = [ // sans min/max : case à cocher
   { key: 'shadows', label: 'Ombres', cat: 'Graphismes', def: 1 },
   { key: 'fxq', label: 'Densité des effets (particules, débris)', cat: 'Graphismes', def: 1, min: .3, max: 1, step: .05, show: pct },
   { key: 'vol', label: 'Volume général', cat: 'Audio', def: .5, min: 0, max: 1, step: .05, show: pct },
+  { key: 'volmusic', label: 'Volume de la musique', cat: 'Audio', def: .7, min: 0, max: 1, step: .05, show: pct },
+  { key: 'volamb', label: 'Volume de l’ambiance', cat: 'Audio', def: .8, min: 0, max: 1, step: .05, show: pct },
+  { key: 'volvoice', label: 'Volume de la voix (narration)', cat: 'Audio', def: .8, min: 0, max: 1, step: .05, show: pct },
   { key: 'volgun', label: 'Volume des armes', cat: 'Audio', def: 1, min: 0, max: 1, step: .05, show: pct },
   { key: 'volfx', label: 'Volume des effets (impacts, explosions, objets)', cat: 'Audio', def: 1, min: 0, max: 1, step: .05, show: pct },
   { key: 'sens', label: 'Sensibilité de la caméra (souris et tactile)', cat: 'Commandes', def: 2, min: .5, max: 4, step: .05, show: times },
@@ -24,7 +27,7 @@ const defs: Def[] = [ // sans min/max : case à cocher
   { key: 'diff', label: 'Difficulté des bots', cat: 'Gameplay', def: 2, min: 1, max: 3, step: 1, show: v => ['Facile', 'Normale', 'Difficile'][v - 1] },
 ];
 const NOTES: Record<string, string> = {
-  Audio: 'Musique et sons d’ambiance : indisponibles (le jeu n’en contient pas encore).',
+  Audio: 'La musique démarre au premier contact avec l’écran (règle des navigateurs). La voix utilise la synthèse vocale de l’appareil.',
   Commandes: 'PC : ZQSD/WASD bouger · Maj sprint · C accroupi · Espace saut · Clic tirer · Clic droit viser · R recharger · 1-4 armes · G grenade · E interagir · V changer de vue · M carte · Tab scores · Échap pause. La réassignation des touches est indisponible.',
 };
 
