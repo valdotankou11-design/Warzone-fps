@@ -24,7 +24,7 @@ export class HealthHUD {
     if (!dead) return;
     set('killer', 'textContent', `Éliminé par : ${d.killer}`);
     set('count', 'textContent', d.final ? 'Plus de vies' : d.state === 'RESPAWNING' ? 'Retour au combat…' : ready ? 'Prêt' : `Réapparition dans ${Math.ceil(d.timer)} s`);
-    set('dscore', 'textContent', `${d.score}`); set('dkills', 'textContent', `${d.kills}`); set('ddeaths', 'textContent', `${d.deaths}/${d.max}`);
+    set('dscore', 'textContent', `${d.score}`); set('dkills', 'textContent', `${d.kills}`); set('ddeaths', 'textContent', Number.isFinite(d.max) ? `${d.deaths}/${d.max}` : `${d.deaths}`);
     const b = $('respawn') as HTMLButtonElement; if (b.disabled === ready) b.disabled = !ready;
   }
 }

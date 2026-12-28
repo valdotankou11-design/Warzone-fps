@@ -46,7 +46,7 @@ export function buildShell() {
     pageHook(id);
   };
   for (const [id, label, icon] of NAV) { const b = h('button', '', `${svg(icon)}<span>${label}</span>`); b.dataset.id = id; b.onclick = () => open(menu.dataset.page === id ? '' : id); nav.append(b); }
-  page('play', 'Modes de combat').append($('modes'), h('h3', '', 'Opérations'), $('missions'));
+  page('play', 'Jouer').append($('modes'));
   page('multi', 'Multijoueur').append($('online'));
   page('gear', 'Équipement'); page('shop', 'Boutique'); // contenu construit par wardrobe.ts
   buildSettings(page('settings', 'Paramètres'));

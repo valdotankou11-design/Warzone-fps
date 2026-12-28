@@ -26,9 +26,3 @@ body.cine :is(#top,#obj,#map,#vit,#ammo,#cross,#hint,#feed,#notice,#touch,#mapbt
 /* lecture ou saisie en cours : les commandes de jeu s'effacent */
 body.reading :is(#touch,#cross,#hint,#pausebtn,#mapbtn){display:none!important}
 /* dossier de campagne (page Jouer) */
-.dossier{margin:12px 0 4px;font:400 13px/1.5 Barlow,sans-serif;color:#c9cec4}
-.dossier summary{cursor:pointer;padding:9px 12px;background:#0f130fcc;border:1px solid #4a5140;border-radius:3px;font:700 15px "Saira Condensed",sans-serif;letter-spacing:.5px;color:#e8c766}
-.dossier p{margin:6px 4px}.dossier b{color:#f1efe6}
-.dossier ol{margin:8px 0;padding-left:22px}.dossier li{margin:5px 0}
-.dossier li summary{font-size:14px;color:#f1efe6}
-.dossier .tag{float:right;margin-left:8px;font-size:11px;color:#8b928a;text-transform:uppercase}.dossier .tag.on{color:#7fd88f}

@@ -151,6 +151,7 @@ export function createCampaign(host: Host) {
     get stage() { return stage; },
     get code() { return save.code; },
     get saved() { return save.checkpoint; },
+    get done() { return [...save.done]; },
     get completed() { return save.done.includes(CAMPAIGN_ID); },
     get stats() { return { power: save.power, officer: save.officer, alive: !save.deaths, time: save.time, index: stage === 'ending' || !active && save.done.length ? GOALS.length : Math.max(0, GOALS.findIndex(g => g[0] === stage)) }; },
     map: compoundMap,
@@ -209,21 +210,6 @@ export function createCampaign(host: Host) {
     },
     ambience(): Ambience { const p = host.player(); return !cinema.active && (within('briefing', p.x, p.z) || within('server', p.x, p.z) || within('post', p.x, p.z)) || stage === 'briefing' ? 'indoor' : 'base'; },
   };
-}
-// dossier consultable depuis la page Jouer : univers, personnages et les neuf chapitres
-export function dossier() {
-  const box = el('details', 'dossier'), list = el('ol');
-  const row = (label: string, text: string) => { const p = el('p'); p.append(el('b', '', `${label} : `), text); return p; };
-  box.append(el('summary', '', 'Dossier de campagne : Ligne de silence'), el('p', '', UNIVERSE),
-    ...FACTIONS.map(f => row(f.name, f.role)), ...Object.values(CHARACTERS).map(c => row(c.name, c.role)));
-  for (const c of CHAPTERS) {
-    const item = el('li'), d = el('details'), title = el('summary', '', `${c.title} · ${c.kind}`);
-    title.append(el('span', c.playable ? 'tag on' : 'tag', c.playable ? 'Jouable' : 'En préparation'));
-    d.append(title, row('Contexte', c.context), row('Briefing', c.briefing), row('Objectifs', c.goals.join(', ')), row('Bonus', c.bonus.join(', ')),
-      row('Personnages', c.cast.join(', ')), row('Lieu', c.place), row('Événements', c.events), row('Réussite', c.success), row('Récompense', c.reward));
-    item.append(d); list.append(item);
-  }
-  box.append(list); return box;
 }
 export const useKey = touch ? 'bouton main' : 'touche E';
 export const NEXT = CHAPTERS[1];

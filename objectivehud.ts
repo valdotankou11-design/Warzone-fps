@@ -1,11 +1,9 @@
 // ObjectiveHUD : panneau de mission, notifications, menu de sélection
 import type { EventManager } from './events';
 import type { MissionSystem } from './missionsystem';
-import type { MissionManager } from './missions';
 const $ = (id: string) => document.getElementById(id)!;
 const cache = new Map<string, string>();
 const set = (id: string, v: string) => { if (cache.get(id) !== v) { cache.set(id, v); $(id).textContent = v; } };
-const STATUS = { LOCKED: 'Verrouillée', AVAILABLE: 'Disponible', ACTIVE: 'En cours', COMPLETED: 'Fait : Terminée', FAILED: 'Échouée' };
 
 export class ObjectiveHUD {
   private queue: [string, string][] = []; private busy = 0;
@@ -35,14 +33,5 @@ export class ObjectiveHUD {
     set('mgoal', o.step.title); set('mprog', v.text);
     set('msec', m.mission.secondary.map(s => `${({ ok: 'Fait :', raté: 'Raté :', 'en cours': '○' })[m.state(s)]} ${s.title}`).join('\n'));
     $('mbar').style.width = `${Math.round(v.ratio * 100)}%`;
-  }
-  menu(missions: MissionManager, selected: string, pick: (id: string) => void, campaign: { id: string; name: string; description: string; done: boolean }) {
-    const list = [{ id: campaign.id, name: campaign.name, description: campaign.description, status: campaign.done ? 'COMPLETED' as const : 'AVAILABLE' as const }, { id: 'dm', name: 'MATCH À MORT', description: '15 éliminations', status: 'AVAILABLE' as const }, ...missions.missions.map(m => ({ ...m, status: missions.statusOf(m.id) }))];
-    $('missions').replaceChildren(...list.map(m => {
-      const b = document.createElement('button'); b.dataset.id = m.id; b.disabled = m.status === 'LOCKED'; b.className = m.id === selected ? 'sel' : '';
-      const [name, desc, status] = ['b', 'span', 'small'].map(t => document.createElement(t));
-      name.textContent = m.name; desc.textContent = m.description; status.textContent = m.id === 'dm' ? 'Libre' : STATUS[m.status];
-      b.append(name, desc, status); b.onclick = () => pick(m.id); return b;
-    }));
   }
 }

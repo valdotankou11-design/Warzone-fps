@@ -25,6 +25,7 @@ import { showResults, closeResults, outcomeOf, Row, Result } from './results';
 import { mapPreview, previews } from './scenery';
 import { showLoading, hideLoading, failLoading } from './loading';
 import { playIntro } from './intro';
+import { createPlayMenu } from './playmenu';
 import { openBoard, closeBoard, boardOpen, Board } from './scoreboard';
 import { createPause } from './pause';
 import { confirmBox, toast } from './kit';
@@ -35,7 +36,7 @@ import { Arena } from './arena';
 import { bindDirector } from './director';
 import { createViewmodel } from './viewmodel';
 import { createThirdPerson } from './camera';
-import { createCampaign, CAMPAIGN_ID, GOALS, BONUS, NEXT, useKey, dossier } from './campaign';
+import { createCampaign, CAMPAIGN_ID, GOALS, BONUS, NEXT, useKey } from './campaign';
 import { audio, Ambience, Surface } from './audio';
 import { feed } from './effects';
 import { fx, Kind } from './fx';
@@ -97,6 +98,7 @@ const store = (() => { try { return localStorage; } catch { return undefined; } 
 const rewards = new RewardManager(store), missions = new MissionManager(MISSIONS, rewards.profile.completed, UNLOCK_ALL);
 const score = new ScoreManager(events), objectiveHud = new ObjectiveHUD(events);
 let mission: MissionSystem | null = null, selected = 'dm', running = '';
+let playMenu: ReturnType<typeof createPlayMenu> | undefined;
 bindDirector(events, field, () => mission);
 const pos = new THREE.Vector3(), ray = new THREE.Raycaster();
 const grenades: { m: THREE.Mesh; v: THREE.Vector3; t: number }[] = [];
@@ -181,7 +183,7 @@ function syncPlayers(dt: number) {
 const online = new Online(net, enemies, {
   start() {
     gameId = `net-${Date.now()}`; closeResults(); closeBoard(); maps.use(0); arena.cfg = null; arena.stop(); sites.show(''); mission = null; over = false; started = true; running = selected; entered = false;
-    state.reset(); respawner.reset(); death.reset(); death.maxDeaths = 999; field.load([]); document.body.classList.remove('pause-sub'); openPage(''); $('msg').textContent = '';
+    state.reset(); respawner.reset(); death.reset(); death.maxDeaths = Infinity; field.load([]); document.body.classList.remove('pause-sub'); openPage(''); $('msg').textContent = '';
     toast('La partie commence : entrez dans la partie.', 'ok');
   },
   respawn(x, z) { if (!state.canAct) { state.reset(); respawner.reset(); } place({ x, z }); },
@@ -231,7 +233,7 @@ function reset() {
   field.load(m ? m.steps.flatMap(s => s.type === 'defend' || s.type === 'destroy' ? [s.target] : []) : []);
   death.maxDeaths = m?.maxDeaths ?? PLAYER.maxDeaths;
   place(m?.start ?? SPAWNS[0]);
-  if (arena.cfg) { death.maxDeaths = arena.cfg.mode === 'surv' ? 1 : 999; return place(arena.load()); }
+  if (arena.cfg) { death.maxDeaths = arena.cfg.mode === 'surv' ? 1 : Infinity; return place(arena.load()); }
   if (story) { death.maxDeaths = 3; return campaign.start(resumeStory); }
   if (!m) return enemies.slice(0, 7).forEach(e => e.spawn(pos));
   missions.start(m.id); mission = new MissionSystem(m, bridge, events);
@@ -337,11 +339,14 @@ function abandon() {
   document.body.classList.remove('pause-sub', 'dead'); openPage(''); $('msg').textContent = 'Partie abandonnée'; showMenu();
 }
 function showMenu() {
-  objectiveHud.menu(missions, arena.cfg ? '' : selected, id => { arena.cfg = null; arena.match = null; selected = id; running = ''; showMenu(); },
-    { id: CAMPAIGN_ID, name: 'CAMPAGNE · SILENT ENTRY', description: 'Infiltrez la station Kessar', done: campaign.completed });
+  playMenu?.render();
   arena.menu($('modes'), () => { running = ''; showMenu(); });
+  playMenu?.render();
+  const name = arena.cfg ? MODES[arena.cfg.mode].name : selected === CAMPAIGN_ID ? 'Opération Silent Entry' : missions.get(selected)?.name ?? 'Match à mort';
+  if (/^(Choisissez|Sélection|$)/.test($('msg').textContent ?? '')) $('msg').textContent = `Sélection : ${name}`;
   $('play').textContent = !over && started && running === selected ? 'REPRENDRE' : over && !mission ? 'REJOUER' : 'JOUER';
 }
+const choose = (id: string) => { arena.cfg = null; arena.match = null; selected = id; running = ''; $('msg').textContent = ''; showMenu(); };
 // ───── Menu pause et tableau des scores ─────
 let entered = false;
 function boardData(): Board {
@@ -607,12 +612,16 @@ function update(dt: number) {
 
 }
 place(SPAWNS[0]); showMenu(); buildShell();
+playMenu = createPlayMenu($('page-play'), {
+  missions, done: () => campaign.done, selected: () => selected, arena: () => !!arena.cfg, running: () => started && !over && !!running,
+  pick: choose, launch: id => { if (id !== selected || arena.cfg) choose(id); $('play').click(); },
+});
+showMenu();
 watchViewport(resize);
 initUI(clearInput);
 const interrupted = () => { if (touch && input.playing && ((document.fullscreenEnabled && !document.fullscreenElement) || innerHeight > innerWidth)) setPlaying(false); };
 document.addEventListener('fullscreenchange', interrupted); addEventListener('resize', interrupted);
 const stage = menuScene(scene); let hd = -1;
-$('missions').after(dossier());
 const wardrobe = createWardrobe(renderer, name => audio.play(name));
 // ambiance selon le lieu, musique selon ce qui se passe
 const AMBIENCE: Ambience[] = ['base', 'desert', 'industry', 'forest', 'desert'], GROUND: Surface[] = ['concrete', 'sand', 'concrete', 'grass', 'sand'];

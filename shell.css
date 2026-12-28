@@ -22,7 +22,6 @@ body{font-family:Barlow,"Roboto Condensed",sans-serif}
 #modes button::first-line{font:700 21px "Saira Condensed",sans-serif;color:var(--sand)}
 #menu #modes button.sel{border:2px solid var(--blue)}#modes label{display:flex;flex-direction:column;gap:4px;font-size:13px}
 #menu select,#menu input{font:400 15px Barlow,sans-serif;padding:9px;background:#12170f;color:#fff;border:1px solid var(--line);min-height:40px;touch-action:manipulation}
-#menu #missions{flex-wrap:wrap;overflow:visible}
 .guns article{background:#1b2218e0;border-top:2px solid var(--olive);padding:14px}.guns svg{width:100%!important;height:74px!important}
 .guns dl{display:grid;grid-template-columns:1fr auto;gap:4px;font:400 13px Barlow,sans-serif}.guns dt{color:var(--steel)}
 fieldset{border:0;border-top:1px solid var(--line);padding:10px 0 14px}legend{color:var(--sand);padding-right:10px}
