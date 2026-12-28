@@ -24,6 +24,7 @@ import { initUI, updateUI } from './ui';
 import { showResults, closeResults, outcomeOf, Row, Result } from './results';
 import { mapPreview, previews } from './scenery';
 import { showLoading, hideLoading, failLoading } from './loading';
+import { playIntro } from './intro';
 import { openBoard, closeBoard, boardOpen, Board } from './scoreboard';
 import { createPause } from './pause';
 import { confirmBox, toast } from './kit';
@@ -631,9 +632,10 @@ setTimeout(() => {
   buildLoadout(host, renderer, n => { guns.start = n; if (!started || over) guns.i = n; });
   wardrobe.build('gear', $('page-gear'), [['soldier', 'Soldat'], ['weapons', 'Armes']], host);
   wardrobe.build('shop', $('page-shop'), [['items', 'Articles'], ['wallet', 'Portefeuille']]);
-  mapPreview(renderer); document.getElementById('boot')?.classList.add('done'); }, 1100);
-let last = performance.now(), shadows = -1, shownUi = '';
+  mapPreview(renderer); playIntro(() => { introOn = false; }); }, 100);
+let last = performance.now(), shadows = -1, shownUi = '', introOn = true;
 renderer.setAnimationLoop((now: number) => {
+  if (introOn) { audio.music('none'); audio.ambience('none'); return; } // menu non dessiné et sons du jeu muets tant que l'intro joue
   const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now;
   if (input.playing && !over && !reading) { update(dt); syncPlayers(dt); if (!over) { if (!campaign.busy) hud(dt); if (online.active) online.hud(); } }
   if (shadows !== settings.shadows) { shadows = settings.shadows; for (const o of scene.children) if ((o as THREE.DirectionalLight).isDirectionalLight) o.castShadow = !!shadows; renderer.shadowMap.needsUpdate = true; }

@@ -1,0 +1,9 @@
+/* Cinématique de chargement (au-dessus du menu, sous l'écran de rotation) */
+#intro{position:fixed;inset:0;z-index:20;display:grid;place-items:center;overflow:hidden;touch-action:none;cursor:pointer;user-select:none;
+  background:radial-gradient(circle at 50% 45%,#56603c,#252b1c 45%,#0b0d08);transition:opacity .5s,visibility .5s}
+#intro canvas{position:absolute;inset:0;width:100%!important;height:100%!important}
+#intro b{font:800 clamp(30px,7.5vw,72px) "Saira Condensed",Impact,sans-serif;letter-spacing:.2em;color:#d9c79a;white-space:nowrap}
+#intro small{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;font:600 13px Barlow,sans-serif;letter-spacing:1px;color:#d9c79acc;pointer-events:none}
+#intro.done{opacity:0;visibility:hidden;pointer-events:none}
+#intro i{position:absolute;inset:0;background:#fff6d8;opacity:0;pointer-events:none}
+#intro canvas+canvas{z-index:0}
