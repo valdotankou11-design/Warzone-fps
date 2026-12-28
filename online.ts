@@ -25,7 +25,7 @@ export class Online {
   private marks = new THREE.Group(); private acc = 0; private seq = 0;
   private box = document.createElement('div');
   private ws: WebSocket | null = null; private connected = false; private error = ''; private list: any[] | null = null; private timer = 0; private tab: 'browse' | 'create' | 'join' = 'browse';
-  private form = { name: defaultName(), room: '', mode: 'ffa', limit: '8', duration: '5', protect: false, password: '', hidden: false, code: '', joinPw: '', search: '' };
+  private form = { name: defaultName(), room: '', mode: 'ffa', limit: '8', duration: '5', protect: false, password: '', hidden: false, tps: false, code: '', joinPw: '', search: '' };
   private hostPw = ''; private hostOpen = false;
   private outfits = new Map<string, Outfit>(); private packs = new Map<string, string>();
 
@@ -113,12 +113,12 @@ export class Online {
       form.append(this.field('Nom de la room', 'room', 'text', { maxLength: 30, placeholder: 'Partie' }),
         this.select('Mode de jeu', 'mode', ONLINE.map(m => [m, modeName(m)])), this.fixed('Map (seule map disponible en ligne)', MAP),
         this.select('Joueurs maximum', 'limit', [2, 3, 4, 5, 6, 7, 8].map(n => [`${n}`, `${n} joueurs`])), this.select('Durée', 'duration', [3, 5, 10, 15].map(n => [`${n}`, `${n} minutes`])),
-        this.field('Protéger par mot de passe', 'protect', 'checkbox'), this.field('Room non listée (code uniquement)', 'hidden', 'checkbox'));
+        this.field('Protéger par mot de passe', 'protect', 'checkbox'), this.field('Room non listée (code uniquement)', 'hidden', 'checkbox'), this.field('Autoriser la vue à la troisième personne', 'tps', 'checkbox'));
       if (this.form.protect) form.append(this.field('Mot de passe', 'password', 'password'));
       submit('Créer la room', () => {
         if (!this.pseudo()) return;
         if (this.form.protect && !this.form.password.trim()) return toast('Saisissez un mot de passe ou décochez la protection.', 'bad');
-        this.error = ''; this.net.send('create', { name: this.form.name, room: this.form.room, mode: this.form.mode, password: this.form.protect ? this.form.password : '', limit: +this.form.limit, duration: +this.form.duration * 60, pub: !this.form.hidden });
+        this.error = ''; this.net.send('create', { name: this.form.name, room: this.form.room, mode: this.form.mode, password: this.form.protect ? this.form.password : '', limit: +this.form.limit, duration: +this.form.duration * 60, pub: !this.form.hidden, tps: this.form.tps });
       });
     } else if (this.tab === 'join') {
       form.append(this.field('Code de la room', 'code', 'text', { maxLength: 10, placeholder: 'Ex. 3FA9C01B7D', autocapitalize: 'characters' }), this.field('Mot de passe (si la room est protégée)', 'joinPw', 'password'));
@@ -162,6 +162,7 @@ export class Online {
     const head = el('div', 'lobby-head'), title = el('div'), code = el('div', 'row'), facts = el('div', 'facts-row');
     const [label, tone] = STATUS[r.status] ?? [r.status, ''];
     facts.append(chip(modeName(r.mode)), chip(MAP), chip(`${r.members.length}/${r.limit} joueurs`), chip(`${r.duration / 60} min`), chip(label, tone), chip(`Hôte : ${r.hostName ?? '—'}`, '', 'host'));
+    facts.append(chip(r.tps ? '3e personne autorisée' : '1re personne imposée'));
     if (r.password) facts.append(chip('Protégée', 'wait', 'lock'));
     if (r.locked) facts.append(chip('Verrouillée', 'bad', 'lock'));
     title.append(el('h3', '', r.name), facts);
@@ -266,6 +267,7 @@ export class Online {
   }
   get mode() { return (this.snap?.match.mode ?? this.room?.mode ?? 'ffa') as ModeId; }
   get mapName() { return MAP; }
+  get allowThird() { return !!this.room?.tps; }
   fire(yaw: number, pitch: number, max: number, weapon: string) { this.net.send('action', { name: 'fire', yaw, pitch, max, weapon }); }
   update(dt: number, s: { x: number; y: number; z: number; yaw: number; pitch: number; move: string; combat: string; weapon: string }) {
     if ((this.acc += dt) >= 1 / NET.hz) { this.acc = 0; this.net.send('state', s); }

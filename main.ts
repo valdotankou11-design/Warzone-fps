@@ -33,6 +33,7 @@ import { Online } from './online';
 import { Arena } from './arena';
 import { bindDirector } from './director';
 import { createViewmodel } from './viewmodel';
+import { createThirdPerson } from './camera';
 import { feed } from './effects';
 import { fx, Kind } from './fx';
 import { sites } from './sites';
@@ -45,7 +46,7 @@ import { bank } from './bank';
 import { statsOf, Stats } from './catalog';
 import { matchReward, Played } from './economy';
 import { onPage } from './shell';
-import { settings, leaveSettings } from './settings';
+import { settings, leaveSettings, commit } from './settings';
 import { Arsenal } from './arsenal';
 import { input, touch, clearInput, bindControls } from './controls';
 import { PLAYER, WIN_KILLS, UNLOCK_ALL, PICKUPS, SPAWNS, MEDKITS, MEDKIT, HAZARDS } from './config';
@@ -67,6 +68,18 @@ const cam = new THREE.PerspectiveCamera(75, 1, .05, 200); cam.rotation.order = '
 const resize = () => { const c = renderer.domElement, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
 resize();
 const view = createViewmodel(cam);
+const tps = createThirdPerson(); let third = false;
+// en ligne, la vue extérieure dépend du réglage choisi par l'hôte
+const thirdAllowed = () => !online.active || online.allowThird;
+function toggleView() {
+  if (!thirdAllowed()) return toast('L’hôte impose la vue à la première personne.', 'info');
+  commit('camtps', settings.camtps ? 0 : 1); feed(settings.camtps ? 'Vue à la troisième personne' : 'Vue à la première personne');
+}
+// direction d'un tir décalé sur le réticule (mêmes écarts que Raycaster.setFromCamera)
+function spreadDir(base: THREE.Vector3, x: number, y: number) {
+  const t = Math.tan(cam.fov * Math.PI / 360), right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
+  return base.clone().addScaledVector(right, x * t * cam.aspect).addScaledVector(up, y * t).normalize();
+}
 bake();
 maps.init();
 const supplies = new SupplyManager();
@@ -127,7 +140,7 @@ function place(p: Spot) {
   pos.set(p.x, 0, p.z); y = vy = fall = 0;
   gear = online.active ? NEUTRAL : statsOf(bank.wallet.outfit);
   health.reset(); armor.reset(rewards.has('armor') ? armor.max : armor.start + gear.armorStart);
-  guns.start = startWeapon(); guns.bonus = gear.reserve; guns.reset(); resetHud(); nades = (rewards.has('grenade') ? 3 : 2) + gear.nades; clearInput(); feedback.reset(); view.reset();
+  guns.start = startWeapon(); guns.bonus = gear.reserve; guns.reset(); resetHud(); nades = (rewards.has('grenade') ? 3 : 2) + gear.nades; clearInput(); feedback.reset(); view.reset(); tps.reset();
   cam.rotation.set(0, Math.atan2(p.x, p.z), 0); // regard vers le centre de la carte
   cam.position.set(p.x, 1.65, p.z); cam.fov = 75; cam.updateProjectionMatrix();
 }
@@ -333,8 +346,11 @@ function fire() {
   respawner.protection = 0;
   sound(g.name === 'Pistolet' ? 500 : 250, .12, 'volgun');
   const s = g.spread * (input.aiming ? .3 : 1), targets = [...solids, ...field.installations.filter(i => i.g.visible).map(i => i.g), ...field.active.filter(e => !e.dead).map(e => e.g)];
+  const base = third ? tps.aim(cam.position, targets, g.range) : cam.getWorldDirection(new THREE.Vector3());
   for (let i = 0; i < g.pellets; i++) {
-    ray.setFromCamera(new THREE.Vector2((Math.random() - .5) * s * 2, (Math.random() - .5) * s * 2), cam); ray.far = g.range;
+    const x = (Math.random() - .5) * s * 2, y = (Math.random() - .5) * s * 2;
+    if (third) { ray.set(cam.position, spreadDir(base, x, y)); ray.near = 0; } else ray.setFromCamera(new THREE.Vector2(x, y), cam);
+    ray.far = g.range;
     const h = ray.intersectObjects(targets, true)[0]; if (!h) continue;
     const e = h.object.userData.enemy as Enemy | undefined;
     if (e && !e.dead) { confirmHit(h.point.y > 1.5); damage(e, g.dmg, 'bullet', h.point, h.point.y > 1.5 ? 2 : h.point.y < .8 ? .7 : 1); }
@@ -346,16 +362,16 @@ function fire() {
     const hidden = !!h.object.userData.hidden; // volumes de collision : sacs, troncs, véhicules
     if (hidden && kind === 'metal') kind = h.object.scale.y <= 1.2 ? 'sand' : h.object.scale.x < .9 ? 'leaf' : 'metal';
     fx.impact(h.point, nrm, kind, !hidden && !e && !t);
-    if (!i) fx.tracer(cam.localToWorld(new THREE.Vector3(.17, -.13, -1)), h.point);
+    if (!i) fx.tracer(third ? tps.muzzle() : cam.localToWorld(new THREE.Vector3(.17, -.13, -1)), h.point);
     if (!i) setTimeout(() => sound(tone, .05), 40);
   }
-  if (online.active) { ray.setFromCamera(new THREE.Vector2(), cam); ray.far = g.range; online.fire(cam.rotation.y, cam.rotation.x, ray.intersectObjects(solids, false)[0]?.distance ?? g.range, g.name); }
-  cam.rotation.x += g.recoil; fx.muzzle(cam, guns.i); view.shoot(); shotPulse(); noise(pos.x, pos.z, 35);
+  if (online.active) { ray.set(cam.position, base); ray.far = g.range; online.fire(Math.atan2(-base.x, -base.z), Math.asin(base.y), ray.intersectObjects(solids, false)[0]?.distance ?? g.range, g.name); }
+  cam.rotation.x += g.recoil; if (third) tps.shoot(); else fx.muzzle(cam, guns.i); view.shoot(); shotPulse(); noise(pos.x, pos.z, 35);
 }
 function reload() { if (!state.canAct) return false; const ok = guns.reload(); if (ok) sound(120, .3, 'volgun'); return ok; }
 function throwNade() {
   if (!nades || !state.canAct || online.active) return; nades--; respawner.protection = 0; const m = shape(G.ball, 0x38502a, pos.x, cam.position.y, pos.z, .1, .13, .1, scene);
-  grenades.push({ m, t: 2, v: cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(16).add(new THREE.Vector3(0, 4, 0)) });
+  grenades.push({ m, t: 2, v: (third ? tps.aim(cam.position, [...solids], 40) : cam.getWorldDirection(new THREE.Vector3())).multiplyScalar(16).add(new THREE.Vector3(0, 4, 0)) });
 }
 // ce que le joueur peut recevoir du ravitaillement
 const owner: Owner = {
@@ -410,7 +426,7 @@ function enter() {
 }
 document.addEventListener('pointerlockchange', () => setPlaying(!!document.pointerLockElement));
 document.addEventListener('visibilitychange', () => { if (document.hidden && input.playing) setPlaying(false); });
-bindControls(renderer.domElement, { look, fire, reload, nade: throwNade, interact, next: () => state.canAct && guns.select(guns.i + 1), select: n => state.canAct && guns.select(n), pause: () => setPlaying(false) });
+bindControls(renderer.domElement, { look, fire, reload, nade: throwNade, interact, view: toggleView, next: () => state.canAct && guns.select(guns.i + 1), select: n => state.canAct && guns.select(n), pause: () => setPlaying(false) });
 // réapparition au clavier (la souris est capturée pendant la partie)
 addEventListener('keydown', e => { if (input.playing && !e.repeat && !death.final && !online.active && (e.code === 'Enter' || e.code === 'Space') && respawner.request()) e.preventDefault(); });
 
@@ -487,9 +503,15 @@ function update(dt: number) {
     reload: guns.reloading > 0 ? 1 - guns.reloading / guns.w.rel : -1,
   });
   const scoped = alive && input.aiming && guns.i === 2 && guns.reloading <= 0;
-  cam.children.forEach(c => c.visible = alive && !scoped); $('scope').style.display = scoped ? 'block' : 'none';
+  // la lunette du fusil de précision repasse toujours en vue subjective
+  third = !!settings.camtps && thirdAllowed() && !scoped;
+  cam.children.forEach(c => c.visible = alive && !scoped && !third); $('scope').style.display = scoped ? 'block' : 'none';
+  if (third) {
+    const pace = moving ? (crouch ? 2.5 : sprint ? 8 : 5) / Math.max(1, Math.hypot(f, r)) : 0;
+    tps.update(dt, { x: pos.x, y, z: pos.z, alive, crouch: !!crouch, aiming: input.aiming, fwd: f * pace, side: -r * pace, reload: guns.reloading > 0 ? 1 - guns.reloading / guns.w.rel : -1, weapon: guns.i }, cam);
+  } else tps.hide();
   animateProps(time); updateMedkits(time); updatePickups(time); if (moving && sprint && y < .1 && (stepDust -= dt) <= 0) { stepDust = .22; fx.dust(pos.x, pos.z); }
-  fx.update(dt, cam, renderer.domElement.height, health.hp);
+  fx.update(dt, third ? tps.cam : cam, renderer.domElement.height, health.hp);
   cam.updateMatrixWorld();
   if (online.active) online.update(dt, { x: pos.x, y, z: pos.z, yaw: cam.rotation.y, pitch: cam.rotation.x, move: local.move, combat: local.combat, weapon: guns.w.name });
   else if (arena.match) { arena.update(dt, () => sound(160, .05, 'volgun')); if (arena.match.state === 'FINISHED') return end(''); }
@@ -529,7 +551,7 @@ const interrupted = () => { if (touch && input.playing && ((document.fullscreenE
 document.addEventListener('fullscreenchange', interrupted); addEventListener('resize', interrupted);
 const stage = menuScene(scene); let hd = -1;
 const wardrobe = createWardrobe(renderer);
-const suit = () => { stage.wear(bank.wallet.outfit); view.dress(bank.wallet.outfit); }; bank.onChange(suit); suit();
+const suit = () => { stage.wear(bank.wallet.outfit); view.dress(bank.wallet.outfit); tps.dress(bank.wallet.outfit); }; bank.onChange(suit); suit();
 onPage((id, tab) => wardrobe.open(id === 'gear' || id === 'shop' ? id : '', tab));
 setTimeout(() => {
   const host = document.createElement('div'); host.className = 'gun-host';
@@ -546,10 +568,10 @@ renderer.setAnimationLoop((now: number) => {
   if (hd !== settings.hd) { hd = settings.hd; renderer.setPixelRatio(hd ? Math.min(devicePixelRatio, touch ? 1.35 : 1.75) : 1); resize(); }
   // décor du menu tant qu'aucune partie n'est en cours ; en pause, on garde la vue du joueur
   const idle = !input.playing && (!started || over);
-  stage.show(idle); cam.visible = !idle;
+  stage.show(idle); cam.visible = !idle; if (idle) tps.hide();
   updateUI({ playing: input.playing, started, over, canAct: state.canAct, respawning: state.state === 'RESPAWNING' });
   const ui = document.body.dataset.ui ?? '';
   if (ui !== shownUi) { shownUi = ui; if (ui === 'pause') showPause(); if (ui === 'menu' || ui === 'end') document.body.classList.remove('pause-sub'); }
   if (!input.playing && wardrobe.render(dt, now / 1000)) return;
-  renderer.render(scene, idle ? stage.camera(now / 1000) : cam);
+  renderer.render(scene, idle ? stage.camera(now / 1000) : third ? tps.cam : cam);
 });

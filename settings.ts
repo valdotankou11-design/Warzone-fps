@@ -20,11 +20,12 @@ const defs: Def[] = [ // sans min/max : case à cocher
   { key: 'showmap', label: 'Afficher la minicarte', cat: 'Interface', def: 1 },
   { key: 'showfeed', label: 'Afficher le journal des éliminations', cat: 'Interface', def: 1 },
   { key: 'showboard', label: 'Afficher le mini classement (PC)', cat: 'Interface', def: 1 },
+  { key: 'camtps', label: 'Vue à la troisième personne (touche V)', cat: 'Gameplay', def: 0 },
   { key: 'diff', label: 'Difficulté des bots', cat: 'Gameplay', def: 2, min: 1, max: 3, step: 1, show: v => ['Facile', 'Normale', 'Difficile'][v - 1] },
 ];
 const NOTES: Record<string, string> = {
   Audio: 'Musique et sons d’ambiance : indisponibles (le jeu n’en contient pas encore).',
-  Commandes: 'PC : ZQSD/WASD bouger · Maj sprint · C accroupi · Espace saut · Clic tirer · Clic droit viser · R recharger · 1-4 armes · G grenade · E interagir · M carte · Tab scores · Échap pause. La réassignation des touches est indisponible.',
+  Commandes: 'PC : ZQSD/WASD bouger · Maj sprint · C accroupi · Espace saut · Clic tirer · Clic droit viser · R recharger · 1-4 armes · G grenade · E interagir · V changer de vue · M carte · Tab scores · Échap pause. La réassignation des touches est indisponible.',
 };
 
 export const settings: Record<string, number> = {};

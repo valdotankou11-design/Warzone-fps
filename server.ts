@@ -15,7 +15,7 @@ const fail = (c: any, text: string) => send(c, 'error', { code: 'refus', text })
 const text = (v: unknown, n = 20) => String(v ?? '').replace(/[\x00-\x1f<>]/g, '').trim().slice(0, n);
 const hash = (pw: string, salt: Buffer) => scryptSync(pw, salt, 32);
 const setPassword = (r: any, pw: unknown) => { const p = text(pw, 40); r.salt = randomBytes(16); r.hash = p ? hash(p, r.salt) : null; };
-const view = (r: any) => ({ code: r.code, name: r.name, mode: r.mode, map: 'Base', limit: r.limit, duration: r.duration, status: r.status, locked: r.locked, password: !!r.hash, host: r.host, hostName: r.members.get(r.host)?.name, members: [...r.members.values()].map((p: any) => ({ id: p.c.id, name: p.name, team: p.team, ready: p.ready, ping: p.c.ping, outfit: p.outfit })) });
+const view = (r: any) => ({ code: r.code, name: r.name, mode: r.mode, map: 'Base', limit: r.limit, duration: r.duration, status: r.status, locked: r.locked, password: !!r.hash, tps: r.tps, host: r.host, hostName: r.members.get(r.host)?.name, members: [...r.members.values()].map((p: any) => ({ id: p.c.id, name: p.name, team: p.team, ready: p.ready, ping: p.c.ping, outfit: p.outfit })) });
 const lobby = (r: any) => r.members.forEach((p: any) => send(p.c, 'room', { room: view(r), you: p.c.id }));
 // sortie imposée (expulsion, expiration) : le client revient à la liste des rooms
 const out = (c: any, reason: string) => send(c, 'bye', { reason });
@@ -62,7 +62,7 @@ function handle(c: any, type: string, d: any) {
   if (type === 'list') return send(c, 'rooms', { list: [...rooms.values()].filter(r => r.pub).sort((a, b) => +(b.status === 'WAITING') - +(a.status === 'WAITING')).slice(0, 25).map(r => { const { members, code, ...v } = view(r); return { ...v, code, count: members.length }; }) });
   if (type === 'create') {
     if (r || rooms.size >= 100 || !Object.hasOwn(MODES, d.mode) || !text(d.name)) return fail(c, 'Création impossible.');
-    const room: any = { code: randomBytes(5).toString('hex').toUpperCase(), name: text(d.room, 30) || 'Partie', mode: d.mode, limit: Math.max(2, Math.min(8, d.limit | 0 || 8)), duration: Math.max(60, Math.min(900, d.duration | 0 || 300)), pub: d.pub !== false, locked: false, status: 'WAITING', members: new Map(), host: '', used: Date.now() };
+    const room: any = { code: randomBytes(5).toString('hex').toUpperCase(), name: text(d.room, 30) || 'Partie', mode: d.mode, limit: Math.max(2, Math.min(8, d.limit | 0 || 8)), duration: Math.max(60, Math.min(900, d.duration | 0 || 300)), pub: d.pub !== false, locked: false, tps: d.tps === true, status: 'WAITING', members: new Map(), host: '', used: Date.now() };
     setPassword(room, d.password); rooms.set(room.code, room); return enter(c, room, text(d.name));
   }
   if (type === 'join') {
