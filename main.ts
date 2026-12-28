@@ -25,6 +25,8 @@ import { showResults, closeResults, outcomeOf, Row, Result } from './results';
 import { mapPreview, previews } from './scenery';
 import { showLoading, hideLoading, failLoading } from './loading';
 import { playIntro } from './intro';
+import { memory } from './tactics';
+import { grenadeAt } from './enemy';
 import { createPlayMenu } from './playmenu';
 import { openBoard, closeBoard, boardOpen, Board } from './scoreboard';
 import { createPause } from './pause';
@@ -219,6 +221,7 @@ function payout(key: string, label: string, played: Played, bonus: [string, numb
   return [...lines.map(([k, v]): [string, string] => [`Crédits · ${k}`, `+${v}`]), ['Crédits gagnés', `+${got} (solde ${bank.wallet.credits})`]];
 }
 function reset() {
+  memory.reset(); // chaque partie repart sans souvenirs
   gameId = `solo-${Date.now()}`; time = ending = 0; over = false; started = true; deathSpot = undefined; running = selected; mission = null;
   state.reset(); respawner.reset(); death.reset(); healing.reset(); supplies.reset(); score.newMission(); objectiveHud.clear();
   for (const g of grenades) g.m.removeFromParent(); grenades.length = 0; fx.clear();
@@ -424,6 +427,7 @@ function fire() {
 function reload() { if (!state.canAct) return false; const ok = guns.reload(); if (ok) sound(120, .3, 'volgun'); return ok; }
 function throwNade() {
   if (!nades || !state.canAct || online.active) return; nades--; respawner.protection = 0; const m = shape(G.ball, 0x38502a, pos.x, cam.position.y, pos.z, .1, .13, .1, scene);
+  memory.grenade();
   grenades.push({ m, t: 2, v: (third ? tps.aim(cam.position, [...solids], 40) : cam.getWorldDirection(new THREE.Vector3())).multiplyScalar(16).add(new THREE.Vector3(0, 4, 0)) });
 }
 // ce que le joueur peut recevoir du ravitaillement
@@ -579,6 +583,7 @@ function update(dt: number) {
   animateProps(time); updateMedkits(time); updatePickups(time); if (moving && sprint && y < .1 && (stepDust -= dt) <= 0) { stepDust = .22; fx.dust(pos.x, pos.z); }
   fx.update(dt, third ? tps.cam : cam, renderer.domElement.height, health.hp);
   cam.updateMatrixWorld();
+  memory.tick(dt);
   if (online.active) online.update(dt, { x: pos.x, y, z: pos.z, yaw: cam.rotation.y, pitch: cam.rotation.x, move: local.move, combat: local.combat, weapon: guns.w.name });
   else if (arena.match) { arena.update(dt, () => audio.shot(0, 25)); if (arena.match.state === 'FINISHED') return end(''); }
   else for (const e of enemies) e.update(dt, cam.position, state.canAct, d => { audio.shot(0, Math.hypot(e.x - pos.x, e.z - pos.z)); fought = 0;
@@ -593,6 +598,7 @@ function update(dt: number) {
     const next = n.m.position.clone().addScaledVector(n.v, dt);
     if (next.y < .1 || boxes.some(b => b.containsPoint(next))) n.v.multiplyScalar(-.35); else n.m.position.copy(next);
     n.m.rotation.x += dt * 9; if (n.v.lengthSq() > 4) fx.trail(n.m.position);
+    if (n.t < 1.5 && !n.m.userData.seen) { n.m.userData.seen = true; grenadeAt(n.m.position.x, n.m.position.z); } // les soldats proches la voient et s'écartent
     if ((n.t -= dt) > 0) continue;
     const at = n.m.position;
     fx.explosion(at, maps.current === 0 && (Math.abs(at.x) < 4 || Math.abs(at.z) < 3), cam.position);

@@ -7,6 +7,7 @@ import { buildSoldier } from './soldier';
 import type { Outfit } from './catalog';
 import { animate, die, newAnim, Anim } from './soldieranim';
 import type { Order, Unit } from './objectives';
+import { memory } from './tactics';
 import type { Damageable, DamageEvent, DamageResult } from './damage';
 export const free = (x: number, z: number, y = 0, r = .4) => !boxes.some(b => x > b.min.x - r && x < b.max.x + r && z > b.min.z - r && z < b.max.z + r && b.max.y > y + .35 && b.min.y < y + 1.6);
 const ray = new THREE.Raycaster(), A = new THREE.Vector3(), B = new THREE.Vector3();
@@ -28,6 +29,8 @@ function getWorld(): World {
 }
 const squad: Brain[] = [];
 export const resetWorld = () => { world = null; }; // à appeler quand le décor change
+// une grenade vient de tomber : ceux qui sont proches s'écartent
+export function grenadeAt(x: number, z: number) { const w = getWorld(); for (const b of squad) if (Math.hypot(b.x - x, b.z - z) < 7) b.dodge({ x, z }, w); }
 export const lineOfSight = (a: Vec, b: Vec) => getWorld().los(a, b, 1.5);
 export function noise(x: number, z: number, radius: number) { for (const b of squad) if (Math.hypot(b.x - x, b.z - z) < radius) b.hear({ x, z }); }
 const RED = new THREE.MeshBasicMaterial({ color: 0xff2d2d });
@@ -86,6 +89,11 @@ export class Enemy implements Damageable {
   spotted() { const s = this.brain.sees, first = s && !this.saw; this.saw = s; return first; }
   onDamage(e: DamageEvent, r: DamageResult) {
     this.flinch = .2; this.brain.react(e.source.name === 'Vous' ? this.playerAt : e.point);
+    if (r.killed && e.source.name === 'Vous' && this.brain.memory) {
+      const b = this.brain, a = Math.atan2(this.playerAt.x - b.x, this.playerAt.z - b.z) - b.heading;
+      memory.death(b, this.playerAt, Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) > 1.8);
+      for (const o of squad) if (o !== b && o.memory && Math.hypot(o.x - b.x, o.z - b.z) < 18) o.mateDown(this.playerAt);
+    }
     if (r.killed) { this.dead = 6; this.flash.visible = false; this.kick = 0; this.style = Math.floor(Math.random() * 3); }
   }
   private pose() {

@@ -46,6 +46,7 @@ export class Arena {
     const e = this.bots.get(f.id)!, p = this.spawnPoint(f);
     e.deploy({ ...p, kind: e.type, order: this.match!.goal(f) ?? undefined, level: this.cfg!.mode === 'surv' ? Math.floor((this.match!.wave - 1) / 3) : 0 });
     e.paint(color(f.team)); f.alive = true; Object.assign(f, p);
+    if (!this.match!.hostile(this.match!.fighters[0], f)) e.mind.memory = null; // un allié n'a rien à apprendre sur vous
   }
   hostile(e: Enemy) { const m = this.match!, f = this.fighterOf(e); return !!f && m.hostile(m.fighters[0], f); }
   nameOf(e: Enemy) { return this.fighterOf(e)?.name ?? e.name; }
