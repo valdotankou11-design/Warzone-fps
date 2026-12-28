@@ -6,7 +6,7 @@ import { composeMusic } from './intromusic';
 import { addShotSounds, makeShatter, snapshot, SHOT, IMPACT, BREAK } from './introshot';
 import { settings } from './settings';
 
-export const SPEED = 1.85; // vitesse de la cinématique (1 = 23 s, 1.85 = 12 s)
+export const SPEED = 1.85; // vitesse de la cinématique (1 = 23 s, 1.85 = 12 s ; avec le tir final, environ 16 s au total)
 const HOLD = 1.4;      // secondes pendant lesquelles l'image finale reste affichée
 
 export function createIntro(renderer: THREE.WebGLRenderer) {
@@ -224,6 +224,8 @@ export function createIntro(renderer: THREE.WebGLRenderer) {
 
 // affiche l'intro par-dessus le jeu, puis appelle done() une seule fois
 export function playIntro(done: () => void) {
+  // le jeu a démarré : on annule l'alerte de index.html, quelle que soit la durée de l'intro
+  document.body.dataset.started = '1'; document.querySelector('#crash.late')?.remove();
   const box = document.getElementById('intro');
   if (!box) return done();
   let renderer: THREE.WebGLRenderer;

@@ -27,7 +27,8 @@ html body #rot{position:fixed;inset:0;z-index:30;place-content:center;justify-it
   function show(t){var c=document.getElementById('crash');if(!c){c=document.createElement('div');c.id='crash';b.appendChild(c)}c.textContent+=t+'\n'}
   addEventListener('error',function(e){var s=e.target&&(e.target.src||e.target.href);if(e.message)show('Erreur : '+e.message+' ('+String(e.filename).split('/').pop()+':'+e.lineno+')');else if(s&&e.target.tagName==='SCRIPT')show('Fichier non chargé : '+s)},true);
   addEventListener('unhandledrejection',function(e){show('Erreur : '+(e.reason&&e.reason.message||e.reason))});
-  setTimeout(function(){var x=document.getElementById('intro');if(x&&!x.querySelector('canvas'))show('Le jeu n’a pas démarré après 12 s. Envoyez une capture de cet écran.')},12000);
+  /* alerte de démarrage : ne dépend pas de la durée de l'intro, et disparaît si le jeu démarre ensuite (connexion lente) */
+  setTimeout(function(){if(b.dataset.started)return;var d=document.createElement('div');d.id='crash';d.className='late';d.textContent='Le jeu n’a pas démarré après 30 s. Envoyez une capture de cet écran.';b.appendChild(d)},30000);
 })();
 </script>
 <div id="menu"><h1>WARZONE <b>FPS</b></h1><p id="msg">Choisissez une mission</p><div id="modes"></div><div id="missions"></div><button id="play">JOUER</button></div>
