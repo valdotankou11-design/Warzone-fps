@@ -1,0 +1,48 @@
+// Univers et campagne « Ligne de silence » : données pures (aucune dépendance au moteur).
+export const UNIVERSE = 'Vallée de Kessar. La Coalition de Maravel protège une région dont le réseau électrique et les communications passent par un seul relais : la station Kessar. Le Consortium Ocre, une société militaire privée, vient de s’en emparer.';
+export const FACTIONS = [
+  { name: 'Coalition de Maravel', role: 'Votre camp. Elle défend les villages de la vallée et veut reprendre le relais sans détruire le réseau.' },
+  { name: 'Consortium Ocre', role: 'Force privée qui loue la station au plus offrant. Son protocole « Silence » doit plonger la vallée dans le noir et couper toute communication.' },
+];
+export const CHARACTERS = {
+  rook: { name: 'Vous (indicatif Rook)', role: 'Éclaireur de la section Vigie, envoyé seul devant.' },
+  sarr: { name: 'Commandant Nadia Sarr', role: 'Dirige la section Vigie depuis la base avancée.' },
+  lenz: { name: 'Ingénieure Mara Lenz', role: 'A conçu les systèmes de la station avant sa prise par Ocre.' },
+  mbarga: { name: 'Lieutenant Idris Mbarga', role: 'Renseignement et transmissions.' },
+};
+export type Chapter = { id: string; kind: string; title: string; context: string; briefing: string; goals: string[]; bonus: string[]; cast: string[]; place: string; events: string; success: string; reward: string; playable?: boolean };
+const chapter = (id: string, kind: string, title: string, context: string, briefing: string, goals: string[], bonus: string[], cast: string[], place: string, events: string, success: string, reward: string): Chapter => ({ id, kind, title, context, briefing, goals, bonus, cast, place, events, success, reward });
+export const CHAPTERS: Chapter[] = [
+  { ...chapter('silent-entry', 'Introduction et infiltration', 'OPÉRATION SILENT ENTRY', 'Ocre tient la station Kessar. Le protocole « Silence » se déclenche dans 48 heures.',
+    'Entrez dans la station, récupérez les plans de déploiement et ressortez.', ['Parler à l’ingénieure Lenz', 'Trouver le plan d’accès', 'Ouvrir la porte sécurisée', 'Récupérer les données', 'Rejoindre l’extraction'],
+    ['Couper le groupe électrogène', 'Neutraliser l’officier', 'Ne pas mourir'], ['Sarr', 'Lenz', 'Mbarga'], 'Station Kessar et base avancée', 'Renforts pendant le transfert, hélicoptère à l’extraction.', 'Revenir avec les données.', '600 crédits et une cagoule'), playable: true },
+  chapter('recon', 'Reconnaissance', 'YEUX SUR LA CRÊTE', 'Les données désignent trois postes d’écoute dans les hauteurs.', 'Observez sans être repéré et marquez les antennes.', ['Marquer trois antennes'], ['Aucune alerte'], ['Mbarga'], 'Crêtes au nord de la vallée', 'Patrouille mobile.', 'Trois antennes marquées.', 'Crédits et finition'),
+  chapter('intel', 'Récupération d’informations', 'LE CARNET GRIS', 'Un comptable d’Ocre consigne les paiements du protocole.', 'Saisissez son registre au dépôt ferroviaire.', ['Atteindre le bureau', 'Saisir le registre'], ['Épargner les civils'], ['Sarr'], 'Zone industrielle', 'Incendie des archives.', 'Registre rapporté.', 'Crédits'),
+  chapter('rescue', 'Sauvetage', 'LA MAIN TENDUE', 'Mbarga est capturé pendant une écoute.', 'Retrouvez-le avant son transfert.', ['Localiser la cellule', 'Escorter Mbarga'], ['Sans mort'], ['Mbarga', 'Lenz'], 'Village de Tarn', 'Convoi de transfert.', 'Mbarga vivant à l’extraction.', 'Crédits et équipement'),
+  chapter('sabotage', 'Sabotage', 'COURANT COUPÉ', 'Le protocole dépend de deux transformateurs.', 'Posez les charges sans toucher au réseau civil.', ['Saboter deux transformateurs'], ['Moins de 6 minutes'], ['Lenz'], 'Sous-station de l’Oued', 'Alarme générale.', 'Transformateurs hors service.', 'Crédits'),
+  chapter('battle', 'Grande bataille', 'LE COL DE FER', 'Ocre envoie ses renforts par le seul col praticable.', 'Tenez le col avec la section.', ['Capturer trois positions'], ['Aucune position perdue'], ['Sarr'], 'Col de Fer', 'Blindés et vagues successives.', 'Col tenu.', 'Crédits et camouflage'),
+  chapter('defense', 'Défense', 'VEILLE DE NUIT', 'La base avancée est repérée.', 'Protégez le poste de transmission jusqu’à l’aube.', ['Survivre à cinq vagues'], ['Poste à 60 %'], ['Sarr', 'Mbarga'], 'Base avancée', 'Coupure de courant.', 'Poste intact à l’aube.', 'Crédits'),
+  chapter('extract', 'Extraction', 'DERNIER HÉLICOPTÈRE', 'La population de Tarn doit être évacuée.', 'Ouvrez la zone de poser et tenez-la.', ['Sécuriser l’héliport'], ['Tous les civils'], ['Lenz'], 'Plateau de Tarn', 'Tempête de sable.', 'Évacuation complète.', 'Crédits'),
+  chapter('final', 'Conclusion', 'LIGNE DE SILENCE', 'Le compte à rebours final est lancé depuis la station.', 'Reprenez Kessar et arrêtez le protocole.', ['Atteindre la salle serveur', 'Arrêter le protocole'], ['Sans mort'], ['Sarr', 'Lenz', 'Mbarga'], 'Station Kessar', 'Compte à rebours.', 'Protocole annulé.', 'Tenue de section'),
+];
+export type Line = { who: string; text: string };
+export const INTRO: Line[] = [
+  { who: 'Narration', text: 'Vallée de Kessar. Quarante mille personnes, et un seul relais pour leur lumière et leurs appels.' },
+  { who: 'Narration', text: 'Il y a trois jours, le Consortium Ocre a pris la station. Ses camions n’en sont pas repartis.' },
+  { who: 'Narration', text: 'Dans quarante-huit heures, le protocole « Silence » coupera tout. Personne ne pourra appeler à l’aide.' },
+  { who: 'Narration', text: 'La section Vigie n’a droit qu’à un essai. Elle vous envoie, vous.' },
+];
+export const BRIEFING: Line[] = [
+  { who: 'Commandant Sarr', text: 'Rook, écoutez-moi bien. Nous ne reprenons pas la station aujourd’hui. Nous allons chercher leurs plans.' },
+  { who: 'Lieutenant Mbarga', text: 'Sans ces plans, impossible de savoir où ils ont placé les coupures. La salle serveur est au nord, derrière le mur.' },
+  { who: 'Commandant Sarr', text: 'L’ingénieure Lenz connaît les lieux. Parlez-lui avant de sortir.' },
+];
+export const TALK: Line[] = [
+  { who: 'Ingénieure Lenz', text: 'C’est moi qui ai posé cette porte. Sans le code, elle ne cédera pas.' },
+  { who: 'Ingénieure Lenz', text: 'Ils changent le code chaque matin et l’officier de garde le note. Sa fiche doit être au poste de garde, à l’est.' },
+  { who: 'Ingénieure Lenz', text: 'Un dernier point : le groupe électrogène, à l’ouest. Coupez-le et leurs renforts mettront bien plus longtemps à vous trouver.' },
+];
+export const ENDING: Line[] = [
+  { who: 'Lieutenant Mbarga', text: 'Données reçues. Rook, ce ne sont pas deux coupures qu’ils préparent. Il y en a sept.' },
+  { who: 'Commandant Sarr', text: 'Alors nous avons sept raisons de revenir. Rentrez à la maison.' },
+];

@@ -53,7 +53,8 @@ const sandbags = (x: number, z: number) => { block(x, z, 3.6, 1.1, .9); for (let
 const crates = (x: number, z: number) => { for (const [dx, y] of [[0, 0], [1.5, 0], [.7, 1]]) { solid(x - .7 + dx, z, 1.4, 1, 1.2, y ? 0x8d6a38 : 0x596a3c, y); deco(x - .7 + dx, z, 1.45, .12, 1.25, 0x33291c, y + .45); } };
 const HOMES = [[-24, -23], [24, -25], [-25, 22], [23, 21]];
 
-const BUILD = [null, {
+type Spec = { sky: number; fog: readonly number[]; make(parent: THREE.Group): void };
+const BUILD: (Spec | null)[] = [null, {
   sky: 0xe9b77e, fog: [55, 180], make() {
     ground(0xc9a66b, 0xa8875a, 0xb08e5e);
     HOMES.forEach(([x, z], i) => building(x, z, 11, i % 2 ? 8 : 10, 3.6, 0xc8a878, 0x8a6a46));
@@ -88,7 +89,7 @@ const BUILD = [null, {
     ring(70, 48, (x, z) => tree(x + r(-3, 3), z + r(-3, 3), r(1.6, 2.6)));
     ring(14, 90, (x, z) => put(G.cone, 0x4d6a5c, x, 8, z, 26, 22, 26));
   },
-}] as const;
+}];
 
 const made: (Map3 | undefined)[] = [];
 let current = 0;
@@ -98,13 +99,15 @@ export const maps = {
   // à appeler juste après bake() : mémorise la base d'origine
   init() { made[0] = { g: baseMap, solids: [...solids], boxes: [...boxes], bg: scene.background, fog: scene.fog as THREE.Fog }; },
   pick() { if (this.choice >= 0) return this.choice; let i; do i = Math.floor(Math.random() * 4); while (i === current); return i; },
+  // décor supplémentaire (campagne), hors tirage au sort des maps
+  register(spec: Spec) { return BUILD.push(spec) - 1; },
   use(i: number) {
     if (i === current || !made[0]) return;
     const old = made[current]!;
     old.solids.forEach(m => solids.splice(solids.indexOf(m), 1)); old.boxes.forEach(b => boxes.splice(boxes.indexOf(b), 1)); old.g.visible = false;
     let next = made[i];
     if (!next) {
-      const spec = BUILD[i]!, s0 = solids.length, b0 = boxes.length; g = new THREE.Group(); scene.add(g); placed = []; seed = 99 + i; spec.make();
+      const spec = BUILD[i]!, s0 = solids.length, b0 = boxes.length; g = new THREE.Group(); scene.add(g); placed = []; seed = 99 + i; spec.make(g);
       const lots = new Map<THREE.Material, THREE.BufferGeometry[]>();
       for (const o of g.children as THREE.Mesh[]) {
         if (!o.userData.hidden) { o.updateMatrix(); const geo = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrix), m = o.material as THREE.Material; if (!lots.has(m)) lots.set(m, []); lots.get(m)!.push(geo); }

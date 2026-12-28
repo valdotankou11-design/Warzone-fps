@@ -64,6 +64,8 @@ export class Economy {
     w.credits -= price; add(w); w.purchases.unshift({ at: this.now(), label, amount: price }); w.purchases.length = Math.min(30, w.purchases.length);
     return this.commit(w) ? { ok: true } : { ok: false, error: 'Achat non enregistré (stockage indisponible) : rien n’a été débité.' };
   }
+  // article offert (récompense de campagne) ; false s'il était déjà possédé
+  gift(id: string) { return !!getItem(id) && !this.owns(id) && this.commit({ ...this.wallet, owned: [...this.wallet.owned, id] }); }
   buy(id: string): Result {
     const item = getItem(id);
     if (!item) return { ok: false, error: 'Article inconnu.' };

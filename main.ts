@@ -34,6 +34,7 @@ import { Arena } from './arena';
 import { bindDirector } from './director';
 import { createViewmodel } from './viewmodel';
 import { createThirdPerson } from './camera';
+import { createCampaign, CAMPAIGN_ID, GOALS, BONUS, NEXT, useKey, dossier } from './campaign';
 import { audio, Ambience, Surface } from './audio';
 import { feed } from './effects';
 import { fx, Kind } from './fx';
@@ -126,6 +127,7 @@ function die(source: Source) {
   deathSpot = { x: pos.x, z: pos.z }; fall = 0; vy = 0;
   clearInput(); guns.reloading = 0; guns.switching = 0;
   mission?.playerDied();
+  if (campaign.active) campaign.playerDied();
   if (death.final && !mission && !arena.match) ending = 3;
 }
 const hurt = (source: Source, amount: number, type: DamageType, point: Point) => applyDamage({ source, target: player, amount: type === 'bullet' || type === 'grenade' ? amount * (1 - gear.protect) : amount, type, point });
@@ -139,11 +141,25 @@ function place(p: Spot) {
   cam.position.set(p.x, 1.65, p.z); cam.fov = 75; cam.updateProjectionMatrix();
 }
 function spawn() {
+  if (campaign.active) { const c = campaign.respawnPoint(); place(c); cam.rotation.y = c.yaw; for (const e of field.active) e.forget(); return; }
   if (arena.match) return place(arena.spawnPoint(arena.match.fighters[0]));
   const alive = field.active.filter(e => !e.dead);
   place(chooseSpawn(SPAWNS, alive, p => free(p.x, p.z), lineOfSight, deathSpot));
   for (const e of alive) e.forget();
 }
+// campagne : lecture et saisie figent la partie sans ouvrir le menu pause
+let reading = false, resumeStory = false;
+const campaign = createCampaign({
+  get field() { return field; }, events,
+  player: () => ({ x: pos.x, z: pos.z, yaw: cam.rotation.y, alive: state.canAct }),
+  place(x, z, yaw) { pos.set(x, 0, z); y = vy = 0; cam.position.set(x, 1.65, z); cam.rotation.set(0, yaw, 0); },
+  modal(on) {
+    reading = on; clearInput(); document.body.classList.toggle('reading', on);
+    if (touch) return;
+    if (on) document.exitPointerLock(); else if (input.playing) renderer.domElement.requestPointerLock()?.catch?.(() => setPlaying(false));
+  },
+  feed, toast: t => toast(t, 'info'), end: won => end(won ? 'VICTOIRE !' : 'DÉFAITE'),
+});
 // accès des objectifs au terrain
 const arena = new Arena(enemies, () => ({ x: pos.x, z: pos.z, alive: state.canAct }), (d, e) => hurt({ name: arena.nameOf(e) }, d, 'bullet', { x: e.x, y: 1.3, z: e.z }));
 const players = new PlayerManager(), local = new LocalPlayer('p1', 'Vous'), net = new NetworkManager(players);
@@ -203,16 +219,19 @@ function reset() {
   gameId = `solo-${Date.now()}`; time = ending = 0; over = false; started = true; deathSpot = undefined; running = selected; mission = null;
   state.reset(); respawner.reset(); death.reset(); healing.reset(); supplies.reset(); score.newMission(); objectiveHud.clear();
   for (const g of grenades) g.m.removeFromParent(); grenades.length = 0; fx.clear();
-  const m = arena.cfg ? undefined : missions.get(selected);
-  arena.stop();
-  maps.use(m ? 0 : maps.pick());
+  const story = !arena.cfg && selected === CAMPAIGN_ID;
+  const m = arena.cfg || story ? undefined : missions.get(selected);
+  arena.stop(); campaign.stop();
+  maps.use(story ? campaign.map() : m ? 0 : maps.pick());
   sites.show(arena.cfg ? arena.cfg.mode : m ? m.id : '');
   if (arena.cfg) { const d = MODES[arena.cfg.mode]; sites.intro(d.name.toUpperCase(), `${MAP_NAMES[maps.current]} · ${d.teams ? 'Vous êtes dans l’équipe bleue' : 'Chacun pour soi'}`, d.text); }
+  else if (story) sites.intro('OPÉRATION SILENT ENTRY', 'Station Kessar · Campagne', 'Récupérez les plans du protocole « Silence ».');
   else if (m) sites.intro(m.name, `${MAP_NAMES[0]} · Opération`, m.description);
   field.load(m ? m.steps.flatMap(s => s.type === 'defend' || s.type === 'destroy' ? [s.target] : []) : []);
   death.maxDeaths = m?.maxDeaths ?? PLAYER.maxDeaths;
   place(m?.start ?? SPAWNS[0]);
   if (arena.cfg) { death.maxDeaths = arena.cfg.mode === 'surv' ? 1 : 999; return place(arena.load()); }
+  if (story) { death.maxDeaths = 3; return campaign.start(resumeStory); }
   if (!m) return enemies.slice(0, 7).forEach(e => e.spawn(pos));
   missions.start(m.id); mission = new MissionSystem(m, bridge, events);
 }
@@ -227,12 +246,14 @@ function damage(e: Enemy, d: number, type: DamageType, point: Point, multiplier 
   events.emit('enemy-killed', { kind: e.kind, weapon, head, commander: e.commander, team: 'alpha' });
   feed(`Vous éliminez ${e.commander ? 'Commandant' : e.kind} (${weapon}${head ? ', tête' : ''})`);
   if (e.commander) mission?.commanderKilled();
+  if (campaign.active) campaign.enemyKilled(e.commander);
   if (Math.random() < .35) supplies.drop(e.x, e.z);
-  if (!mission && !arena.match && score.kills >= WIN_KILLS) end('VICTOIRE !');
+  if (!mission && !arena.match && !campaign.active && score.kills >= WIN_KILLS) end('VICTOIRE !');
 }
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function end(title: string) {
   if (over) return; over = true; document.exitPointerLock();
+  if (selected === CAMPAIGN_ID && running === CAMPAIGN_ID) return endStory(title === 'VICTOIRE !');
   const bonus: [string, string][] = [];
   if (mission) {
     const m = mission.mission, won = mission.status === 'COMPLETED';
@@ -279,15 +300,44 @@ function end(title: string) {
   setTimeout(() => showResults(result), 250);
   running = ''; closeBoard(); setPlaying(false); $('msg').textContent = ''; showMenu();
 }
+// fin de la mission de campagne : objectifs, statistiques, récompenses et suite
+function endStory(won: boolean) {
+  const st = campaign.stats, seconds = st.time, first = won && !rewards.profile.completed.includes(`paid-${CAMPAIGN_ID}`);
+  const reached = won ? GOALS.length : st.index, secondary = BONUS.map(([id, title]): [string, boolean] => [title, id === 'alive' ? won && st.alive : st[id]]);
+  campaign.stop(); audio.hush(); finale = won ? 'victory' : 'defeat'; record(won ? 'COMPLETED' : 'FAILED', score.kills, death.deaths);
+  const bonusCredits: [string, number][] = won ? [['Mission accomplie', first ? 400 : 60], ...secondary.filter(x => x[1]).map((x): [string, number] => [x[0], first ? 60 : 15])] : [];
+  const facts: [string, string][] = [
+    ...GOALS.map(([, title], i): [string, string] => [title, i < reached ? 'Accompli' : 'Manqué']),
+    ...secondary.map(([title, ok]): [string, string] => [`Bonus : ${title}`, ok ? 'Réussi' : 'Manqué']),
+    ...payout(gameId, `Campagne · Silent Entry · ${won ? 'victoire' : 'échec'}`, { seconds, kills: score.kills, assists: 0, objectives: reached, won, draw: false }, bonusCredits),
+  ];
+  if (won) {
+    if (first && bank.gift('face.balaclava')) facts.push(['Déblocage', 'Cagoule (inventaire)']);
+    rewards.paid(CAMPAIGN_ID);
+    facts.push(['Mission suivante (en préparation)', `${NEXT.title} : ${NEXT.context}`]);
+  }
+  const home = () => { started = over = false; running = ''; $('msg').textContent = ''; showMenu(); };
+  const result: Result = {
+    outcome: won ? 'win' : 'lose', title: won ? 'VICTOIRE' : 'DÉFAITE', mode: 'Opération Silent Entry', map: 'Station Kessar', duration: clock(seconds),
+    winner: won ? 'Mission accomplie' : 'Mission échouée : plus de vies', rows: [{ name: 'Vous', kills: score.kills, deaths: death.deaths, score: score.total, me: true }], facts,
+    actions: [
+      { label: won ? 'Rejouer' : 'Reprendre au point de passage', primary: true, act: () => { resumeStory = !won && !!campaign.saved; $('play').click(); } },
+      { label: 'Menu principal', act: () => { openPage(''); home(); } },
+    ],
+  };
+  setTimeout(() => showResults(result), 250);
+  running = ''; closeBoard(); setPlaying(false); $('msg').textContent = ''; showMenu();
+}
 // abandon de la partie en cours (confirmé depuis le menu pause)
 function abandon() {
   if (online.active) online.leave();
-  arena.stop(); arena.cfg = null; sites.show(''); mission = null; started = over = false; running = ''; objectiveHud.clear(); closeBoard();
+  arena.stop(); campaign.stop(); arena.cfg = null; sites.show(''); mission = null; started = over = false; running = ''; objectiveHud.clear(); closeBoard();
   for (const g of grenades) g.m.removeFromParent(); grenades.length = 0;
   document.body.classList.remove('pause-sub', 'dead'); openPage(''); $('msg').textContent = 'Partie abandonnée'; showMenu();
 }
 function showMenu() {
-  objectiveHud.menu(missions, arena.cfg ? '' : selected, id => { arena.cfg = null; arena.match = null; selected = id; running = ''; showMenu(); });
+  objectiveHud.menu(missions, arena.cfg ? '' : selected, id => { arena.cfg = null; arena.match = null; selected = id; running = ''; showMenu(); },
+    { id: CAMPAIGN_ID, name: 'CAMPAGNE · SILENT ENTRY', description: 'Infiltrez la station Kessar', done: campaign.completed });
   arena.menu($('modes'), () => { running = ''; showMenu(); });
   $('play').textContent = !over && started && running === selected ? 'REPRENDRE' : over && !mission ? 'REJOUER' : 'JOUER';
 }
@@ -297,9 +347,9 @@ function boardData(): Board {
   if (online.active) return online.board();
   if (arena.match) return arena.scores();
   return {
-    title: mission ? mission.mission.name : 'Match à mort', subtitle: `${MAP_NAMES[maps.current]} · ${clock(time)}`,
+    title: mission ? mission.mission.name : campaign.active ? 'Opération Silent Entry' : 'Match à mort', subtitle: `${campaign.active ? 'Station Kessar' : MAP_NAMES[maps.current]} · ${clock(time)}`,
     rows: [{ name: 'Vous', kills: score.kills, deaths: death.deaths, score: score.total, me: true }],
-    notes: [`Objectif : ${mission ? mission.objective.step.title : `${WIN_KILLS} éliminations`}`],
+    notes: [`Objectif : ${mission ? mission.objective.step.title : campaign.active ? campaign.view().goal : `${WIN_KILLS} éliminations`}`],
   };
 }
 const toggleBoard = () => boardOpen() ? closeBoard() : openBoard(boardData);
@@ -313,10 +363,10 @@ function showPause() {
   const entering = online.active && !entered;
   pauseMenu.show({
     title: entering ? 'PARTIE PRÊTE' : online.active ? 'MENU' : 'PAUSE',
-    line: `${online.active ? MODES[online.mode].name : arena.match ? MODES[arena.match.cfg.mode].name : mission ? mission.mission.name : 'Match à mort'} · ${MAP_NAMES[maps.current]}`,
+    line: `${online.active ? MODES[online.mode].name : arena.match ? MODES[arena.match.cfg.mode].name : mission ? mission.mission.name : campaign.active ? 'Opération Silent Entry' : 'Match à mort'} · ${campaign.active ? 'Station Kessar' : MAP_NAMES[maps.current]}`,
     resume: entering ? 'Entrer dans la partie' : 'Reprendre',
     warning: online.active ? 'Partie en ligne : le match continue pendant que ce menu est ouvert.' : undefined,
-    details: mission ? [mission.objective.step.title, ...mission.mission.secondary.map(x => `Bonus : ${x.title}`)] : [],
+    details: mission ? [mission.objective.step.title, ...mission.mission.secondary.map(x => `Bonus : ${x.title}`)] : campaign.active ? [campaign.view().goal, ...BONUS.map(x => `Bonus : ${x[1]}`)] : [],
     canGear: !online.active,
   });
 }
@@ -378,6 +428,7 @@ const owner: Owner = {
 };
 function interact() {
   if (!state.canAct || online.active) return;
+  if (campaign.active && campaign.interact()) return;
   const kit = healing.near(pos.x, pos.z);
   if (kit && health.hp < health.max) { const got = healing.use(kit, health), extra = health.heal(got * gear.heal); feed(`Soins : +${Math.ceil(got + extra)} PV`); sound(900, .25); return; }
   const item = supplies.near(pos.x, pos.z);
@@ -389,28 +440,31 @@ function look(dx: number, dy: number) {
   cam.rotation.y -= dx * s; cam.rotation.x = THREE.MathUtils.clamp(cam.rotation.x - dy * s * (settings.invert ? -1 : 1), -1.5, 1.5);
 }
 function setPlaying(on: boolean) {
-  input.playing = on; arena.match?.pause(!on); $('menu').style.display = on ? 'none' : ''; document.body.classList.toggle('on', on); $('scope').style.display = 'none'; clearInput();
+  input.playing = on; arena.match?.pause(!on); if (!on) audio.hush(); $('menu').style.display = on ? 'none' : ''; document.body.classList.toggle('on', on); $('scope').style.display = 'none'; clearInput();
   if (on) { entered = true; hideLoading(); openPage(''); document.body.classList.remove('pause-sub'); closeBoard(); }
   else if (!over) showMenu();
 }
 // construit la partie derrière l'écran de chargement (affiché avant le travail, sans fausse progression)
 function load() {
+  const story = !arena.cfg && selected === CAMPAIGN_ID;
   const map = !arena.cfg && missions.get(selected) ? 0 : maps.choice;
-  const name = arena.cfg ? MODES[arena.cfg.mode].name : missions.get(selected)?.name ?? 'Match à mort';
-  showLoading({ map: map < 0 ? 'Map au hasard' : MAP_NAMES[map], mode: name, image: previews[map] }, 'Préparation de la partie…');
+  const name = arena.cfg ? MODES[arena.cfg.mode].name : story ? 'Opération Silent Entry' : missions.get(selected)?.name ?? 'Match à mort';
+  showLoading({ map: story ? 'Station Kessar' : map < 0 ? 'Map au hasard' : MAP_NAMES[map], mode: name, image: previews[map] }, 'Préparation de la partie…');
   requestAnimationFrame(() => setTimeout(() => {
-    try { reset(); } catch (error) {
+    try { reset(); resumeStory = false; } catch (error) {
       console.error(error); started = false; running = '';
       return failLoading((error as Error).message, () => $('play').click(), () => { openPage(''); showMenu(); });
     }
-    showLoading({ map: MAP_NAMES[maps.current], mode: name, image: previews[maps.current] }, 'Entrée dans la partie…');
+    showLoading({ map: story ? 'Station Kessar' : MAP_NAMES[maps.current], mode: name, image: previews[maps.current] }, 'Entrée dans la partie…');
     enter();
   }, 30));
 }
 $('play').onclick = () => {
   audio.unlock(); leaveSettings(); closeResults();
   if (online.active || !(over || !started || running !== selected)) return enter();
-  load();
+  if (selected !== CAMPAIGN_ID || arena.cfg) return load();
+  if (resumeStory || !campaign.saved) { load(); return; }
+  confirmBox('Reprendre la mission ?', 'Un point de passage est enregistré. « Annuler » recommence depuis l’introduction.', 'Reprendre').then(r => { resumeStory = r !== false; load(); });
 };
 document.addEventListener('pointerlockerror', () => { hideLoading(); toast('Capture de la souris refusée : cliquez sur Reprendre.', 'bad'); });
 function enter() {
@@ -421,7 +475,7 @@ function enter() {
     setPlaying(true); (screen.orientation as any).lock?.('landscape')?.catch(() => {});
   }).finally(() => hideLoading());
 }
-document.addEventListener('pointerlockchange', () => setPlaying(!!document.pointerLockElement));
+document.addEventListener('pointerlockchange', () => { if (!reading) setPlaying(!!document.pointerLockElement); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && input.playing) setPlaying(false); });
 bindControls(renderer.domElement, { look, fire, reload, nade: throwNade, interact, view: toggleView, next: () => state.canAct && guns.select(guns.i + 1), select: n => state.canAct && guns.select(n), pause: () => setPlaying(false) });
 // réapparition au clavier (la souris est capturée pendant la partie)
@@ -441,8 +495,10 @@ function assist(dt: number) {
 const ctx = $('map').getContext('2d'); $('map').width = $('map').height = 450; ctx.setTransform(3, 0, 0, 3, 0, 0);
 function hud(dt: number) {
   const i = guns.i;
-  if (!arena.match && !online.active) matchBar([['Score', `${score.total}`], ['Éliminations', mission ? `${score.kills}` : `${score.kills}/${WIN_KILLS}`], ['Temps', clock(time)], ['Morts', `${death.deaths}/${death.maxDeaths}`]]);
-  objectiveHud.update(dt, mission, `Éliminez ${WIN_KILLS} ennemis`);
+  if (!arena.match && !online.active && campaign.active) matchBar([['Éliminations', `${score.kills}`], ['Temps', clock(campaign.stats.time)], ['Morts', `${death.deaths}/${death.maxDeaths}`]]);
+  else if (!arena.match && !online.active) matchBar([['Score', `${score.total}`], ['Éliminations', mission ? `${score.kills}` : `${score.kills}/${WIN_KILLS}`], ['Temps', clock(time)], ['Morts', `${death.deaths}/${death.maxDeaths}`]]);
+  const story = campaign.active ? campaign.view() : undefined;
+  objectiveHud.update(dt, mission, `Éliminez ${WIN_KILLS} ennemis`, story);
   $('obj').style.display = arena.match || online.active ? 'none' : ''; if (arena.match) arena.hud();
   healthHud.vitals(health, armor, respawner.protection > 0);
   healthHud.death({ state: state.state, timer: respawner.timer, killer: death.killer, score: score.total, kills: score.kills, deaths: death.deaths, max: death.maxDeaths, final: death.final });
@@ -455,15 +511,18 @@ function hud(dt: number) {
     canReload: guns.reloading <= 0 && guns.res[i] > 0 && guns.ammo[i] < guns.w.mag, canNade: nades > 0 && !online.active, width: renderer.domElement.clientWidth, height: renderer.domElement.clientHeight,
   });
   const kit = state.canAct ? healing.near(pos.x, pos.z) : undefined, full = health.hp >= health.max, item = state.canAct ? supplies.near(pos.x, pos.z) : undefined;
-  $('use').style.visibility = item || (kit && !full) ? 'visible' : 'hidden';
+  const prompt = campaign.active ? campaign.prompt() : null;
+  $('use').style.visibility = prompt || item || (kit && !full) ? 'visible' : 'hidden';
+  $('use').classList.toggle('active', !!prompt);
   const key = touch ? 'bouton E' : 'touche E';
-  $('hint').textContent = kit && !full ? `Trousse de soins (+${kit.amount}) : ${key}` : item ? `${LABELS[item.kind]} : ${key}` : kit ? 'Santé déjà au maximum' : !guns.ammo[i] && !guns.res[i] ? 'Plus de munitions' : '';
+  $('hint').textContent = prompt ? `${prompt} : ${useKey}` : kit && !full ? `Trousse de soins (+${kit.amount}) : ${key}` : item ? `${LABELS[item.kind]} : ${key}` : kit ? 'Santé déjà au maximum' : !guns.ammo[i] && !guns.res[i] ? 'Plus de munitions' : '';
   document.body.classList.toggle('aim', input.aiming); $('run').classList.toggle('active', input.sprint);
   $('aim').classList.toggle('active', input.aiming); $('duck').classList.toggle('active', !!input.keys.KeyC);
   ctx.clearRect(0, 0, 150, 150);
   const dot = (x: number, z: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(72 + x * 1.8, 72 + z * 1.8, 5, 5); };
   for (const b of boxes) if (b.max.y > 2.5 && b.max.x - b.min.x < 20 && b.max.z - b.min.z < 20) { ctx.fillStyle = '#8886'; ctx.fillRect(75 + b.min.x * 1.8, 75 + b.min.z * 1.8, (b.max.x - b.min.x) * 1.8, (b.max.z - b.min.z) * 1.8); }
   for (const e of field.active) if (!e.dead && (e.alert > 0 || e.tag || e.commander || (arena.match && !arena.hostile(e)) || Math.hypot(e.x - pos.x, e.z - pos.z) < gear.radar)) dot(e.g.position.x, e.g.position.z, e.commander ? '#ffc414' : arena.match && !arena.hostile(e) ? '#2f8cff' : '#f33');
+  if (story?.target) { ctx.strokeStyle = '#ffc414'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(75 + story.target.x * 1.8, 75 + story.target.z * 1.8, 7, 0, 7); ctx.stroke(); }
   if (mission) { const a = mission.objective.step.at; ctx.strokeStyle = '#ffc414'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(75 + a.x * 1.8, 75 + a.z * 1.8, 7, 0, 7); ctx.stroke(); }
   if (arena.match?.cfg.mode === 'dom') for (const q of arena.match.zones) dot(q.x, q.z, q.owner === 0 ? '#2f8cff' : q.owner === 1 ? '#ff3b30' : '#ddd');
   if (arena.match?.cfg.mode === 'ctf') for (const f of arena.match.flags) dot(f.x, f.z, f.team ? '#ff3b30' : '#2f8cff');
@@ -471,6 +530,8 @@ function hud(dt: number) {
   ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(5, 5); ctx.lineTo(-5, 5); ctx.fill(); ctx.restore();
 }
 function update(dt: number) {
+  // pendant une cinématique ou une lecture, le monde de jeu est figé
+  if (campaign.busy) { campaign.update(dt); cam.children.forEach(c => c.visible = false); tps.hide(); third = false; $('scope').style.display = 'none'; return; }
   time += dt; guns.tick(dt); state.tick(dt); respawner.tick(dt); healing.tick(dt); supplies.tick(dt, pos.x, pos.z, state.canAct ? owner : undefined);
   if (ending > 0 && (ending -= dt) <= 0) return end('DÉFAITE');
   const alive = state.canAct, k = input.keys, crouch = k.KeyC || k.ControlLeft;
@@ -518,6 +579,7 @@ function update(dt: number) {
       const from = new THREE.Vector3(e.x, 1.35, e.z), to = cam.position.clone(); if (!d) { to.x += Math.random() * 3 - 1.5; to.y -= Math.random(); to.z += Math.random() * 3 - 1.5; } fx.tracer(from, to);
       if (d) hurt({ name: e.name }, d, 'bullet', { x: e.x, y: 1.3, z: e.z }); });
   for (const e of field.active) e.lod(cam.position);
+  if (campaign.active && !over) { campaign.update(dt); if (campaign.active) { const v = campaign.view().target; field.mark(v, 1.2); } if (campaign.busy) return; }
   sites.update(time, arena.match?.cfg.mode === 'dom' ? arena.match.zones : undefined, mission?.mission.id === 'ironshield' ? mission.index : undefined);
   for (const e of field.active) if (!e.dead && e.spotted()) events.emit('enemy-detected', { x: e.x, z: e.z });
   for (let i = grenades.length - 1; i >= 0; i--) {
@@ -549,12 +611,14 @@ initUI(clearInput);
 const interrupted = () => { if (touch && input.playing && ((document.fullscreenEnabled && !document.fullscreenElement) || innerHeight > innerWidth)) setPlaying(false); };
 document.addEventListener('fullscreenchange', interrupted); addEventListener('resize', interrupted);
 const stage = menuScene(scene); let hd = -1;
+$('missions').after(dossier());
 const wardrobe = createWardrobe(renderer, name => audio.play(name));
 // ambiance selon le lieu, musique selon ce qui se passe
-const AMBIENCE: Ambience[] = ['base', 'desert', 'industry', 'forest'], GROUND: Surface[] = ['concrete', 'sand', 'concrete', 'grass'];
+const AMBIENCE: Ambience[] = ['base', 'desert', 'industry', 'forest', 'desert'], GROUND: Surface[] = ['concrete', 'sand', 'concrete', 'grass', 'sand'];
 let fought = 99, stride = 0, finale: 'victory' | 'defeat' | null = null;
 function soundscape() {
   if (!started || over) { audio.music(over && finale ? finale : 'menu'); audio.ambience('menu'); return; }
+  if (campaign.active) { audio.ambience(campaign.ambience()); audio.music(!state.canAct ? 'tension' : campaign.music(fought)!); return; }
   audio.ambience(AMBIENCE[maps.current]); audio.music(!state.canAct || health.hp < 30 ? 'tension' : fought < 6 ? 'combat' : 'explore');
 }
 events.on('objective-completed', () => audio.play('objective'));
@@ -571,7 +635,7 @@ setTimeout(() => {
 let last = performance.now(), shadows = -1, shownUi = '';
 renderer.setAnimationLoop((now: number) => {
   const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now;
-  if (input.playing && !over) { update(dt); syncPlayers(dt); if (!over) { hud(dt); if (online.active) online.hud(); } }
+  if (input.playing && !over && !reading) { update(dt); syncPlayers(dt); if (!over) { if (!campaign.busy) hud(dt); if (online.active) online.hud(); } }
   if (shadows !== settings.shadows) { shadows = settings.shadows; for (const o of scene.children) if ((o as THREE.DirectionalLight).isDirectionalLight) o.castShadow = !!shadows; renderer.shadowMap.needsUpdate = true; }
   fx.density(settings.fxq);
   if (hd !== settings.hd) { hd = settings.hd; renderer.setPixelRatio(hd ? Math.min(devicePixelRatio, touch ? 1.35 : 1.75) : 1); resize(); }
@@ -583,5 +647,6 @@ renderer.setAnimationLoop((now: number) => {
   const ui = document.body.dataset.ui ?? '';
   if (ui !== shownUi) { shownUi = ui; if (ui === 'pause') showPause(); if (ui === 'menu' || ui === 'end') document.body.classList.remove('pause-sub'); }
   if (!input.playing && wardrobe.render(dt, now / 1000)) return;
+  if (campaign.busy && !idle) { campaign.cinema.resize(cam.aspect); renderer.render(scene, campaign.cinema.cam); return; }
   renderer.render(scene, idle ? stage.camera(now / 1000) : third ? tps.cam : cam);
 });

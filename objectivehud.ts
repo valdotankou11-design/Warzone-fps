@@ -21,12 +21,14 @@ export class ObjectiveHUD {
     events.on('installation-attacked', i => { if (!i.hostile) n('POSITION ATTAQUÉE'); });
   }
   clear() { this.queue = []; this.busy = 0; $('notice').className = ''; }
-  update(dt: number, m: MissionSystem | null, fallback: string) {
+  // custom : panneau fourni par la campagne
+  update(dt: number, m: MissionSystem | null, fallback: string, custom?: { name: string; goal: string; prog: string; sec: string; ratio: number }) {
     if ((this.busy -= dt) <= 0) {
       const next = this.queue.shift();
       $('notice').className = next ? 'show' : '';
       if (next) { $('ntitle').textContent = next[0]; $('ntext').textContent = next[1]; this.busy = 2; }
     }
+    if (custom) { set('mname', custom.name); set('mgoal', custom.goal); set('mprog', custom.prog); set('msec', custom.sec); $('mbar').style.width = `${Math.round(custom.ratio * 100)}%`; return; }
     if (!m) { set('mname', 'MATCH À MORT'); set('mgoal', fallback); set('mprog', ''); set('msec', ''); $('mbar').style.width = '0'; return; }
     const o = m.objective, v = o.view();
     set('mname', `${m.mission.name} · ${Math.min(m.index + 1, m.mission.steps.length)}/${m.mission.steps.length}`);
@@ -34,8 +36,8 @@ export class ObjectiveHUD {
     set('msec', m.mission.secondary.map(s => `${({ ok: 'Fait :', raté: 'Raté :', 'en cours': '○' })[m.state(s)]} ${s.title}`).join('\n'));
     $('mbar').style.width = `${Math.round(v.ratio * 100)}%`;
   }
-  menu(missions: MissionManager, selected: string, pick: (id: string) => void) {
-    const list = [{ id: 'dm', name: 'MATCH À MORT', description: '15 éliminations', status: 'AVAILABLE' as const }, ...missions.missions.map(m => ({ ...m, status: missions.statusOf(m.id) }))];
+  menu(missions: MissionManager, selected: string, pick: (id: string) => void, campaign: { id: string; name: string; description: string; done: boolean }) {
+    const list = [{ id: campaign.id, name: campaign.name, description: campaign.description, status: campaign.done ? 'COMPLETED' as const : 'AVAILABLE' as const }, { id: 'dm', name: 'MATCH À MORT', description: '15 éliminations', status: 'AVAILABLE' as const }, ...missions.missions.map(m => ({ ...m, status: missions.statusOf(m.id) }))];
     $('missions').replaceChildren(...list.map(m => {
       const b = document.createElement('button'); b.dataset.id = m.id; b.disabled = m.status === 'LOCKED'; b.className = m.id === selected ? 'sel' : '';
       const [name, desc, status] = ['b', 'span', 'small'].map(t => document.createElement(t));
