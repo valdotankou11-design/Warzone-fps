@@ -17,6 +17,9 @@ export class Arsenal {
     for (const i of this.carried) { const v = Math.min(this.maxRes(i), this.res[i] + Math.ceil(this.maxRes(i) * share)); if (v > this.res[i]) { this.res[i] = v; got = true; } }
     return got;
   }
+  // partage : réserve d'un calibre donné parmi les armes transportées
+  shareable(ammo: string) { return this.carried.reduce((n, i) => n + (weapons[i].ammo === ammo ? this.res[i] : 0), 0); }
+  spend(ammo: string, n: number) { for (const i of this.carried) if (weapons[i].ammo === ammo) { const d = Math.min(n, this.res[i]); this.res[i] -= d; n -= d; } }
   private hold(id: number) { this.i = id; this.reloading = 0; this.switching = .35; }
   // n : emplacement (0 = premier)
   select(n: number) { const id = this.carried[(n + this.carried.length) % this.carried.length]; if (id !== undefined && id !== this.i) this.hold(id); }

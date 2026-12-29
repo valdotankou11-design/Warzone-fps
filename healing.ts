@@ -14,6 +14,8 @@ export class HealingSystem {
     if (n > 0 && --h.charges <= 0) h.wait = h.restock;
     return n;
   }
+  // ramassage : la trousse passe dans le sac, sans soigner
+  take(h: Healer) { if (h.charges <= 0) return false; if (--h.charges <= 0) h.wait = h.restock; return true; }
   tick(dt: number) { for (const h of this.items) if (h.charges <= 0 && (h.wait -= dt) <= 0) h.charges = h.max; }
   reset() { for (const h of this.items) { h.charges = h.max; h.wait = 0; } }
 }

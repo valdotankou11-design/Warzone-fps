@@ -19,7 +19,7 @@ const FAMILY: Record<string, string> = {
   'Grenades': 'M24 18a11 11 0 1 0 .1 0M20 12h9v6h-9zM29 13l8 6', 'Combat rapproché': 'M12 38l20-24 4 1-1 5-19 22M30 30l8 8M10 22l8 8', 'Stratégie': 'M10 38V14l9 8 5-12 5 12 9-8v24z',
   'Performances': 'M28 8L13 29h9l-3 15 16-23h-9z', 'Survie': 'M24 40S9 31 9 20a8 8 0 0 1 15-4 8 8 0 0 1 15 4c0 11-15 20-15 20z', 'Défense': 'M10 12h28v14q-3 11-14 15-11-4-14-15z',
   'Conquête': 'M14 42V10M14 11h22l-6 8 6 8H14', 'Objectifs': 'M24 11a15 15 0 1 0 .1 0M16 26l6 6 11-12', 'Opérations': 'M24 9l15 9v16l-15 9-15-9V18zM24 19v14M17 26h14',
-  'Campagnes': 'M10 40l12-28 6 14 4-7 8 21z', 'Coopération': 'M16 16a5 5 0 1 0 .1 0M32 16a5 5 0 1 0 .1 0M8 38q0-12 8-12t8 12q0-12 8-12t8 12', 'Secret': 'M17 20q0-9 7-9t7 8q0 5-7 8v5M24 38v2',
+  'Campagnes': 'M10 40l12-28 6 14 4-7 8 21z', 'Médical': 'M19 11h10v9h9v10h-9v9H19v-9h-9V20h9z', 'Sauvetage': 'M24 40S9 31 9 20a8 8 0 0 1 15-4 8 8 0 0 1 15 4c0 11-15 20-15 20zM24 19v11M18.500 24.500h11', 'Soutien': 'M14 20h20v18H14zM19 20v-7h10v7M24 24v10M19 29h10', 'Coopération': 'M16 16a5 5 0 1 0 .1 0M32 16a5 5 0 1 0 .1 0M8 38q0-12 8-12t8 12q0-12 8-12t8 12', 'Secret': 'M17 20q0-9 7-9t7 8q0 5-7 8v5M24 38v2',
 };
 export function titleBadge(family: string, color: string | null, size = 30) {
   const c = color ?? '#59604f';

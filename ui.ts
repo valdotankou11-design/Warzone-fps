@@ -15,7 +15,7 @@ function setMap(open: boolean) {
 }
 export function initUI(onMapChange: () => void) {
   changed = onMapChange; document.body.dataset.ui = current;
-  for (const id of ['fire', 'fire2', 'aim', 'rel', 'nade', 'jump', 'duck', 'run', 'sw', 'use', 'pause', 'view']) $(id).innerHTML = icon(id === 'fire2' ? 'fire' : id);
+  for (const id of ['fire', 'fire2', 'aim', 'rel', 'nade', 'med', 'jump', 'duck', 'run', 'sw', 'use', 'pause', 'view']) $(id).innerHTML = icon(id === 'fire2' ? 'fire' : id);
   const button = (id: string, i: string, label: string, act: () => void) => {
     const b = Object.assign(document.createElement('button'), { id, type: 'button', innerHTML: icon(i), ariaLabel: label });
     b.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); act(); }; document.body.append(b);

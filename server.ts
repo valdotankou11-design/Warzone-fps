@@ -7,6 +7,7 @@ import { Match, BASES } from './modes.ts';
 import { weapons, BASE_WEAPONS } from './config.ts';
 import { packOutfit, unpackOutfit } from './catalog.ts';
 import { cleanTag } from './progression.ts';
+import { Medkits, giveKits, AmmoLedger, Threats, MED, SHARE } from './squad.ts';
 const MODES: Record<string, number> = { ffa: 15, tdm: 30, dom: 150, ctf: 3 }; // score cible
 const SPOTS = [[0, 34], [-33, 33], [33, 35], [-34, 2], [34, -16], [-12, -34], [4, -36], [16, 2]];
 const rooms = new Map<string, any>(), fails = new Map<string, number[]>();
@@ -21,10 +22,31 @@ const lobby = (r: any) => r.members.forEach((p: any) => send(p.c, 'room', { room
 // sortie imposée (expulsion, expiration) : le client revient à la liste des rooms
 const out = (c: any, reason: string) => send(c, 'bye', { reason });
 const ping = (c: any) => { c.pinged = Date.now(); c.ws.ping(); };
+const BASE = weapons.slice(0, BASE_WEAPONS), full = () => BASE.map(w => w.mag + w.res);
+const coop = (p: any, stat: string) => send(p.c, 'coop', { stat });
+// le serveur tient l'inventaire : trousses, cartouches restantes (chargeur et réserve) et réserve déclarée
+function give(r: any, p: any, d: any) {
+  const o = r.members.get(d.to), m: Match = r.match, now = Date.now() / 1000;
+  if (!o || o === p || r.mode === 'ffa' || o.team !== p.team || !m.get(p.c.id)!.alive || !m.get(o.c.id)!.alive) return;
+  if (Math.hypot(o.x - p.x, o.z - p.z) > SHARE.range + .5 || !(d.n >= 1)) return;
+  let n = 0, weapon = '';
+  if (d.kind === 'med') n = giveKits(p.med, o.med, p.c.id, o.c.id, Math.min(d.n, MED.max));
+  else if (d.kind === 'ammo') {
+    const i = BASE.findIndex(w => w.name === o.weapon), w = BASE[i]; if (!w) return;
+    n = Math.max(0, Math.min(Math.floor(d.n), p.spare[i], p.rounds[i], w.res - o.spare[i]));
+    if (!n) return;
+    const useful = r.ledger.give(p.c.id, o.c.id, o.spare[i] / w.res, now);
+    p.rounds[i] -= n; p.spare[i] -= n; o.rounds[i] = Math.min(w.mag + w.res, o.rounds[i] + n); o.spare[i] += n; weapon = w.name;
+    if (useful) coop(p, 'ammoGiven');
+  }
+  if (!n) return;
+  for (const q of [p, o]) send(q.c, 'gift', { from: p.name, to: o.name, kind: d.kind, n, weapon, mine: q === p });
+}
 function spawn(r: any, p: any) {
   const ffa = r.mode === 'ffa', enemies = [...r.members.values()].filter((o: any) => o !== p);
   const far = (s: number[]) => Math.min(99, ...enemies.map((o: any) => Math.hypot(o.x - s[0], o.z - s[1])));
   const [x, z] = ffa ? [...SPOTS].sort((a, b) => far(b) - far(a))[0] : [BASES[p.team].x + Math.random() * 4 - 2, BASES[p.team].z];
+  p.med.reset(); p.rounds = full(); p.spare = BASE.map(w => w.res);
   Object.assign(p, { x, z, y: 0, hp: 100, safe: Date.now() + 2000, moved: Date.now() });
   const f = r.match.get(p.c.id); Object.assign(f, { x, z, alive: true });
   send(p.c, 'respawn', { x, z });
@@ -39,13 +61,14 @@ function leave(c: any) {
 function enter(c: any, r: any, name: string) {
   const teams = [...r.members.values()].map((p: any) => p.team);
   const team = r.mode === 'ffa' ? Math.max(-1, ...teams) + 1 : teams.filter(t => t === 0).length * 2 <= teams.length ? 0 : 1;
-  c.room = r; r.members.set(c.id, { c, name, team, ready: false, outfit: packOutfit(unpackOutfit(null)), tag: cleanTag(null), x: 0, y: 0, z: 0, yaw: 0, crouch: false, hp: 100, weapon: weapons[0].name, wk: {} as Record<string, number>, cool: 0, safe: 0, moved: 0 });
+  c.room = r; r.members.set(c.id, { c, name, team, ready: false, outfit: packOutfit(unpackOutfit(null)), tag: cleanTag(null), x: 0, y: 0, z: 0, yaw: 0, crouch: false, hp: 100, weapon: weapons[0].name, wk: {} as Record<string, number>, med: new Medkits(), rounds: full(), spare: BASE.map(w => w.res), cool: 0, safe: 0, moved: 0 });
   r.host ||= c.id; lobby(r);
 }
 function shoot(r: any, p: any, d: any) {
   const w = weapons.slice(0, BASE_WEAPONS).find(w => w.name === d.weapon), now = Date.now(), m: Match = r.match;
   if (!w || now < p.cool || !m.get(p.c.id)!.alive || ![d.yaw, d.pitch, d.max].every(Number.isFinite)) return;
-  p.cool = now + w.rate * 900; p.safe = 0;
+  const wi = BASE.indexOf(w); if (p.rounds[wi] <= 0) return; p.rounds[wi]--;
+  p.cool = now + w.rate * 900; p.safe = 0; p.med.cancel();
   r.members.forEach((o: any) => o !== p && send(o.c, 'shot', { from: p.c.id }));
   const dx = -Math.sin(d.yaw) * Math.cos(d.pitch), dy = Math.sin(d.pitch), dz = -Math.cos(d.yaw) * Math.cos(d.pitch), eye = p.y + (p.crouch ? 1.05 : 1.65);
   let hit: any, best = Math.min(w.range, d.max + .5), head = false;
@@ -56,7 +79,11 @@ function shoot(r: any, p: any, d: any) {
   }
   if (!hit) return;
   hit.hp -= w.dmg * (w.pellets > 1 ? w.pellets * Math.max(.2, 1 - best / w.range) : head ? w.head : 1); m.hit(p.c.id, hit.c.id);
-  if (hit.hp <= 0) { hit.hp = 0; m.kill(m.get(p.c.id), m.get(hit.c.id)!); p.wk[w.name] = (p.wk[w.name] ?? 0) + 1; }
+  r.threats.hit(p.c.id, hit.c.id, now / 1000);
+  if (hit.hp <= 0) { hit.hp = 0; m.kill(m.get(p.c.id), m.get(hit.c.id)!); p.wk[w.name] = (p.wk[w.name] ?? 0) + 1; hit.med.cancel();
+    const saved = r.threats.kill(hit.c.id, p.c.id, now / 1000, (id: string) => !!r.members.get(id)?.med.healing);
+    if (r.mode !== 'ffa' && saved.protect) { coop(p, 'protects'); if (saved.cover) coop(p, 'covers'); }
+  }
 }
 function handle(c: any, type: string, d: any) {
   const r = c.room;
@@ -95,13 +122,21 @@ function handle(c: any, type: string, d: any) {
     if (all.some((q: any) => q.c.id !== r.host && !q.ready)) return fail(c, 'Tous les joueurs doivent être prêts.');
     r.match = new Match({ mode: r.mode, duration: r.duration, target: MODES[r.mode], bots: 0, difficulty: 2 }); r.match.fighters = [];
     for (const q of all) r.match.join(q.c.id, q.name).team = q.team;
-    r.match.start(); r.status = 'COUNTDOWN'; all.forEach((q: any) => { q.wk = {}; spawn(r, q); }); lobby(r);
+    r.match.start(); r.status = 'COUNTDOWN'; r.ledger = new AmmoLedger(); r.threats = new Threats(); all.forEach((q: any) => { q.wk = {}; spawn(r, q); }); lobby(r);
   } else if (type === 'state' && r.status === 'PLAYING') {
     const f = r.match.get(c.id), now = Date.now(), far = Math.hypot(d.x - p.x, d.z - p.z);
     if (!f.alive) return;
     if (far > NET.maxSpeed * (now - p.moved) / 1000 + 1 || Math.abs(d.x) > 39 || Math.abs(d.z) > 39) return send(c, 'respawn', { x: p.x, z: p.z });
+    // réserve déclarée : jamais plus que les cartouches que le serveur sait restantes
+    if (Array.isArray(d.spare)) p.spare = BASE.map((w, i) => Math.max(0, Math.min(w.res, p.rounds[i], Math.floor(+d.spare[i]) || 0)));
+    if (BASE.some(w => w.name === d.weapon) && d.weapon !== p.weapon) p.med.cancel();
     Object.assign(p, { x: d.x, y: Math.max(0, Math.min(6, d.y)), z: d.z, yaw: d.yaw, crouch: d.move === 'crouch', moved: now, weapon: weapons.slice(0, BASE_WEAPONS).some(w => w.name === d.weapon) ? d.weapon : p.weapon }); f.x = p.x; f.z = p.z;
-  } else if (type === 'action' && r.status === 'PLAYING' && d.name === 'fire') shoot(r, p, d);
+  } else if (type === 'give' && r.status === 'PLAYING') give(r, p, d);
+  else if (type === 'action' && r.status === 'PLAYING') {
+    if (d.name === 'fire') shoot(r, p, d);
+    else if (d.name === 'med' && r.match.get(c.id).alive) p.med.start(p.hp, 100);
+    else if (d.name === 'medx') p.med.cancel();
+  }
 }
 const http = createServer((_, res) => res.end('ok'));
 new WebSocketServer({ server: http, maxPayload: NET.maxBytes, verifyClient: (i: any) => !process.env.ORIGIN || i.origin === process.env.ORIGIN }).on('connection', (ws: any, req) => {
@@ -121,8 +156,16 @@ setInterval(() => {
     if (!r.match) { if (now - r.used > 30 * 60000) { r.members.forEach((p: any) => { out(p.c, 'Room expirée.'); p.c.room = null; }); rooms.delete(r.code); } continue; }
     const m: Match = r.match; r.used = now; m.tick(dt);
     if (m.state === 'PLAYING' && r.status === 'COUNTDOWN') { r.status = 'PLAYING'; r.members.forEach((p: any) => p.moved = now); }
+    for (const p of r.members.values()) {
+      if (!m.get(p.c.id)!.alive) { p.med.cancel(); continue; }
+      const used = p.med.tick(dt); if (!used) continue;
+      p.hp = Math.min(100, p.hp + MED.heal);
+      const giver = used.from && r.members.get(used.from);
+      if (giver && giver.team === p.team) { coop(giver, 'medGiven'); if (used.rescue) coop(giver, 'rescues'); }
+    }
     for (const p of r.members.values()) { const f = m.get(p.c.id)!; if (!f.alive && f.respawn <= 0 && m.state === 'PLAYING') spawn(r, p); }
-    const players = [...r.members.values()].map((p: any) => { const f = m.get(p.c.id)!; return { id: p.c.id, name: p.name, team: p.team, x: p.x, y: p.y, z: p.z, yaw: p.yaw, crouch: p.crouch, weapon: p.weapon, hp: p.hp, alive: f.alive, kills: f.kills, deaths: f.deaths, assists: f.assists, score: f.score, ping: p.c.ping, wk: p.wk }; });
+    const players = [...r.members.values()].map((p: any) => { const f = m.get(p.c.id)!; const i = BASE.findIndex(w => w.name === p.weapon), w = BASE[i];
+      return { id: p.c.id, med: p.med.n, heal: p.med.left, space: w ? Math.max(0, w.res - p.spare[i]) : 0, ratio: w ? p.spare[i] / w.res : 1, name: p.name, team: p.team, x: p.x, y: p.y, z: p.z, yaw: p.yaw, crouch: p.crouch, weapon: p.weapon, hp: p.hp, alive: f.alive, kills: f.kills, deaths: f.deaths, assists: f.assists, score: f.score, ping: p.c.ping, wk: p.wk }; });
     const match = { state: m.state, mode: r.mode, time: m.time, duration: r.duration, teamScore: m.teamScore, winner: m.winner, zones: m.zones, flags: m.flags };
     r.members.forEach((p: any) => send(p.c, 'snap', { players, match }));
     if (m.state === 'FINISHED') { r.match = null; r.status = 'WAITING'; r.members.forEach((p: any) => p.ready = false); lobby(r); }

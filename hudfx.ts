@@ -30,7 +30,7 @@ export function confirmKill(name: string, head: boolean) {
 export const shotPulse = () => { pulse = 1; };
 
 export type HudState = {
-  weapon: number; ammo: number; res: number; reload: number; nades: number; spread: number; aiming: boolean; scoped: boolean;
+  weapon: number; ammo: number; res: number; reload: number; nades: number; meds: number; healing: boolean; spread: number; aiming: boolean; scoped: boolean;
   hp: number; maxHp: number; alive: boolean; canReload: boolean; canNade: boolean; width: number; height: number;
   grenade?: number; // angle d'une grenade dangereuse, en radians
 };
@@ -50,7 +50,7 @@ export function combatHud(dt: number, s: HudState) {
   }
   html(box.querySelector('strong')!, `${s.ammo}`);
   html(box.querySelector('small')!, `/ ${s.res}`);
-  html(box.querySelector('.extra')!, reloading ? `Rechargement ${s.reload.toFixed(1)} s` : `${icon('nade')}${s.nades}`);
+  html(box.querySelector('.extra')!, reloading ? `Rechargement ${s.reload.toFixed(1)} s` : `${icon('nade')}${s.nades}<span class="med">${icon('med')}${s.meds}</span>`);
   (box.querySelector('.rl i') as HTMLElement).style.width = reloading ? `${(1 - s.reload / w.rel) * 100}%` : '0';
   attr(box, 'state', reloading ? 'reload' : s.ammo === 0 ? 'empty' : s.ammo <= w.mag * .25 ? 'low' : '');
   if (wasReloading && !reloading && s.alive && s.ammo > 0) flash(ready, 420);
@@ -67,6 +67,7 @@ export function combatHud(dt: number, s: HudState) {
   // boutons tactiles indisponibles
   $('rel').classList.toggle('off', !s.canReload); $('nade').classList.toggle('off', !s.canNade);
   attr($('nade'), 'n', `${s.nades}`);
+  $('med').classList.toggle('off', !s.meds || s.hp >= s.maxHp); $('med').classList.toggle('active', s.healing); attr($('med'), 'n', `${s.meds}`);
 }
 // bandeau de match : valeurs séparées et lisibles
 export function matchBar(items: [string, string][]) {

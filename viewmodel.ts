@@ -48,7 +48,7 @@ const ease = (t: number) => t * t * (3 - 2 * t);
 const span = (p: number, a: number, b: number) => ease(Math.max(0, Math.min(1, (p - a) / (b - a))));
 const S = .78;
 
-export type ViewState = { weapon: number; aiming: boolean; speed: number; sprint: boolean; reload: number; need: number; swap: number };
+export type ViewState = { weapon: number; aiming: boolean; speed: number; sprint: boolean; reload: number; need: number; swap: number; heal: number };
 
 export function createViewmodel(cam: THREE.Camera) {
   const root = new THREE.Group(); cam.add(root);
@@ -62,6 +62,7 @@ export function createViewmodel(cam: THREE.Camera) {
   const shellGeo = merge([['cyl', 0xc9a244, 0, 0, 0, .006, .024, .006, 0, 0, Math.PI / 2]]), redGeo = merge([['cyl', 0xa3352b, 0, 0, 0, .012, .045, .012, Math.PI / 2], ['cyl', 0xc9a244, 0, 0, .026, .0125, .012, .0125, Math.PI / 2]]);
   const shells = Array.from({ length: 6 }, () => { const m = new THREE.Mesh(shellGeo, solid); m.visible = false; root.add(m); return { m, v: new THREE.Vector3(), t: 0 }; });
   const loose = new THREE.Mesh(redGeo, solid); loose.visible = false; root.add(loose);
+  const bandage = new THREE.Mesh(merge([['box', 0xe8e8e0, 0, 0, 0, .13, .07, .09], ['box', 0xc92f2f, 0, .037, 0, .075, .004, .022], ['box', 0xc92f2f, 0, .038, 0, .022, .004, .065]]), solid); bandage.visible = false; bandage.scale.setScalar(.72); root.add(bandage);
   let kick = 0, bob = 0, sx = 0, sy = 0, jolt = 0, aim = 0, run = 0, clock = 0, since = 9, shown = 0, last = 0, nextShell = 0, pending = false;
   const at = (v: V3, i: number) => new THREE.Vector3(v[0], v[1], v[2]).multiplyScalar(S).add(guns[i].group.position);
   return {
@@ -136,6 +137,17 @@ export function createViewmodel(cam: THREE.Camera) {
       if (loose.visible) { loose.position.copy(at([0, -.05 - toLoose * .14, -.05 + toLoose * .06], i)); loose.rotation.copy(gun.group.rotation); support.lerp(loose.position, .7); }
       left.position.copy(support); left.rotation.copy(gun.group.rotation);
       right.visible = left.visible = true;
+
+      // soin : l'arme sort du champ, les mains ouvrent la trousse et posent le bandage
+      const h = v.heal; bandage.visible = h >= 0;
+      if (h >= 0) {
+        const up = span(h, 0, .12) * (1 - span(h, .9, 1)), wrap = Math.sin(h * Math.PI * 10) * .045 * span(h, .25, .35) * (1 - span(h, .8, .9));
+        gun.group.visible = false; loose.visible = false;
+        bandage.position.set(.0 + wrap * .4, -.42 + up * .25, -.46);
+        bandage.rotation.set(.5, wrap * 4, 0);
+        right.position.set(.09, bandage.position.y - .025, bandage.position.z + .02); left.position.set(-.09 + wrap, bandage.position.y - .02 + Math.abs(wrap) * .5, bandage.position.z + .02);
+        right.rotation.set(.15, .25, 0); left.rotation.set(.15, -.25, wrap * 3);
+      }
 
       // douilles : à chaque tir, ou à la manœuvre de la culasse
       const delay = i === 3 ? .34 : i === 2 ? .48 : 0;

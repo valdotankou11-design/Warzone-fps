@@ -7,6 +7,7 @@ import { TEAM, MODES, ModeId } from './modes';
 import { weapons } from './config';
 import { el, button, chip, avatar, toast, confirmBox, clock } from './kit';
 import { matchBar } from './hudfx';
+import type { Mate } from './squadui';
 import { teamColor, Board, ScoreRow } from './scoreboard';
 import { bank } from './bank';
 import { packOutfit, unpackOutfit, Outfit } from './catalog';
@@ -15,7 +16,7 @@ import { cleanTag, Tag } from './progression';
 import { createNametag } from './nametag';
 
 export type OnlineEnd = { winner: string; mode: ModeId; time: number; teamScore?: number[]; rows: ScoreRow[]; weaponKills: Record<string, number> };
-export type Hooks = { start(): void; respawn(x: number, z: number): void; health(hp: number, by: string): void; end(text: string, result?: OnlineEnd): void };
+export type Hooks = { start(): void; respawn(x: number, z: number): void; health(hp: number, by: string): void; kit(n: number, left: number): void; gift(g: { kind: string; n: number; weapon: string; mine: boolean; other: string }): void; coop(stat: string): void; end(text: string, result?: OnlineEnd): void };
 
 const ONLINE: ModeId[] = ['ffa', 'tdm', 'dom', 'ctf']; // la survie reste solo côté serveur
 const MAP = 'Base frontalière'; // seule map jouable en ligne
@@ -239,11 +240,13 @@ export class Online {
       this.render();
     }
     else if (type === 'respawn') { if (!this.active) { this.active = true; this.snap = null; this.hooks.start(); } this.hooks.respawn(d.x, d.z); }
+    else if (type === 'gift' && this.active) this.hooks.gift({ kind: d.kind, n: d.n, weapon: d.weapon, mine: !!d.mine, other: d.mine ? d.to : d.from });
+    else if (type === 'coop' && this.active) { if (['medGiven', 'ammoGiven', 'rescues', 'protects', 'covers'].includes(d.stat)) this.hooks.coop(d.stat); }
     else if (type === 'shot') { const r = this.remotes.get(d.from); if (r) r.flash = .1; }
     else if (type === 'snap' && this.active) {
       this.snap = d; const t = Date.now(); this.seq++;
       for (const p of d.players) {
-        if (p.id === this.me) { this.hooks.health(p.hp, 'Adversaire'); continue; }
+        if (p.id === this.me) { this.hooks.health(p.hp, 'Adversaire'); this.hooks.kit(p.med, p.heal); continue; }
         let r = this.remotes.get(p.id);
         if (!r) this.remotes.set(p.id, r = { e: this.pool.find(e => ![...this.remotes.values()].some(r => r.e === e))!, net: new Interpolation(), flash: 0 });
         r.net.push({ seq: this.seq, t, x: p.x, y: p.y, z: p.z, yaw: p.yaw });
@@ -276,13 +279,25 @@ export class Online {
   get myName(): string { return this.room?.members.find((m: any) => m.id === this.me)?.name ?? ''; }
   get allowThird() { return !!this.room?.tps; }
   fire(yaw: number, pitch: number, max: number, weapon: string) { this.net.send('action', { name: 'fire', yaw, pitch, max, weapon }); }
-  update(dt: number, s: { x: number; y: number; z: number; yaw: number; pitch: number; move: string; combat: string; weapon: string }, eye: THREE.Vector3) {
+  med(on: boolean) { this.net.send('action', { name: on ? 'med' : 'medx' }); }
+  give(to: string, kind: 'med' | 'ammo', n: number) { this.net.send('give', { to, kind, n }); }
+  private get mine() { return this.snap?.players.find((p: any) => p.id === this.me); }
+  get teamPlay() { return this.active && !!this.snap && this.snap.match.mode !== 'ffa'; }
+  mates(x: number, z: number): Mate[] {
+    if (!this.teamPlay) return [];
+    const me = this.mine; if (!me) return [];
+    return this.snap.players.filter((p: any) => p.id !== this.me && p.team === me.team).map((p: any) => ({
+      id: p.id, name: p.name, tag: this.tags.get(p.id) ?? cleanTag(null), ai: false, alive: p.alive, hp: p.hp, max: 100, dist: Math.hypot(p.x - x, p.z - z),
+      weapon: Math.max(0, weapons.findIndex(w => w.name === p.weapon)), meds: p.med, healing: p.heal > 0, ammoRatio: p.ratio, ammoSpace: p.space,
+    }));
+  }
+  update(dt: number, s: { x: number; y: number; z: number; yaw: number; pitch: number; move: string; combat: string; weapon: string; spare: number[] }, eye: THREE.Vector3) {
     if ((this.acc += dt) >= 1 / NET.hz) { this.acc = 0; this.net.send('state', s); }
     const out = { x: 0, y: 0, z: 0, yaw: 0 };
     for (const [id, r] of this.remotes) {
       const p = this.snap.players.find((p: any) => p.id === id);
       r.e.wear(this.outfits.get(id) ?? null);
-      if (p && r.net.sample(Date.now(), out)) r.e.puppet(out, p.alive, p.crouch, TEAM[p.team]?.color ?? 0xff3b30, (r.flash -= dt) > 0, dt, weapons.findIndex(w => w.name === p.weapon));
+      if (p && r.net.sample(Date.now(), out)) r.e.puppet(out, p.alive, p.crouch, TEAM[p.team]?.color ?? 0xff3b30, (r.flash -= dt) > 0, dt, weapons.findIndex(w => w.name === p.weapon), p.heal > 0);
       // grade, titre et pseudo au-dessus des autres joueurs
       let label = this.labels.get(id); if (!label) this.labels.set(id, label = createNametag(scene));
       if (p?.alive) { label.set(this.tags.get(id) ?? cleanTag(null), p.name); label.place(r.e.g.position.x, r.e.g.position.y + (p.crouch ? 2.05 : 2.65), r.e.g.position.z, eye, 45); } else label.hide();

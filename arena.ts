@@ -13,21 +13,29 @@ import { el, chip, avatar, clock } from './kit';
 import { matchBar } from './hudfx';
 import { previews } from './scenery';
 import { teamColor, Board } from './scoreboard';
+import { weapons } from './config';
+import { Medkits, giveKits, AmmoLedger, Threats, MED, SHARE } from './squad';
+import type { Mate } from './squadui';
 
 const $ = (id: string) => document.getElementById(id)!;
 const mat = (color: number, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, side: THREE.DoubleSide });
+// grade affiché des soldats alliés (identité de personnage, sans effet en jeu)
+const BOT_RANKS = [1, 3, 2, 5, 1, 4, 2, 6, 3, 1, 5];
 const color = (team: number) => TEAM[team]?.color ?? 0xbbbbbb;
 
 export class Arena {
   match: Match | null = null; cfg: Config | null = null;
   private bots = new Map<string, Enemy>(); private marks = new THREE.Group();
   private zoneM: THREE.Mesh[] = []; private flagM: THREE.Mesh[] = [];
+  private kits = new Map<string, Medkits>(); private ledger = new AmmoLedger(); private threats = new Threats();
+  // trousse donnée par le joueur et utilisée par un allié
+  onCoop = (_: Partial<Record<'medGiven' | 'rescues', number>>) => {};
   private board = Object.assign(document.body.appendChild(document.createElement('div')), { id: 'board' });
   constructor(private pool: Enemy[], private me: () => Vec & { alive: boolean }, private hurtMe: (d: number, from: Enemy) => void) { scene.add(this.marks); }
 
   load() {
     const m = this.match = new Match({ ...this.cfg! });
-    this.bots.clear(); this.marks.clear(); this.pool.forEach(e => e.retire());
+    this.bots.clear(); this.kits.clear(); this.ledger.reset(); this.threats.reset(); this.marks.clear(); this.pool.forEach(e => e.retire());
     m.fighters.slice(1).forEach((f, i) => this.bots.set(f.id, this.pool[i]));
     this.zoneM = m.cfg.mode !== 'dom' ? [] : m.zones.map(z => { const d = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 3, 24, 1, true), mat(0xbbbbbb, .25)); d.position.set(z.x, 1.5, z.z); this.marks.add(d); return d; });
     this.flagM = m.cfg.mode !== 'ctf' ? [] : m.flags.map(f => { const b = new THREE.Mesh(new THREE.BoxGeometry(1, .7, .1), mat(color(f.team))); this.marks.add(b); return b; });
@@ -45,7 +53,8 @@ export class Arena {
   private deploy(f: Fighter) {
     const e = this.bots.get(f.id)!, p = this.spawnPoint(f);
     e.deploy({ ...p, kind: e.type, order: this.match!.goal(f) ?? undefined, level: this.cfg!.mode === 'surv' ? Math.floor((this.match!.wave - 1) / 3) : 0 });
-    e.paint(color(f.team)); f.alive = true; Object.assign(f, p);
+    e.paint(color(f.team)); f.alive = true;
+    if (f.team === this.match!.fighters[0].team && this.match!.teams) { e.mind.spare = e.mind.c.mag * 3; const k = new Medkits(); k.reset(0); this.kits.set(f.id, k); } Object.assign(f, p);
     if (!this.match!.hostile(this.match!.fighters[0], f)) e.mind.memory = null; // un allié n'a rien à apprendre sur vous
   }
   hostile(e: Enemy) { const m = this.match!, f = this.fighterOf(e); return !!f && m.hostile(m.fighters[0], f); }
@@ -53,8 +62,34 @@ export class Arena {
   private fighterOf(e: Enemy) { for (const [id, b] of this.bots) if (b === e) return this.match!.get(id); }
   playerHit(e: Enemy, killed: boolean) {
     e.alertTo(this.me());
-    const v = this.fighterOf(e); if (v) this.match!.hit('p1', v.id);
-    if (killed) this.match!.kill(this.match!.fighters[0], this.fighterOf(e)!);
+    const v = this.fighterOf(e), m = this.match!; if (v) m.hit('p1', v.id);
+    const saved = killed && v ? this.threats.kill(v.id, 'p1', m.time, id => !!this.kits.get(id)?.healing) : { protect: false, cover: false };
+    if (killed) m.kill(m.fighters[0], v!);
+    return saved;
+  }
+  // ───── Escouade ─────
+  get teamPlay() { return !!this.match?.teams && this.match.fighters.some((f, i) => i > 0 && f.team === this.match!.fighters[0].team); }
+  mates(): Mate[] {
+    const m = this.match; if (!m || !this.teamPlay) return [];
+    const me = this.me();
+    return m.fighters.flatMap((f, i) => {
+      const e = this.bots.get(f.id); if (!i || !e || f.team !== m.fighters[0].team) return [];
+      const k = this.kits.get(f.id), b = e.mind, weapon = b.kind === 2 ? 2 : 0;
+      return [{ id: f.id, name: f.name, tag: { rank: BOT_RANKS[i % BOT_RANKS.length], title: 'rank', tier: 0 }, ai: true, alive: f.alive && !e.dead, hp: b.health.hp, max: b.health.max,
+        dist: Math.hypot(e.x - me.x, e.z - me.z), weapon, meds: k?.n ?? 0, healing: !!k?.healing,
+        ammoRatio: b.dry ? 0 : Math.min(1, b.spare / (b.c.mag * 3)), ammoSpace: Math.max(0, Math.floor((b.c.mag * 3 - b.spare) * weapons[weapon].mag / b.c.mag)) }];
+    });
+  }
+  private near(id: string) { const mate = this.mates().find(o => o.id === id); return mate && mate.alive && this.me().alive && mate.dist <= SHARE.range ? mate : undefined; }
+  giveKit(id: string, from: Medkits, n: number) { const k = this.kits.get(id); return this.near(id) && k ? giveKits(from, k, 'p1', id, n) : 0; }
+  // rounds : cartouches données par le joueur ; renvoie le nombre accepté et si le don était utile
+  giveAmmo(id: string, rounds: number) {
+    const mate = this.near(id), b = this.bots.get(id)?.mind; if (!mate || !b) return { n: 0, useful: false };
+    const n = Math.min(Math.floor(rounds), mate.ammoSpace); if (n <= 0) return { n: 0, useful: false };
+    const useful = this.ledger.give('p1', id, mate.ammoRatio, this.match!.time);
+    b.spare += n * b.c.mag / weapons[mate.weapon].mag;
+    if (b.dry) { b.dry = false; const got = Math.min(b.c.mag, b.spare); b.ammo = got; b.spare -= got; }
+    return { n, useful };
   }
   playerDied(by: string) { const m = this.match!; m.kill(m.fighters.find(f => f.name === by), m.fighters[0]); }
 
@@ -71,6 +106,15 @@ export class Arena {
     }
     for (const f of m.fighters.slice(1)) {
       const e = this.bots.get(f.id); if (!e) continue; // joueur humain : pas d'IA
+      const kit = this.kits.get(f.id);
+      if (kit && (!f.alive || e.dead)) kit.cancel();
+      else if (kit) {
+        // l'allié choisit son moment : blessé et hors du contact
+        if (e.mind.sees) kit.cancel(); else if (e.health.ratio < .55) kit.start(e.health.hp, e.health.max);
+        e.mind.healing = kit.healing;
+        const used = kit.tick(dt);
+        if (used) { e.health.heal(MED.heal); if (used.from === 'p1') this.onCoop({ medGiven: 1, rescues: used.rescue ? 1 : 0 }); }
+      }
       if (!f.alive) { if (f.respawn <= 0 && m.cfg.mode !== 'surv') this.deploy(f); else e.update(dt, new THREE.Vector3(), false, () => {}); continue; }
       // cible : l'adversaire visible le plus proche
       let t: Fighter | undefined, best = 1e9;
@@ -81,6 +125,7 @@ export class Arena {
         shot(); if (!d || !t) return;
         m.hit(f.id, t.id);
         if (t === me) return this.hurtMe(d, e);
+        if (t.team === me.team) this.threats.hit(f.id, t.id, m.time);
         const victim = this.bots.get(t.id); if (!victim) return; // validé plus tard par le serveur
         const r = applyDamage({ source: { name: f.name }, target: victim, amount: d, type: 'bullet', point: { x: f.x, y: 1.3, z: f.z } });
         if (r?.killed) m.kill(f, t);

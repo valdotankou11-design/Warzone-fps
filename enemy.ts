@@ -104,7 +104,7 @@ export class Enemy implements Damageable {
   lower(angle: number) { this.body.aim.rotation.x = angle; }
   wear(outfit: Outfit | null, mark = true) { this.body.dress(outfit, mark); }
   // avatar d'un joueur distant : aucune IA, positions fournies par le réseau
-  puppet(p: { x: number; y: number; z: number; yaw: number }, alive: boolean, crouch: boolean, color: number, firing: boolean, dt: number, weapon = -1) {
+  puppet(p: { x: number; y: number; z: number; yaw: number }, alive: boolean, crouch: boolean, color: number, firing: boolean, dt: number, weapon = -1, healing = false) {
     const yaw = p.yaw + Math.PI, dx = p.x - this.g.position.x, dz = p.z - this.g.position.z, k = Math.hypot(dx, dz) > 3 ? 0 : 1 / Math.max(dt, .001);
     if (!alive) { // chute visible puis disparition du corps
       if (!this.lived) { this.g.visible = false; return; }
@@ -114,7 +114,7 @@ export class Enemy implements Damageable {
     if (this.fall) { this.fall = 0; this.pose(); }
     this.lived = true; this.g.visible = true; this.g.position.set(p.x, p.y, p.z); this.g.rotation.set(0, yaw, 0); this.g.scale.set(1, 1, 1);
     this.body.hold(weapon);
-    animate(this.body, this.anim, { fwd: (dx * Math.sin(yaw) + dz * Math.cos(yaw)) * k, side: (dx * Math.cos(yaw) - dz * Math.sin(yaw)) * k, crouch, ready: true, reload: -1, kick: firing ? .07 : 0, flinch: 0, scan: false, air: p.y > .15 && Math.abs(p.y % .3) > .02 }, dt);
+    animate(this.body, this.anim, { fwd: (dx * Math.sin(yaw) + dz * Math.cos(yaw)) * k, side: (dx * Math.cos(yaw) - dz * Math.sin(yaw)) * k, crouch, ready: !healing, reload: healing ? this.anim.t % 1 : -1, kick: firing ? .07 : 0, flinch: 0, scan: false, air: p.y > .15 && Math.abs(p.y % .3) > .02 }, dt);
     this.aimFlash(); this.flash.visible = firing; if ((this.tagMesh.material as THREE.MeshBasicMaterial).color.getHex() !== color) this.paint(color);
   }
   update(dt: number, eye: THREE.Vector3, alive: boolean, shoot: (d: number) => void, mates = squad) {
@@ -131,7 +131,7 @@ export class Enemy implements Damageable {
     const calm = b.state === 'patrouille'; if (this.calm && !calm) this.startle = .35; this.calm = calm; // réaction à la détection
     this.reloadMax = b.reloading > 0 ? Math.max(this.reloadMax, b.reloading) : 0;
     this.g.scale.setScalar(this.commander ? 1.15 : 1);
-    animate(this.body, this.anim, { fwd: (dx * Math.sin(h) + dz * Math.cos(h)) * k, side: (dx * Math.cos(h) - dz * Math.sin(h)) * k, crouch: b.state === 'couverture' && !b.speed, ready: b.state === 'combat' || b.sees, reload: this.reloadMax ? 1 - b.reloading / this.reloadMax : -1, kick: this.kick, flinch: Math.max(this.flinch, this.startle * .3), scan: (b.state === 'alerte' || b.state === 'recherche') && !b.sees, air: false }, dt);
+    animate(this.body, this.anim, { fwd: (dx * Math.sin(h) + dz * Math.cos(h)) * k, side: (dx * Math.cos(h) - dz * Math.sin(h)) * k, crouch: b.healing || (b.state === 'couverture' && !b.speed), ready: !b.healing && (b.state === 'combat' || b.sees), reload: b.healing ? this.anim.t % 1 : this.reloadMax ? 1 - b.reloading / this.reloadMax : -1, kick: this.kick, flinch: Math.max(this.flinch, this.startle * .3), scan: (b.state === 'alerte' || b.state === 'recherche') && !b.sees, air: false }, dt);
     this.aimFlash(); this.flash.visible = this.kick > .05;
   }
 }
