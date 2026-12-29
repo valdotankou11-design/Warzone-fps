@@ -36,6 +36,7 @@ export type Effects = {
   nades?: number;      // grenades supplémentaires au départ
   heal?: number;       // variation des soins des trousses
   radar?: number;      // minicarte : ennemis visibles dans ce rayon (mètres)
+  slots?: number;      // emplacements d’armes supplémentaires
 };
 export type Item = { id: string; slot: Slot; name: string; desc: string; price: number; level: number; fx?: Effects };
 
@@ -104,10 +105,10 @@ export const ITEMS: Item[] = [
 
   item('back', 'none', 'Sans sac', 0, ''),
   item('back', 'hydration', 'Poche d’hydratation', 90, 'Sac plat avec tuyau.'),
-  item('back', 'assault', 'Sac d’assaut', 340, 'Deux compartiments et sangles de compression.', { reserve: .25, speed: -.02 }),
+  item('back', 'assault', 'Sac d’assaut', 340, 'Deux compartiments et sangles de compression.', { reserve: .25, speed: -.02, slots: 1 }),
   item('back', 'medic', 'Sac médical', 480, 'Croix d’identification, soins plus efficaces.', { heal: .5, speed: -.02 }, 2),
   item('back', 'radio', 'Sac radio', 520, 'Poste radio et longue antenne. Minicarte étendue (26 m).', { radar: 26, speed: -.03 }, 3),
-  item('back', 'raid', 'Sac de raid', 700, 'Grand volume, tapis roulé et poches latérales.', { reserve: .5, nades: 1, speed: -.05 }, 3),
+  item('back', 'raid', 'Sac de raid', 700, 'Grand volume, tapis roulé et poches latérales.', { reserve: .5, nades: 1, speed: -.05, slots: 1 }, 3),
 
   item('belt', 'none', 'Ceinture simple', 0, ''),
   item('belt', 'pouches', 'Pochettes de ceinture', 100, 'Rangement pour chargeurs.', { reserve: .15 }),
@@ -147,17 +148,17 @@ export function unpackOutfit(list: unknown): Outfit {
   return cleanOutfit(raw);
 }
 
-export type Stats = { armorStart: number; protect: number; speed: number; reserve: number; nades: number; heal: number; radar: number };
+export type Stats = { armorStart: number; protect: number; speed: number; reserve: number; nades: number; heal: number; radar: number; slots: number };
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 // cumul des effets, borné : aucun assemblage ne rend invincible ni trop rapide
 export function statsOf(o: Outfit): Stats {
-  const s: Stats = { armorStart: 0, protect: 0, speed: 0, reserve: 0, nades: 0, heal: 0, radar: 0 };
+  const s: Stats = { armorStart: 0, protect: 0, speed: 0, reserve: 0, nades: 0, heal: 0, radar: 0, slots: 0 };
   for (const slot of SLOT_IDS) {
     const fx = getItem(o[slot].id)?.fx; if (!fx) continue;
     s.armorStart += fx.armorStart ?? 0; s.protect += fx.protect ?? 0; s.speed += fx.speed ?? 0; s.reserve += fx.reserve ?? 0;
-    s.nades += fx.nades ?? 0; s.heal += fx.heal ?? 0; s.radar = Math.max(s.radar, fx.radar ?? 0);
+    s.nades += fx.nades ?? 0; s.heal += fx.heal ?? 0; s.radar = Math.max(s.radar, fx.radar ?? 0); s.slots += fx.slots ?? 0;
   }
-  return { armorStart: clamp(s.armorStart, -35, 25), protect: clamp(s.protect, 0, .1), speed: clamp(s.speed, -.12, .08), reserve: clamp(s.reserve, 0, .6), nades: clamp(s.nades, 0, 2), heal: clamp(s.heal, 0, .6), radar: s.radar };
+  return { armorStart: clamp(s.armorStart, -35, 25), protect: clamp(s.protect, 0, .1), speed: clamp(s.speed, -.12, .08), reserve: clamp(s.reserve, 0, .6), nades: clamp(s.nades, 0, 2), heal: clamp(s.heal, 0, .6), radar: s.radar, slots: clamp(s.slots, 0, 1) };
 }
 export function describeEffects(fx?: Effects): string[] {
   if (!fx) return [];
@@ -169,5 +170,6 @@ export function describeEffects(fx?: Effects): string[] {
   if (fx.nades) out.push(`Grenades +${fx.nades}`);
   if (fx.heal) out.push(`Soins des trousses ${pct(fx.heal)}`);
   if (fx.radar) out.push(`Détection minicarte ${fx.radar} m`);
+  if (fx.slots) out.push(`Emplacement d’arme +${fx.slots}`);
   return out;
 }

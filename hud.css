@@ -93,3 +93,8 @@ body #menu #mapgrid button.sel{border-color:#5fb4e8}
 body #menu #quit{background:#7a2a22;color:#fff;min-height:48px;padding:0 16px;width:auto}
 #mapgrid[hidden]{display:none}
 body #menu #maptoggle{width:auto;min-height:44px;margin-bottom:10px;padding:0 22px;background:#28301f;color:#d9c79a;border:1px solid #d9c79a66;font-size:18px}
+.loadout .mastery{font:400 11px/1.4 Barlow,sans-serif;color:#9aa4a6;margin-bottom:6px}.loadout .mastery b{font:700 16px "Saira Condensed",sans-serif;color:#e8c766}
+.loadout .mastery i{display:block;height:5px;background:#ffffff1c;margin:2px 0}.loadout .mastery em{display:block;height:100%;background:#5fb4e8}
+.loadout .where{font:400 12px Barlow,sans-serif;color:#d9c79a;margin:8px 0 0}
+.loadout .slots{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media (max-width:640px){.loadout .slots{grid-template-columns:repeat(2,minmax(0,1fr))}}

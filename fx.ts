@@ -1,3 +1,4 @@
+import { weapons } from './config';
 // Effets de combat : particules, débris et marques recyclés (aucun objet créé en plein combat)
 import * as THREE from 'three';
 import { scene } from './world';
@@ -111,7 +112,8 @@ export const fx = {
     shakePower = Math.max(shakePower, Math.max(0, 1 - eye.distanceTo(p) / 22));
   },
   trail(at: THREE.Vector3) { burst(soft, at, { n: 1, c0: 0xd8d8d0, v: .1, life: .5, s0: .08, s1: .3, a: .45 }); },
-  muzzle(cam: THREE.Camera, gun: number) {
+  muzzle(cam: THREE.Camera, id: number) {
+    const gun = weapons[id].like;
     cam.getWorldDirection(V); const at = cam.localToWorld(new THREE.Vector3(.17, -.13, gun === 1 ? -.8 : -1.15));
     burst(soft, at, { n: gun === 2 ? 4 : gun === 3 ? 5 : 1, c0: 0xc9c9c4, v: .25, up: .3, life: gun > 1 ? .8 : .4, s0: .03, s1: gun > 1 ? .3 : .12, a: .25, dir: V.clone() });
     if (gun === 3) burst(glow, at, { n: 7, c0: 0xffc050, c1: 0xff5000, v: 2, life: .15, s0: .03, s1: .01, dir: V.clone().multiplyScalar(3) });

@@ -1,7 +1,8 @@
 // Corps du soldat low-poly : tête, casque, gilet, poches, bras, mains, jambes articulées, variantes
 import * as THREE from 'three';
 import { merge, limb, solid, Part } from './parts';
-import { gunGeometry } from './gunmodels';
+import { gunGeometry, GUN_SPECS } from './gunmodels';
+import { weapons } from './config';
 import { outfitBody } from './outfit';
 import type { Outfit } from './catalog';
 
@@ -111,8 +112,8 @@ export function buildSoldier(type: number, variant: number, owner: object) {
     },
     // tenue personnalisée d'un joueur ; null : apparence standard du soldat
     dress(outfit: Outfit | null, mark = true) { if (outfit !== worn) { worn = outfit; apply(); } badge.visible = mark; },
-    hold(i: number) { if (i === weapon || i < 0) return; weapon = i; gun.geometry = gunGeometry(i); gun.position.z = i === 1 ? .6 : i === 2 ? .45 : .42; },
+    hold(i: number) { if (i === weapon || i < 0) return; weapon = i; gun.geometry = gunGeometry(i); const k = weapons[i].like; gun.position.z = k === 1 ? .6 : k === 2 ? .45 : .42; },
     armed(on: boolean) { gun.visible = on; },
-    muzzle: () => ({ z: gun.position.z + [.68, .22, .94, .72][weapon], y: gun.position.y + .04, x: gun.position.x }),
+    muzzle: () => ({ z: gun.position.z + -GUN_SPECS[weapon].muzzle[2] + .02, y: gun.position.y + .04, x: gun.position.x }),
   };
 }

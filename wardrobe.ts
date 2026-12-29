@@ -96,7 +96,7 @@ export function createWardrobe(renderer: THREE.WebGLRenderer, sfx: (name: 'buy' 
   function footer() {
     const f = el('div', 'foot'), s = statsOf(bank.wallet.outfit), i = getItem(picked)!;
     const stats = el('div', 'facts-row');
-    stats.append(chip(`Armure ${Math.min(PLAYER.maxArmor, PLAYER.startArmor + s.armorStart)}`, '', 'shield'), chip(`Vitesse ${Math.round((1 + s.speed) * 100)} %`, '', 'run'), chip(`Réserve ${Math.round((1 + s.reserve) * 100)} %`), chip(`Grenades ${2 + s.nades}`, '', 'nade'));
+    stats.append(chip(`Armure ${Math.min(PLAYER.maxArmor, PLAYER.startArmor + s.armorStart)}`, '', 'shield'), chip(`Vitesse ${Math.round((1 + s.speed) * 100)} %`, '', 'run'), chip(`Réserve ${Math.round((1 + s.reserve) * 100)} %`), chip(`Grenades ${2 + s.nades}`, '', 'nade'), chip(`Armes portées ${4 + s.slots}`));
     if (s.protect) stats.append(chip(`Protection ${Math.round(s.protect * 100)} %`));
     if (s.heal) stats.append(chip(`Soins +${Math.round(s.heal * 100)} %`, '', 'heal'));
     if (s.radar) stats.append(chip(`Détection ${s.radar} m`));

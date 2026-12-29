@@ -1,3 +1,4 @@
+import { weapons } from './config';
 // AudioManager : musique, ambiances et bruitages entièrement synthétisés (aucun fichier, aucune licence tierce).
 // Bus : général > musique / ambiance / armes / effets ; la voix passe par la synthèse vocale de l'appareil.
 import { settings } from './settings';
@@ -148,7 +149,7 @@ export class AudioManager {
   // détonation : claquement filtré, corps grave et écho lointain ; far atténue les tirs ennemis
   shot(weapon: number, far = 0) {
     if (!this.ready) return; const t = this.ctx!.currentTime, out = this.bus.gun, k = 1 / (1 + far * .09);
-    const [crack, body, len] = [[3200, 130, .13], [4200, 190, .09], [2600, 90, .32], [1800, 75, .4]][weapon] ?? [3200, 130, .13];
+    const [crack, body, len] = [[3200, 130, .13], [4200, 190, .09], [2600, 90, .32], [1800, 75, .4]][weapons[weapon]?.like ?? 0].map((n, i) => i < 2 ? n * (weapons[weapon]?.pitch ?? 1) : n);
     this.burst(out, t, .55 * k, len, far > 12 ? 1100 : crack); this.tone(out, body, t, .5 * k, len * .9, 'triangle', 40); this.burst(out, t + .05, .07 * k, len * 2.2, 600);
   }
   footstep(surface: Surface, loud: number) {

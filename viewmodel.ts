@@ -1,6 +1,7 @@
 // Vue subjective : arme tenue à deux mains, visée, tir, rechargement, changement d'arme. Présentation seule.
 import * as THREE from 'three';
 import { buildGun, V3 } from './gunmodels';
+import { weapons } from './config';
 import { merge, limb, solid, Part } from './parts';
 import { paint, shade } from './outfit';
 import { Outfit } from './catalog';
@@ -51,7 +52,7 @@ export type ViewState = { weapon: number; aiming: boolean; speed: number; sprint
 
 export function createViewmodel(cam: THREE.Camera) {
   const root = new THREE.Group(); cam.add(root);
-  const guns = [0, 1, 2, 3].map(i => { const g = buildGun(i); g.group.scale.setScalar(S); g.group.visible = false; root.add(g.group); return g; });
+  const guns = weapons.map((_, n) => n).map(i => { const g = buildGun(i); g.group.scale.setScalar(S); g.group.visible = false; root.add(g.group); return g; });
   const right = arm(1, false), left = arm(-1, true);
   // éclair de bouche : étoile additive
   const fire = new THREE.MeshBasicMaterial({ color: 0xffc45a, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -71,7 +72,7 @@ export function createViewmodel(cam: THREE.Camera) {
     reset() { kick = bob = sx = sy = jolt = aim = run = 0; since = 9; pending = false; for (const s of shells) s.m.visible = false; },
     sway(dx: number, dy: number) { sx = THREE.MathUtils.clamp(sx - dx * .0002, -.03, .03); sy = THREE.MathUtils.clamp(sy + dy * .0002, -.03, .03); },
     update(dt: number, v: ViewState) {
-      clock += dt; since += dt; kick = Math.max(0, kick - dt * (v.weapon === 0 ? 9 : 6)); jolt = Math.max(0, jolt - dt * 6);
+      clock += dt; since += dt; kick = Math.max(0, kick - dt * (weapons[v.weapon].auto ? 9 : 6)); jolt = Math.max(0, jolt - dt * 6);
       sx *= 1 - Math.min(1, dt * 8); sy *= 1 - Math.min(1, dt * 8); bob += dt * v.speed * 1.7;
       aim += ((v.aiming && v.reload < 0 && !v.swap ? 1 : 0) - aim) * Math.min(1, dt * 14);
       run += ((v.sprint ? 1 : 0) - run) * Math.min(1, dt * 9);
@@ -79,7 +80,8 @@ export function createViewmodel(cam: THREE.Camera) {
       if (v.weapon !== last) { shown = v.swap > .5 ? last : v.weapon; last = v.weapon; pending = false; since = 9; }
       if (v.swap <= .5) shown = v.weapon;
       const down = v.swap ? 1 - Math.abs(2 * v.swap - 1) : 0;
-      const i = shown, pose = POSE[i], gun = guns[i], spec = gun.spec;
+      // k : famille d'animation ; bolt : culasse ou pompe manœuvrée après chaque tir
+      const i = shown, k = weapons[i].like, pose = POSE[k], gun = guns[i], spec = gun.spec, bolt = i === 2 || i === 3;
       guns.forEach((g, n) => g.group.visible = n === i);
 
       const moving = Math.min(1, Math.max(0, v.speed - .5) / 4.5), steady = 1 - aim * .85;
@@ -92,21 +94,21 @@ export function createViewmodel(cam: THREE.Camera) {
         lerp(pose.hip[1], -spec.sightY * S) + (sy + by + breathe) * steady - down * .28 - jolt * .02 - run * .02 + reloading * .02,
         lerp(pose.hip[2], pose.ads) + kick * kick * pose.back * (1 - a * .4) + jolt * .025);
       gun.group.rotation.set(
-        kick * pose.lift * (1 - a * .8) - down * .9 + reloading * (i === 1 ? .35 : .18) + breathe * steady - run * .12,
+        kick * pose.lift * (1 - a * .8) - down * .9 + reloading * (k === 1 ? .35 : .18) + breathe * steady - run * .12,
         run * .75 + (1 - a) * .05 + sx * 1.5 * steady + reloading * .18,
-        reloading * (i === 3 ? -.45 : .42) + run * .22 + jolt * .08 - sx * 1.2 * steady);
+        reloading * (k === 3 ? -.45 : .42) + run * .22 + jolt * .08 - sx * 1.2 * steady);
 
       // pièces mobiles
       let slide = 0, lift = 0, hand = 0; const magOff = new THREE.Vector3(); let magIn = gun.spec.mag.length > 0;
-      if (i === 0) slide = kick * .05;
-      if (i === 1) slide = Math.max(kick * .045, p >= 0 ? .045 * (1 - span(p, .78, .84)) : 0);
+      if (k === 0 || i === 6) slide = kick * .05;
+      if (k === 1) slide = Math.max(kick * .045, p >= 0 ? .045 * (1 - span(p, .78, .84)) : 0);
       // pompe et culasse manœuvrées après le tir
-      const cycle = i === 3 ? span(since, .22, .36) - span(since, .44, .6) : i === 2 ? span(since, .3, .5) - span(since, .68, .88) : 0;
-      if (i === 3) slide = cycle * .09;
+      const cycle = !bolt ? 0 : i === 3 ? span(since, .22, .36) - span(since, .44, .6) : span(since, .3, .5) - span(since, .68, .88);
+      if (k === 3) slide = bolt ? cycle * .09 : kick * .03;
       if (i === 2) { slide = cycle * .07; lift = cycle; }
       loose.visible = false; let toLoose = 0;
       if (p >= 0) {
-        if (i === 3) { // une insertion par cartouche manquante
+        if (k === 3) { // une insertion par cartouche manquante
           const n = Math.max(1, v.need), q = span(p, .12, .82) * n, k = q - Math.floor(q);
           if (p > .12 && p < .82) { toLoose = 1 - span(k, .3, .75); loose.visible = k < .75; }
           slide = (span(p, .84, .9) - span(p, .92, .98)) * .09;
@@ -115,7 +117,7 @@ export function createViewmodel(cam: THREE.Camera) {
           magOff.set(-.02 * (out - back), -(out - back) * .26, (out - back) * .03);
           magIn = !(p > .34 && p < .48);
           hand = span(p, .06, .18) - span(p, .68, .8);
-          if (i === 0) slide = (span(p, .76, .83) - span(p, .84, .9)) * .09;
+          if (k === 0) slide = (span(p, .76, .83) - span(p, .84, .9)) * .09;
           if (i === 2) { slide = (span(p, .74, .82) - span(p, .86, .94)) * .07; lift = span(p, .7, .76) - span(p, .92, .98); }
         }
       }
@@ -127,10 +129,10 @@ export function createViewmodel(cam: THREE.Camera) {
       const boltHand = i === 2 ? Math.max(cycle, p >= 0 ? span(p, .68, .74) - span(p, .94, 1) : 0) : 0;
       const grip = at([0, -.045, .055], i);
       right.position.copy(grip).lerp(at([.075, .045, .08 + slide], i), boltHand); right.rotation.copy(gun.group.rotation);
-      const support = at([spec.support[0], spec.support[1], spec.support[2] + (i === 3 ? slide : 0)], i);
+      const support = at([spec.support[0], spec.support[1], spec.support[2] + (k === 3 ? slide : 0)], i);
       if (hand) support.lerp(at(spec.magAt, i).add(magOff), hand);
-      if (i === 0 && p >= 0) support.lerp(at([.05, .045, -.02 + slide], i), span(p, .72, .77) - span(p, .88, .95));
-      if (i === 3 && toLoose) { support.lerp(at([0, -.06, .03], i), 1 - toLoose * .6); }
+      if (k === 0 && p >= 0) support.lerp(at([.05, .045, -.02 + slide], i), span(p, .72, .77) - span(p, .88, .95));
+      if (k === 3 && toLoose) { support.lerp(at([0, -.06, .03], i), 1 - toLoose * .6); }
       if (loose.visible) { loose.position.copy(at([0, -.05 - toLoose * .14, -.05 + toLoose * .06], i)); loose.rotation.copy(gun.group.rotation); support.lerp(loose.position, .7); }
       left.position.copy(support); left.rotation.copy(gun.group.rotation);
       right.visible = left.visible = true;
@@ -139,7 +141,7 @@ export function createViewmodel(cam: THREE.Camera) {
       const delay = i === 3 ? .34 : i === 2 ? .48 : 0;
       if (pending && since >= delay) {
         pending = false; const s = shells[nextShell++ % shells.length];
-        s.m.geometry = i === 3 ? redGeo : shellGeo; s.m.position.copy(at(spec.eject, i)); s.v.set(.55 + Math.random() * .25, .5 + Math.random() * .2, .1); s.t = .45; s.m.visible = true;
+        s.m.geometry = k === 3 ? redGeo : shellGeo; s.m.position.copy(at(spec.eject, i)); s.v.set(.55 + Math.random() * .25, .5 + Math.random() * .2, .1); s.t = .45; s.m.visible = true;
       }
       for (const s of shells) {
         if (!s.m.visible) continue;
@@ -148,7 +150,7 @@ export function createViewmodel(cam: THREE.Camera) {
       }
       const muzzle = at(spec.muzzle, i);
       flash.position.copy(muzzle); light.position.copy(muzzle);
-      flash.visible = since < .06 && !v.swap; flash.rotation.z = Math.random() * 6; flash.scale.setScalar((i === 1 ? .6 : i === 3 ? 1.25 : .9) * (.8 + Math.random() * .4) * (1 - a * .5));
+      flash.visible = since < .06 && !v.swap; flash.rotation.z = Math.random() * 6; flash.scale.setScalar((k === 1 ? .6 : k === 3 ? 1.25 : .9) * (.8 + Math.random() * .4) * (1 - a * .5));
       light.intensity = flash.visible ? 3 : 0;
     },
     mount() { root.add(right, left); return this; },

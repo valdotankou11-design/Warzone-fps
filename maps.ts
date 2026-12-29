@@ -4,11 +4,12 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { scene, box, shape, G, collider, solids, boxes, baseMap } from './world';
 import { resetWorld } from './enemy';
 import { SPAWNS, MEDKITS, PICKUPS } from './config';
+import { WEAPON_SPOTS } from './weaponstock';
 
 export const MAP_NAMES = ['Base frontalière', 'Désert', 'Zone industrielle', 'Forêt'];
 type Map3 = { g: THREE.Group; solids: THREE.Mesh[]; boxes: THREE.Box3[]; bg: any; fog: THREE.Fog };
 // points de jeu à laisser libres : apparitions, soins, ramassages, zones, bases, ravitaillement
-const KEEP = [...SPAWNS, ...MEDKITS, ...PICKUPS, ...[[-18, -12], [0, 2], [23, -9], [23, -15], [23, -3], [28, -9], [-18, -5], [-13, -10], [-23, -10], [5, -3], [-5, 7], [5, 7], [-5, -3], [-8, 34], [8, 34], [-4, -36], [12, -36], [0, 34], [4, -36], [-3, 30]].map(([x, z]) => ({ x, z }))];
+const KEEP = [...SPAWNS, ...MEDKITS, ...PICKUPS, ...WEAPON_SPOTS.slice(1, 4).flat(), ...[[-18, -12], [0, 2], [23, -9], [23, -15], [23, -3], [28, -9], [-18, -5], [-13, -10], [-23, -10], [5, -3], [-5, 7], [5, 7], [-5, -3], [-8, 34], [8, 34], [-4, -36], [12, -36], [0, 34], [4, -36], [-3, 30]].map(([x, z]) => ({ x, z }))];
 let seed = 99; const r = (a: number, b: number) => a + (seed = seed * 16807 % 2147483647) / 2147483647 * (b - a);
 let g: THREE.Group, placed: number[][] = [];
 const clear = (x: number, z: number, w: number, d: number, m = 2) => !KEEP.some(p => Math.abs(p.x - x) < w / 2 + m && Math.abs(p.z - z) < d / 2 + m);

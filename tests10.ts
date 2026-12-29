@@ -9,7 +9,7 @@ const mem = () => { const m = new Map<string, string>(); let fail = false; retur
 assert.equal(new Set(ITEMS.map(i => i.id)).size, ITEMS.length);
 for (const s of SLOT_IDS) { assert.ok(itemsOf(s).length >= 3, s); assert.equal(getItem(DEFAULT_OUTFIT[s].id)!.price, 0, s); }
 // la tenue de départ ne change rien à l'équilibre d'origine
-assert.deepEqual(statsOf(DEFAULT_OUTFIT), { armorStart: 0, protect: 0, speed: 0, reserve: 0, nades: 0, heal: 0, radar: 0 });
+assert.deepEqual(statsOf(DEFAULT_OUTFIT), { armorStart: 0, protect: 0, speed: 0, reserve: 0, nades: 0, heal: 0, radar: 0, slots: 0 });
 // bornes : aucun cumul ne rend invincible
 for (const i of ITEMS.filter(i => i.fx)) { const s = statsOf({ ...cleanOutfit(null), [i.slot]: { id: i.id, finish: 'olive' } }); assert.ok(s.protect <= .1 && s.armorStart <= 25 && s.speed <= .08 && s.speed >= -.12); }
 

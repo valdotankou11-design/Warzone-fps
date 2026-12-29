@@ -14,7 +14,7 @@ import { career } from './career';
 import { cleanTag, Tag } from './progression';
 import { createNametag } from './nametag';
 
-export type OnlineEnd = { winner: string; mode: ModeId; time: number; teamScore?: number[]; rows: ScoreRow[] };
+export type OnlineEnd = { winner: string; mode: ModeId; time: number; teamScore?: number[]; rows: ScoreRow[]; weaponKills: Record<string, number> };
 export type Hooks = { start(): void; respawn(x: number, z: number): void; health(hp: number, by: string): void; end(text: string, result?: OnlineEnd): void };
 
 const ONLINE: ModeId[] = ['ffa', 'tdm', 'dom', 'ctf']; // la survie reste solo côté serveur
@@ -254,7 +254,7 @@ export class Online {
       if (d.match.mode === 'dom') d.match.zones.forEach((z: any) => mark(z.x, z.z, z.owner, 5, 3));
       if (d.match.mode === 'ctf') d.match.flags.forEach((f: any) => mark(f.x, f.z, f.team, .6, 4));
       if (d.match.state === 'FINISHED') {
-        const result: OnlineEnd = { winner: d.match.winner, mode: d.match.mode, time: d.match.time, teamScore: d.match.mode === 'ffa' ? undefined : d.match.teamScore, rows: this.rows() };
+        const result: OnlineEnd = { winner: d.match.winner, mode: d.match.mode, time: d.match.time, teamScore: d.match.mode === 'ffa' ? undefined : d.match.teamScore, rows: this.rows(), weaponKills: d.players.find((p: any) => p.id === this.me)?.wk ?? {} };
         this.active = false; this.marks.clear(); this.clearRemotes(); this.hooks.end(d.match.winner, result);
       }
     }

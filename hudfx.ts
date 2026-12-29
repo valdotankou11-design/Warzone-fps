@@ -44,7 +44,7 @@ export function combatHud(dt: number, s: HudState) {
   attr(cross, 'mode', s.scoped ? 'scope' : s.aiming ? 'ads' : reloading ? 'reload' : 'hip');
 
   if (gunShown !== s.weapon) {
-    html(box.querySelector('.gun span')!, icon('gun' + s.weapon)); box.querySelector('.gun em')!.textContent = w.name;
+    html(box.querySelector('.gun span')!, icon('gun' + w.like)); box.querySelector('.gun em')!.textContent = w.name;
     if (gunShown >= 0) box.animate?.([{ transform: 'translateY(8px)', opacity: .3 }, { transform: 'none', opacity: 1 }], { duration: 220, composite: 'add' });
     gunShown = s.weapon; wasReloading = false;
   }

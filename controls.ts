@@ -36,7 +36,7 @@ export function bindControls(canvas: HTMLElement, a: Actions) {
   addEventListener('keydown', e => {
     if (!locked()) return; e.preventDefault(); input.keys[e.code] = true; if (e.repeat) return;
     if (e.code === 'KeyR') a.reload(); if (e.code === 'KeyG') a.nade(); if (e.code === 'KeyE') a.interact(); if (e.code === 'KeyV') a.view();
-    const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code); if (n >= 0) a.select(n);
+    const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code); if (n >= 0) a.select(n);
   });
   addEventListener('keyup', e => input.keys[e.code] = false);
 }
