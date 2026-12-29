@@ -61,21 +61,12 @@ body #touch #fire{background:#8f241eaa;border:2px solid #ffb4a8aa}body #touch #f
 body:not([data-ui=play]):not([data-ui=map]) :is(#killmsg,#fxheal,#fxready,#fxads,#fxlow,#nadewarn){display:none!important}
 /* écran d'équipement */
 .loadout{display:grid;grid-template-columns:minmax(240px,1.3fr) minmax(200px,1fr);gap:14px;align-items:start}
-.loadout figure{margin:0;background:#141a12;border:1px solid var(--line,#d9c79a33);position:relative}
-.loadout figure img{display:block;width:100%;aspect-ratio:2/1;object-fit:contain;touch-action:pan-y;cursor:grab}
-.loadout figcaption{position:absolute;left:10px;top:8px;font:700 22px "Saira Condensed",sans-serif;color:var(--hl);pointer-events:none}
-.loadout figcaption small{display:block;font:400 12px Barlow,sans-serif;color:#9aa4a6}
 .loadout .stat{display:grid;grid-template-columns:92px 1fr 72px;gap:8px;align-items:center;font:400 12px Barlow,sans-serif;margin:5px 0}
 .loadout .stat i{height:5px;background:#ffffff1c}.loadout .stat i b{display:block;height:100%;background:var(--hl)}.loadout .stat span:last-child{text-align:right}
-.loadout .slots{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-body #menu .loadout .slots button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px;min-width:0}
-.loadout .slots img{width:100%;aspect-ratio:2/1;object-fit:contain}.loadout .slots small{font-size:11px;color:#9aa4a6}
 body #menu .loadout .slots button.sel{border:2px solid #5fb4e8}
 body #menu .loadout .equip{margin-top:10px;width:100%;text-align:center}
 .loadout .kit{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;font:400 13px Barlow,sans-serif}.loadout .kit span{display:flex;align-items:center;gap:6px;background:#1b2218e0;padding:8px 12px}.loadout .kit .ic{color:var(--hl)}
 body #menu .loadout .kit svg,body #menu .loadout .slots svg{fill:none;width:1.3em;height:1.3em}
-@media (max-width:640px){.loadout{grid-template-columns:1fr}.loadout .slots{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (orientation:landscape) and (max-height:520px){.loadout{grid-template-columns:1.1fr 1fr}.loadout .stat{margin:2px 0}}
 /* téléphone en paysage */
 @media (pointer:coarse){
 body #ammo{min-width:0;padding:3px 10px 6px;gap:0 8px;left:50%;right:auto;transform:translateX(-50%);bottom:6px;border-right:0;border-bottom:2px solid var(--hl)}
@@ -84,8 +75,6 @@ body #vit{width:136px;font-size:12px;padding:4px 8px}
 body #top{max-width:36vw;font-size:11px}#top span{min-width:0;padding:2px 6px}#top small{font-size:8px;letter-spacing:.5px}#top b{font-size:13px}
 #killmsg{top:60%}#killmsg b{font-size:15px}#killmsg .ic{width:22px;height:22px}}
 .dir{clip-path:polygon(0 72%,50% 0,100% 72%,90% 100%,50% 45%,10% 100%);height:28px}
-@media (orientation:landscape) and (max-height:520px){.loadout figure img{aspect-ratio:2.7/1}.loadout .slots img{aspect-ratio:3/1}}
-.loadout figcaption{position:static;padding:4px 10px 8px}
 #mapgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-width:520px;margin-bottom:12px}
 body #menu #mapgrid button{display:flex;flex-direction:column;align-items:flex-start;width:auto;min-width:0;padding:0 0 6px;background:#141a12;border:2px solid #d9c79a33;text-align:left}
 body #menu #mapgrid button.sel{border-color:#5fb4e8}
@@ -96,5 +85,27 @@ body #menu #maptoggle{width:auto;min-height:44px;margin-bottom:10px;padding:0 22
 .loadout .mastery{font:400 11px/1.4 Barlow,sans-serif;color:#9aa4a6;margin-bottom:6px}.loadout .mastery b{font:700 16px "Saira Condensed",sans-serif;color:#e8c766}
 .loadout .mastery i{display:block;height:5px;background:#ffffff1c;margin:2px 0}.loadout .mastery em{display:block;height:100%;background:#5fb4e8}
 .loadout .where{font:400 12px Barlow,sans-serif;color:#d9c79a;margin:8px 0 0}
-.loadout .slots{grid-template-columns:repeat(5,minmax(0,1fr))}
-@media (max-width:640px){.loadout .slots{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Armes : le modèle occupe toute la hauteur des caractéristiques ; les vignettes défilent sur une seule ligne */
+.page.ward .loadout,.loadout{touch-action:pan-x pan-y;grid-auto-rows:max-content}
+.loadout figure{margin:0;position:relative;align-self:stretch;overflow:hidden;background:#2a3325;border:1px solid var(--line,#d9c79a33);min-height:150px}
+.loadout figure img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;touch-action:pan-y;cursor:grab}
+.loadout figcaption{position:absolute;left:0;right:0;bottom:0;padding:18px 10px 6px;font:700 22px "Saira Condensed",sans-serif;color:var(--hl);background:linear-gradient(#0000,#0b0f0ae0);pointer-events:none}
+.loadout figcaption small{display:block;font:400 12px Barlow,sans-serif;color:#c9ccc0}
+.loadout .slots{grid-column:1/-1;display:flex;gap:8px;min-width:0;overflow-x:auto;overflow-y:hidden;padding-bottom:5px;scrollbar-width:thin;scrollbar-color:#d9c79a66 transparent;overscroll-behavior-x:contain;touch-action:pan-x pan-y}
+body #menu .loadout .slots button{flex:0 0 150px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px;min-width:0;white-space:nowrap}
+.loadout .slots img{width:100%;aspect-ratio:2/1;object-fit:contain}.loadout .slots small{font-size:11px;color:#9aa4a6}
+@media (max-width:640px){.loadout{grid-template-columns:minmax(0,1fr)}.loadout figure{aspect-ratio:2/1;min-height:0}}
+/* téléphone en paysage : tout le choix d'une arme tient sur un écran, description comprise */
+@media (orientation:landscape) and (max-height:520px){
+  .loadout{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:4px 10px}
+  .loadout figure{min-height:0}.loadout figcaption{font-size:17px;padding:12px 8px 3px}.loadout figcaption small{font-size:11px}
+  .loadout .stat{margin:0;font-size:11px;line-height:13px}
+  .loadout .mastery{font-size:10px;line-height:1.3;margin-bottom:2px}.loadout .mastery b{font-size:14px}.loadout .mastery i{height:4px}
+  body #menu .loadout .equip{margin-top:3px;min-height:30px;padding:2px}.loadout .where{margin-top:2px;font-size:11px}
+  body #menu .loadout .slots button{flex:0 0 auto;min-width:138px;flex-direction:row;justify-content:center;gap:6px;min-height:40px;padding:2px 4px!important}
+  .loadout .slots img{width:50px;flex:none}.loadout .slots small{display:none}
+  .loadout .desc{margin:0;font-size:12px;line-height:1.3}
+}
+/* petits téléphones : une dizaine de lignes plus serrées pour garder la description visible */
+@media (orientation:landscape) and (max-height:380px){.loadout{row-gap:3px}.loadout .stat{font-size:10px;line-height:11.5px}.loadout .mastery{font-size:9px}.loadout .mastery b{font-size:12px}body #menu .loadout .equip{min-height:26px}body #menu .loadout .tabs button{min-height:28px}body #menu .loadout .slots button{min-height:36px}}

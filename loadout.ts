@@ -21,17 +21,19 @@ export function buildLoadout(page: HTMLElement, renderer: THREE.WebGLRenderer, e
   const sun = new THREE.DirectionalLight(0xffe2b0, 2.2); sun.position.set(2, 3, 2); scene.add(sun);
   const cam = new THREE.PerspectiveCamera(30, 2, .05, 20);
   const models = weapons.map((_, i) => { const g = buildGun(i).group, pivot = new THREE.Group(); const k = weapons[i].like; g.position.z = [.16, .065, .27, .18][k]; g.position.y = [.04, -.02, -.01, .0][k]; pivot.add(g); pivot.visible = false; scene.add(pivot); return pivot; });
-  const dist = [1.65, .62, 2.15, 1.7, 1.55, 1.15, 2.25, 1.65, 2, .7];
+  const dist = [1.65, .75, 2.15, 1.7, 1.55, 1.15, 2.25, 1.65, 2, .88];
   // une image par rendu : la boucle principale reprend la main à l'image suivante
-  const shot = (i: number, yaw: number) => {
+  // ratio : largeur / hauteur de la zone à remplir ; la longueur de l'arme y garde toujours la même place
+  const shot = (i: number, yaw: number, ratio = 2) => {
     const c = renderer.domElement; cam.aspect = c.width / c.height; cam.updateProjectionMatrix();
-    const d = dist[i] * Math.max(1, 2 / cam.aspect);
+    const w = Math.min(c.width, c.height * ratio), h = w / ratio;
+    const wide = 1.07 * dist[i] * Math.max(1, .42 * ratio); // largeur visible voulue dans l'image recadrée
+    const d = wide / (2 * Math.tan(cam.fov * Math.PI / 360) * w / c.height);
     models.forEach((m, n) => { m.visible = n === i; }); models[i].rotation.y = yaw;
-    cam.position.set(0, d * .12, d); cam.lookAt(0, 0, 0); renderer.render(scene, cam);
-    // recadrage au format 2:1
-    const out = document.createElement('canvas'); out.width = 640; out.height = 320;
-    const w = Math.min(c.width, c.height * 2), h = w / 2;
-    out.getContext('2d')!.drawImage(c, (c.width - w) / 2, (c.height - h) / 2, w, h, 0, 0, 640, 320);
+    cam.position.set(0, d * .12, d); cam.lookAt(0, -.08 * wide / ratio, 0); 
+    renderer.render(scene, cam); // cadrage un peu haut : le nom de l’arme occupe le bas
+    const out = document.createElement('canvas'); out.width = 640; out.height = Math.round(640 / ratio);
+    out.getContext('2d')!.drawImage(c, (c.width - w) / 2, (c.height - h) / 2, w, h, 0, 0, out.width, out.height);
     return out.toDataURL('image/jpeg', .9);
   };
   const box = document.createElement('div'); box.className = 'loadout'; page.append(box);
@@ -49,12 +51,20 @@ export function buildLoadout(page: HTMLElement, renderer: THREE.WebGLRenderer, e
   ];
   const thumbs = weapons.map((_, i) => shot(i, -Math.PI / 2 + .25));
   const GROUPS: [string, string, (w: Weapon) => boolean][] = [['all', 'Toutes', () => true], ['base', 'De départ', w => weapons.indexOf(w) < BASE_WEAPONS], ['field', 'Sur le terrain', w => weapons.indexOf(w) >= BASE_WEAPONS]];
+  // le modèle est redessiné au format exact de sa zone (et à chaque changement de taille)
+  let zone = 2;
+  const redraw = () => { const img = box.querySelector<HTMLImageElement>('figure img'); if (img) img.src = shot(sel, yaw, zone); };
+  const watcher = new ResizeObserver(([e]) => {
+    const { width, height } = e.contentRect; if (!width || !height) return;
+    const next = width / height; if (Math.abs(next - zone) > .03) { zone = next; redraw(); }
+  });
   function draw() {
+    const scrolled = box.querySelector('.slots')?.scrollLeft ?? 0, down = box.scrollTop;
     const w = weapons[sel], on = startWeapon(), base = sel < BASE_WEAPONS, p = mastery.progress(w.name);
     const shows = (x: Weapon) => GROUPS.find(g => g[0] === group)![2](x);
     box.innerHTML = `<div class="tabs" role="tablist">${GROUPS.map(([id, t]) => `<button type="button" role="tab" data-g="${id}" aria-selected="${id === group}">${t}</button>`).join('')}</div>
       <figure><img alt="Modèle 3D : ${w.name}" draggable="false"><figcaption>${w.name}<small>${KIND[w.cat]} · ${w.ammo} · ${w.auto ? 'Automatique' : 'Coup par coup'} · glissez pour tourner</small></figcaption></figure>
-      <div><div class="mastery"><b>Maîtrise ${p.level} / ${MASTERY_MAX}</b><i><em style="width:${p.ratio * 100}%"></em></i><small>${p.next === null ? 'Niveau maximal' : `${num(p.xp - p.from)} / ${num(p.next - p.from)} vers le niveau ${p.level + 1}`} · ${mastery.kills(w.name)} éliminations · bonus de dégâts +${num(p.level * BONUS_PER_LEVEL * 100)} % (solo et campagne)</small></div>
+      <div class="info"><div class="mastery"><b>Maîtrise ${p.level} / ${MASTERY_MAX}</b><i><em style="width:${p.ratio * 100}%"></em></i><small>${p.next === null ? 'Niveau maximal' : `${num(p.xp - p.from)} / ${num(p.next - p.from)} vers le niveau ${p.level + 1}`} · ${mastery.kills(w.name)} éliminations · bonus de dégâts +${num(p.level * BONUS_PER_LEVEL * 100)} % (solo et campagne)</small></div>
       <div>${bars.map(([label, v, text]) => `<div class="stat"><span>${label}</span><i><b style="width:${Math.round(v(w) / max(v) * 100)}%"></b></i><span>${text(w)}</span></div>`).join('')}</div>
       ${base ? `<button type="button" class="equip">${on === sel ? 'Arme en main au départ' : 'Prendre en main au départ'}</button>` : '<p class="where">À trouver sur le terrain : bâtiments, dépôts et postes. Elle est perdue à la mort.</p>'}</div>
       <div class="slots">${weapons.map((x, i) => `<button type="button" data-i="${i}" class="${i === sel ? 'sel' : ''}" ${shows(x) ? '' : 'hidden'}><img alt="" src="${thumbs[i]}"><b>${x.name}</b><small>${i >= BASE_WEAPONS ? 'Terrain' : on === i ? 'En main' : 'De départ'} · M${mastery.level(x.name)}</small></button>`).join('')}</div>
@@ -62,12 +72,19 @@ export function buildLoadout(page: HTMLElement, renderer: THREE.WebGLRenderer, e
       <div class="kit"><span>${icon('gun0')}${CARRY_SLOTS} armes portées, +1 avec le sac d’assaut ou de raid</span><span>${icon('nade')}Grenades : 2 au départ</span><span>${icon('shield')}Armure : ${PLAYER.startArmor} / ${PLAYER.maxArmor}</span><span>${icon('heal')}Trousses à ramasser sur le terrain</span></div>
       <div class="missing"><span class="chip">${icon('lock')}Accessoires d’arme : indisponibles</span></div>`;
     box.querySelectorAll<HTMLButtonElement>('[data-g]').forEach(b => b.onclick = () => { group = b.dataset.g!; if (!shows(weapons[sel])) sel = weapons.findIndex(shows); draw(); });
-    const img = box.querySelector('figure img') as HTMLImageElement; img.src = shot(sel, yaw);
+    const img = box.querySelector('figure img') as HTMLImageElement; redraw();
+    watcher.disconnect(); watcher.observe(img.parentElement!);
+    // rangée des armes : défilement gardé d'un choix à l'autre, molette sur PC
+    const row = box.querySelector<HTMLElement>('.slots')!, chosen = row.querySelector<HTMLElement>('.sel')!;
+    box.scrollTop = down; row.scrollLeft = scrolled;
+    const reveal = () => { const a = chosen.getBoundingClientRect(), b = row.getBoundingClientRect(); if (!b.width) return; if (a.left < b.left) row.scrollLeft -= b.left - a.left + 8; else if (a.right > b.right) row.scrollLeft += a.right - b.right + 8; };
+    reveal();
+    row.addEventListener('wheel', e => { if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || row.scrollWidth <= row.clientWidth) return; e.preventDefault(); row.scrollLeft += e.deltaY; }, { passive: false });
     let x: number | null = null;
     img.onpointerdown = e => { x = e.clientX; img.setPointerCapture(e.pointerId); };
-    img.onpointermove = e => { if (x === null) return; yaw += (e.clientX - x) * .012; x = e.clientX; img.src = shot(sel, yaw); };
+    img.onpointermove = e => { if (x === null) return; yaw += (e.clientX - x) * .012; x = e.clientX; redraw(); };
     img.onpointerup = img.onpointercancel = () => x = null;
-    box.querySelectorAll<HTMLButtonElement>('.slots button').forEach((b, i) => b.onclick = () => { sel = i; yaw = -1.25; draw(); });
+    row.querySelectorAll<HTMLButtonElement>('button').forEach((b, i) => b.onclick = () => { sel = i; yaw = -1.25; draw(); });
     const equipButton = box.querySelector<HTMLButtonElement>('.equip');
     if (equipButton) equipButton.onclick = () => { try { localStorage.setItem(KEY, `${sel}`); toast(`${weapons[sel].name} sera en main au départ.`, 'ok'); } catch { toast('Impossible d’enregistrer le choix sur cet appareil.', 'bad'); } equip(sel); draw(); };
   }
