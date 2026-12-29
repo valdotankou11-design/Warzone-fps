@@ -5,6 +5,9 @@ import { Enemy, free } from './enemy';
 import { button } from './kit';
 import { buildSettings, leaveSettings } from './settings';
 import { bank } from './bank';
+import { career } from './career';
+import { emblem } from './badges';
+import { profilePanel } from './profilepanel';
 import type { Outfit } from './catalog';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -13,6 +16,7 @@ const svg = (d: string, box = '0 0 24 24') => `<svg viewBox="${box}" aria-hidden
 type Stats = { name: string; matches: number; wins: number; losses: number; kills: number; deaths: number };
 const stats: Stats = { name: 'Recrue', matches: 0, wins: 0, losses: 0, kills: 0, deaths: 0 };
 try { Object.assign(stats, JSON.parse(localStorage.getItem('eclipse-stats') ?? '{}')); } catch { /* stockage indisponible */ }
+export const playerName = () => stats.name;
 const save = () => { try { localStorage.setItem('eclipse-stats', JSON.stringify(stats)); } catch { /* ignore */ } };
 export function record(result: string, kills: number, deaths: number) {
   stats.matches++; stats.kills += kills; stats.deaths += deaths;
@@ -52,14 +56,16 @@ export function buildShell() {
   buildSettings(page('settings', 'Paramètres'));
   const prof = page('profile', 'Profil local');
   function profile() {
-    prof.innerHTML = '<p>Enregistré sur cet appareil. Les parties en ligne ne sont pas encore comptées.</p>';
+    prof.innerHTML = '<p>Enregistré sur cet appareil. Les statistiques ci-dessous ne comptent pas encore les parties en ligne (l’expérience et les titres, si).</p>';
     const name = Object.assign(document.createElement('input'), { value: stats.name, maxLength: 20, ariaLabel: 'Pseudo' });
-    name.onchange = () => { stats.name = name.value.trim() || 'Recrue'; save(); who.textContent = stats.name; };
+    name.onchange = () => { stats.name = name.value.trim() || 'Recrue'; save(); label(); panel.render(); };
     prof.prepend(header('Profil local'));
     const values = [['Matchs', stats.matches], ['Victoires', stats.wins], ['Défaites', stats.losses], ['Éliminations', stats.kills], ['Morts', stats.deaths], ['Ratio É/M', (stats.kills / Math.max(1, stats.deaths)).toFixed(2)]];
-    prof.append(name, h('dl', 'stats', values.map(([k, v]) => `<div><dd>${v}</dd><dt>${k}</dt></div>`).join('')));
+    panel.render(); prof.append(name, h('dl', 'stats', values.map(([k, v]) => `<div><dd>${v}</dd><dt>${k}</dt></div>`).join('')), panel.box);
   }
-  who.textContent = stats.name; who.onclick = () => open('profile');
+  const panel = profilePanel(playerName);
+  const label = () => { who.innerHTML = emblem(career.tag, 18); who.append(stats.name); };
+  label(); career.onChange(label); who.onclick = () => open('profile');
   const money = h('button', 'credits'); head.insertBefore(money, who); money.title = 'Portefeuille';
   const balance = () => { money.textContent = `${bank.wallet.credits.toLocaleString('fr-FR')} cr`; };
   money.onclick = () => { open('shop'); pageHook('shop', 'wallet'); }; bank.onChange(balance); balance();

@@ -46,6 +46,6 @@ bad.map.set(KEY, 'pas du json'); assert.equal(new Economy(bad).wallet.credits, S
 assert.equal(matchReward({ seconds: 600, kills: 0, assists: 0, objectives: 0, won: false }).total, 0);
 assert.equal(matchReward({ seconds: 20, kills: 9, assists: 0, objectives: 0, won: true }).total, 0);
 const lose = matchReward({ seconds: 300, kills: 8, assists: 2, objectives: 1, won: false }).total, win = matchReward({ seconds: 300, kills: 8, assists: 2, objectives: 1, won: true }).total;
-assert.ok(lose > 50 && win === lose + 80);
-assert.ok(matchReward({ seconds: 1e6, kills: 1e4, assists: 1e4, objectives: 1e4, won: true }).total <= 430);
+assert.ok(lose > 30 && lose < 60 && win === lose + 30);
+assert.ok(matchReward({ seconds: 1e6, kills: 1e4, assists: 1e4, objectives: 1e4, won: true }).total <= 157);
 console.log('Économie : OK');

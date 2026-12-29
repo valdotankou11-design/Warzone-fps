@@ -42,7 +42,10 @@ export class Economy {
   }
   private copy(): Wallet { return JSON.parse(JSON.stringify(this.wallet)); }
 
-  get level() { let n = 1; while (n < LEVELS.length && this.wallet.earned >= LEVELS[n]) n++; return n; }
+  // le niveau d'accès à la boutique peut venir de la carrière du joueur
+  private gate?: () => number;
+  useLevel(fn: () => number) { this.gate = fn; this.changed(); }
+  get level() { if (this.gate) return this.gate(); let n = 1; while (n < LEVELS.length && this.wallet.earned >= LEVELS[n]) n++; return n; }
   // progression dans le niveau courant ; next = null au niveau maximal
   get progress() { const n = this.level, from = LEVELS[n - 1], next = LEVELS[n] ?? null; return { level: n, from, next, ratio: next === null ? 1 : (this.wallet.earned - from) / (next - from) }; }
   owns(id: string) { return this.wallet.owned.includes(id); }
@@ -93,12 +96,13 @@ export type Played = { seconds: number; kills: number; assists: number; objectiv
 export function matchReward(p: Played): { total: number; lines: [string, number][] } {
   const actions = p.kills + p.assists + p.objectives;
   if (p.seconds < 45 || !actions) return { total: 0, lines: [] };
+  // barème volontairement modeste : un équipement se mérite sur plusieurs parties
   const lines: [string, number][] = [
-    ['Participation', Math.min(60, Math.round(p.seconds / 10))],
-    ['Éliminations', Math.min(150, p.kills * 6)],
-    ['Assistances', Math.min(40, p.assists * 3)],
-    ['Objectifs', Math.min(100, p.objectives * 20)],
-    [p.won ? 'Victoire' : 'Égalité', p.won ? 80 : p.draw ? 40 : 0],
+    ['Participation', Math.min(25, Math.round(p.seconds / 20))],
+    ['Éliminations', Math.min(50, p.kills * 2)],
+    ['Assistances', Math.min(12, p.assists)],
+    ['Objectifs', Math.min(40, p.objectives * 8)],
+    [p.won ? 'Victoire' : 'Égalité', p.won ? 30 : p.draw ? 12 : 0],
   ];
   const kept = lines.filter(l => l[1] > 0);
   return { total: kept.reduce((n, l) => n + l[1], 0), lines: kept };

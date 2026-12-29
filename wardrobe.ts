@@ -6,7 +6,8 @@ import { icon } from './icons';
 import { bank } from './bank';
 import { Stage, createStage, FOCUS_OF, Focus } from './stage';
 import { SLOTS, SLOT_IDS, Slot, Item, Outfit, FINISHES, ITEMS, getItem, getFinish, itemsOf, statsOf, describeEffects, cleanOutfit, DEFAULT_OUTFIT } from './catalog';
-import { LEVELS } from './economy';
+import { career } from './career';
+import { SHOP_GATE, RANKS } from './progression';
 import { PLAYER } from './config';
 
 type Mode = 'gear' | 'shop';
@@ -36,7 +37,7 @@ export function createWardrobe(renderer: THREE.WebGLRenderer, sfx: (name: 'buy' 
   }
   async function buy(i: Item) {
     const r0 = bank.state(i.id);
-    if (r0 === 'locked') return toast(`Débloqué au niveau ${i.level} : continuez à jouer.`, 'bad');
+    if (r0 === 'locked') return toast(`Débloqué au niveau ${SHOP_GATE[i.level]} : continuez à jouer.`, 'bad');
     if (bank.wallet.credits < i.price) { sfx('deny'); return toast(`Crédits insuffisants : il manque ${credits(i.price - bank.wallet.credits)}.`, 'bad'); }
     if (await confirmBox('Confirmer l’achat', `${i.name} pour ${credits(i.price)}. Solde après achat : ${credits(bank.wallet.credits - i.price)}.`, 'Acheter') === false) return;
     const r = bank.buy(i.id);
@@ -86,7 +87,7 @@ export function createWardrobe(renderer: THREE.WebGLRenderer, sfx: (name: 'buy' 
     const side = el('span', 'side');
     if (worn) side.append(chip('Équipé', 'ok', 'check'));
     else if (state === 'owned') side.append(chip('Possédé'));
-    else if (state === 'locked') side.append(chip(`Niveau ${i.level}`, 'bad', 'lock'), el('small', '', credits(i.price)));
+    else if (state === 'locked') side.append(chip(`Niveau ${SHOP_GATE[i.level]}`, 'bad', 'lock'), el('small', '', credits(i.price)));
     else side.append(el('strong', '', credits(i.price)), el('small', '', 'Disponible'));
     c.append(img, body, side);
     c.onclick = () => wear(i.slot, i.id, trial[i.slot].finish);
@@ -102,7 +103,7 @@ export function createWardrobe(renderer: THREE.WebGLRenderer, sfx: (name: 'buy' 
     const act = el('div', 'row');
     const finish = trial[i.slot].finish, state = bank.state(i.id);
     if (state !== 'owned') {
-      const b = button(state === 'locked' ? `Niveau ${i.level} requis` : `Acheter · ${credits(i.price)}`, () => buy(i), 'primary', state === 'locked' ? 'lock' : 'check');
+      const b = button(state === 'locked' ? `Niveau ${SHOP_GATE[i.level]} requis` : `Acheter · ${credits(i.price)}`, () => buy(i), 'primary', state === 'locked' ? 'lock' : 'check');
       b.disabled = state === 'locked'; b.dataset.act = 'buy'; act.append(b);
     }
     if (!bank.ownsFinish(finish)) { const fi = getFinish(finish)!, b = button(`Finition ${fi.name} · ${credits(fi.price)}`, () => buyFinish(finish), 'primary', 'check'); b.dataset.act = 'finish'; act.append(b); }
@@ -159,12 +160,12 @@ export function createWardrobe(renderer: THREE.WebGLRenderer, sfx: (name: 'buy' 
     items.scrollTop = scroll;
   }
   function wallet() {
-    const w = bank.wallet, p = bank.progress, box = el('div', 'wallet');
+    const w = bank.wallet, p = career.progress, box = el('div', 'wallet');
     const head = el('div', 'balance'); head.append(el('small', '', 'Solde WARZONE CREDITS'), el('b', '', credits(w.credits)), el('small', '', `Total gagné : ${credits(w.earned)}`));
     const bar = el('i', 'bar'), fill = el('b'); fill.style.width = `${Math.round(p.ratio * 100)}%`; bar.append(fill);
-    const next = ITEMS.filter(i => i.level === p.level + 1).map(i => i.name);
-    box.append(head, el('h3', '', `Niveau ${p.level}${p.next === null ? ' (maximum)' : ''}`), bar,
-      el('p', 'hint', p.next === null ? 'Tous les articles sont débloqués.' : `${credits(p.next - w.earned)} à gagner pour le niveau ${p.level + 1}${next.length ? ` : ${next.join(', ')}` : ''}.`));
+    const tier = bank.level + 1, next = ITEMS.filter(i => i.level === tier).map(i => i.name);
+    box.append(head, el('h3', '', `Niveau ${p.level} · ${RANKS[career.rank][0]}`), bar,
+      el('p', 'hint', next.length ? `Au niveau ${SHOP_GATE[tier]} : ${next.join(', ')}.` : 'Tous les articles sont accessibles.'));
     const table = (title: string, rows: typeof w.rewards, sign: string, empty: string) => {
       box.append(el('h3', '', title));
       if (!rows.length) return box.append(el('div', 'empty', empty));
@@ -174,7 +175,7 @@ export function createWardrobe(renderer: THREE.WebGLRenderer, sfx: (name: 'buy' 
     };
     table('Dernières récompenses', w.rewards, '+', 'Aucune récompense pour l’instant : jouez une partie ou une mission.');
     table('Achats', w.purchases, '−', 'Aucun achat.');
-    box.append(el('p', 'hint', `Niveaux atteints à ${LEVELS.slice(1).map(v => v.toLocaleString('fr-FR')).join(', ')} crédits gagnés. La sauvegarde reste sur cet appareil.`));
+    box.append(el('p', 'hint', 'Le niveau monte avec l’expérience de jeu. La sauvegarde reste sur cet appareil.'));
     return box;
   }
   // zone libre à gauche : glisser pour tourner, pincer ou molette pour zoomer

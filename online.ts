@@ -10,6 +10,9 @@ import { matchBar } from './hudfx';
 import { teamColor, Board, ScoreRow } from './scoreboard';
 import { bank } from './bank';
 import { packOutfit, unpackOutfit, Outfit } from './catalog';
+import { career } from './career';
+import { cleanTag, Tag } from './progression';
+import { createNametag } from './nametag';
 
 export type OnlineEnd = { winner: string; mode: ModeId; time: number; teamScore?: number[]; rows: ScoreRow[] };
 export type Hooks = { start(): void; respawn(x: number, z: number): void; health(hp: number, by: string): void; end(text: string, result?: OnlineEnd): void };
@@ -27,10 +30,11 @@ export class Online {
   private ws: WebSocket | null = null; private connected = false; private error = ''; private list: any[] | null = null; private timer = 0; private tab: 'browse' | 'create' | 'join' = 'browse';
   private form = { name: defaultName(), room: '', mode: 'ffa', limit: '8', duration: '5', protect: false, password: '', hidden: false, tps: false, code: '', joinPw: '', search: '' };
   private hostPw = ''; private hostOpen = false;
+  private tags = new Map<string, Tag>(); private labels = new Map<string, ReturnType<typeof createNametag>>(); private sentTag = '';
   private outfits = new Map<string, Outfit>(); private packs = new Map<string, string>();
 
   constructor(private net: NetworkManager, private pool: Enemy[], private hooks: Hooks) {
-    bank.onChange(() => this.sendOutfit());
+    bank.onChange(() => this.sendOutfit()); career.onChange(() => this.sendTag());
     scene.add(this.marks); this.box.id = 'online'; this.box.className = 'mp'; document.getElementById('modes')!.before(this.box);
     this.box.addEventListener('open', () => { if (!this.ws) this.connect(); });
     this.render();
@@ -64,7 +68,7 @@ export class Online {
 
   private quit() {
     this.active = false; this.room = null; this.marks.clear(); this.snap = null;
-    this.remotes.forEach(r => r.e.retire()); this.remotes.clear();
+    this.clearRemotes(); this.sentTag = '';
     if (!this.ws) clearInterval(this.timer);
   }
 
@@ -227,10 +231,10 @@ export class Online {
     else if (type === 'bye') { const playing = this.active; this.quit(); this.error = d.reason; toast(d.reason, 'bad'); this.render(); this.net.send('list', {}); if (playing) this.hooks.end(d.reason); }
     else if (type === 'room') {
       const first = !this.room; this.me = d.you; this.room = d.room; this.error = '';
-      for (const p of d.room.members) { const pack = String(p.outfit ?? ''); if (this.packs.get(p.id) !== pack) { this.packs.set(p.id, pack); this.outfits.set(p.id, unpackOutfit(p.outfit)); } }
-      if (first) this.sendOutfit();
+      for (const p of d.room.members) { const pack = String(p.outfit ?? ''); if (this.packs.get(p.id) !== pack) { this.packs.set(p.id, pack); this.outfits.set(p.id, unpackOutfit(p.outfit)); } this.tags.set(p.id, cleanTag(p.tag)); }
+      if (first) { this.sendOutfit(); this.sendTag(); }
       // le serveur a remis la room en attente en plein match : plus assez de joueurs
-      if (this.active && d.room.status === 'WAITING') { this.active = false; this.marks.clear(); this.remotes.forEach(r => r.e.retire()); this.remotes.clear(); this.hooks.end('Partie terminée : plus assez de joueurs.'); }
+      if (this.active && d.room.status === 'WAITING') { this.active = false; this.marks.clear(); this.clearRemotes(); this.hooks.end('Partie terminée : plus assez de joueurs.'); }
       if (first) toast(`Vous êtes dans la room ${d.room.name}.`, 'ok');
       this.render();
     }
@@ -244,17 +248,19 @@ export class Online {
         if (!r) this.remotes.set(p.id, r = { e: this.pool.find(e => ![...this.remotes.values()].some(r => r.e === e))!, net: new Interpolation(), flash: 0 });
         r.net.push({ seq: this.seq, t, x: p.x, y: p.y, z: p.z, yaw: p.yaw });
       }
-      for (const [id, r] of this.remotes) if (!d.players.some((p: any) => p.id === id)) { r.e.retire(); r.e.g.visible = false; this.remotes.delete(id); }
+      for (const [id, r] of this.remotes) if (!d.players.some((p: any) => p.id === id)) { r.e.retire(); r.e.g.visible = false; this.remotes.delete(id); this.labels.get(id)?.dispose(); this.labels.delete(id); }
       this.marks.clear();
       const mark = (x: number, z: number, team: number, rad: number, h: number) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, h, 20, 1, true), new THREE.MeshBasicMaterial({ color: TEAM[team]?.color ?? 0xbbbbbb, transparent: true, opacity: .3, side: THREE.DoubleSide })); m.position.set(x, h / 2, z); this.marks.add(m); };
       if (d.match.mode === 'dom') d.match.zones.forEach((z: any) => mark(z.x, z.z, z.owner, 5, 3));
       if (d.match.mode === 'ctf') d.match.flags.forEach((f: any) => mark(f.x, f.z, f.team, .6, 4));
       if (d.match.state === 'FINISHED') {
         const result: OnlineEnd = { winner: d.match.winner, mode: d.match.mode, time: d.match.time, teamScore: d.match.mode === 'ffa' ? undefined : d.match.teamScore, rows: this.rows() };
-        this.active = false; this.marks.clear(); this.remotes.forEach(r => r.e.retire()); this.remotes.clear(); this.hooks.end(d.match.winner, result);
+        this.active = false; this.marks.clear(); this.clearRemotes(); this.hooks.end(d.match.winner, result);
       }
     }
   }
+  private clearRemotes() { this.remotes.forEach(r => r.e.retire()); this.remotes.clear(); this.labels.forEach(l => l.dispose()); this.labels.clear(); }
+  private sendTag() { if (!this.room) return; const tag = career.tag, k = JSON.stringify(tag); if (k !== this.sentTag) { this.sentTag = k; this.net.send('tag', { tag }); } }
   private sendOutfit() { if (this.room) this.net.send('outfit', { list: packOutfit(bank.wallet.outfit) }); }
   private rows(): ScoreRow[] {
     const ffa = this.snap?.match.mode === 'ffa';
@@ -267,15 +273,19 @@ export class Online {
   }
   get mode() { return (this.snap?.match.mode ?? this.room?.mode ?? 'ffa') as ModeId; }
   get mapName() { return MAP; }
+  get myName(): string { return this.room?.members.find((m: any) => m.id === this.me)?.name ?? ''; }
   get allowThird() { return !!this.room?.tps; }
   fire(yaw: number, pitch: number, max: number, weapon: string) { this.net.send('action', { name: 'fire', yaw, pitch, max, weapon }); }
-  update(dt: number, s: { x: number; y: number; z: number; yaw: number; pitch: number; move: string; combat: string; weapon: string }) {
+  update(dt: number, s: { x: number; y: number; z: number; yaw: number; pitch: number; move: string; combat: string; weapon: string }, eye: THREE.Vector3) {
     if ((this.acc += dt) >= 1 / NET.hz) { this.acc = 0; this.net.send('state', s); }
     const out = { x: 0, y: 0, z: 0, yaw: 0 };
     for (const [id, r] of this.remotes) {
       const p = this.snap.players.find((p: any) => p.id === id);
       r.e.wear(this.outfits.get(id) ?? null);
       if (p && r.net.sample(Date.now(), out)) r.e.puppet(out, p.alive, p.crouch, TEAM[p.team]?.color ?? 0xff3b30, (r.flash -= dt) > 0, dt, weapons.findIndex(w => w.name === p.weapon));
+      // grade, titre et pseudo au-dessus des autres joueurs
+      let label = this.labels.get(id); if (!label) this.labels.set(id, label = createNametag(scene));
+      if (p?.alive) { label.set(this.tags.get(id) ?? cleanTag(null), p.name); label.place(r.e.g.position.x, r.e.g.position.y + (p.crouch ? 2.05 : 2.65), r.e.g.position.z, eye, 45); } else label.hide();
     }
   }
   hud() {

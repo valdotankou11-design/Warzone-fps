@@ -26,6 +26,12 @@ import { mapPreview, previews } from './scenery';
 import { showLoading, hideLoading, failLoading } from './loading';
 import { playIntro } from './intro';
 import { memory } from './tactics';
+import { career } from './career';
+import { createNametag } from './nametag';
+import { matchXp, RANKS, rankIndex } from './progression';
+import { Exploits, endingAdds, Adds, Ending } from './exploits';
+import { TIERS } from './titles';
+import { playerName } from './shell';
 import { grenadeAt } from './enemy';
 import { createPlayMenu } from './playmenu';
 import { openBoard, closeBoard, boardOpen, Board } from './scoreboard';
@@ -75,6 +81,7 @@ const resize = () => { const c = renderer.domElement, w = c.clientWidth || inner
 resize();
 const view = createViewmodel(cam);
 const tps = createThirdPerson(); let third = false;
+const myTag = createNametag(scene);
 // en ligne, la vue extérieure dépend du réglage choisi par l'hôte
 const thirdAllowed = () => !online.active || online.allowThird;
 function toggleView() {
@@ -125,9 +132,17 @@ const player: Damageable = {
     if (r.killed) die(e.source); else state.to('TAKING_DAMAGE');
   },
 };
+const exploits = new Exploits();
+// compteurs d'exploits : un titre gagné est annoncé et enregistré tout de suite
+function tally(adds: Adds) {
+  const won = career.count(adds);
+  for (const u of won) toast(`Titre obtenu : ${u.name} (${TIERS[u.tier - 1].name})`, 'ok');
+  if (won.length) career.save();
+}
 function die(source: Source) {
   const name = source === player ? 'votre propre grenade' : source.weapon ? `${source.name} (${source.weapon})` : source.name;
   if (!death.die(name)) return;
+  exploits.death(source === player ? null : arena.match ? source.name : source);
   arena.match && arena.playerDied(source.name);
   deathSpot = { x: pos.x, z: pos.z }; fall = 0; vy = 0;
   clearInput(); guns.reloading = 0; guns.switching = 0;
@@ -186,7 +201,7 @@ const online = new Online(net, enemies, {
   start() {
     gameId = `net-${Date.now()}`; closeResults(); closeBoard(); maps.use(0); arena.cfg = null; arena.stop(); sites.show(''); mission = null; over = false; started = true; running = selected; entered = false;
     state.reset(); respawner.reset(); death.reset(); death.maxDeaths = Infinity; field.load([]); document.body.classList.remove('pause-sub'); openPage(''); $('msg').textContent = '';
-    toast('La partie commence : entrez dans la partie.', 'ok');
+    exploits.reset(); toast('La partie commence : entrez dans la partie.', 'ok');
   },
   respawn(x, z) { if (!state.canAct) { state.reset(); respawner.reset(); } place({ x, z }); },
   health(hp, by) { if (!state.canAct) return; if (hp < health.hp) feedback.hit({ x: pos.x, y: 1.3, z: pos.z }, health.hp - hp, 0); health.reset(); health.damage(100 - hp); if (hp <= 0) die({ name: by }); },
@@ -197,7 +212,9 @@ const online = new Online(net, enemies, {
     const won = !draw && (me?.team === undefined ? result.winner === `${me?.name} gagne` : result.winner === `Équipe ${['BLEUE', 'ROUGE'][me.team]} gagne`);
     const objectives = me ? Math.max(0, Math.round(((me.score ?? 0) - me.kills * 100 - (me.assists ?? 0) * 50) / 200)) : 0;
     finale = won ? 'victory' : draw ? null : 'defeat';
-    const facts = payout(gameId, `En ligne · ${MODES[result.mode].name}`, { seconds: result.time, kills: me?.kills ?? 0, assists: me?.assists ?? 0, objectives, won, draw });
+    const facts = payout(gameId, `En ligne · ${MODES[result.mode].name}`, { seconds: result.time, kills: me?.kills ?? 0, assists: me?.assists ?? 0, objectives, won, draw },
+      { deaths: me?.deaths ?? 0, assists: me?.assists ?? 0, objectives, captures: result.mode === 'dom' || result.mode === 'ctf' ? objectives : 0 });
+    tally({ kills: me?.kills ?? 0 });
     showResults({
       facts, outcome: draw ? 'draw' : won ? 'win' : 'lose', title: draw ? 'ÉGALITÉ' : won ? 'VICTOIRE' : 'DÉFAITE', mode: MODES[result.mode].name, map: online.mapName, duration: clock(result.time),
       winner: draw ? 'Aucun vainqueur' : result.winner.replace(/ gagne$/, ' remporte la partie'), teamScore: result.teamScore, rows: result.rows,
@@ -213,15 +230,27 @@ const bridge = {
 };
 // crédits de fin de partie : une seule fois par partie, rien pour un abandon
 let gameId = '';
-function payout(key: string, label: string, played: Played, bonus: [string, number][] = []): [string, string][] {
+function payout(key: string, label: string, played: Played, end: Omit<Ending, 'participated' | 'won' | 'kills'>, bonus: [string, number][] = [], xpBonus: [string, number][] = []): [string, string][] {
   const r = matchReward(played), lines = [...r.lines, ...bonus], total = lines.reduce((n, l) => n + l[1], 0);
-  const level = bank.level, got = bank.award(total, label, key);
-  if (!got) return [['Crédits gagnés', total ? 'Non enregistrés' : 'Aucun (participation insuffisante)']];
-  if (bank.level > level) toast(`Niveau ${bank.level} atteint : nouveaux articles en boutique.`, 'ok');
-  return [...lines.map(([k, v]): [string, string] => [`Crédits · ${k}`, `+${v}`]), ['Crédits gagnés', `+${got} (solde ${bank.wallet.credits})`]];
+  const got = bank.award(total, label, key), facts: [string, string][] = [];
+  if (got) facts.push(...lines.map(([k, v]): [string, string] => [`Crédits · ${k}`, `+${v}`]), ['Crédits gagnés', `+${got} (solde ${bank.wallet.credits})`]);
+  else facts.push(['Crédits gagnés', total ? 'Non enregistrés' : 'Aucun (participation insuffisante)']);
+  const base = matchXp(played), xpLines = base.length || xpBonus.length ? [...base, ...xpBonus] : [];
+  tally(endingAdds({ ...end, participated: base.length > 0 || xpBonus.length > 0, won: played.won, kills: played.kills }));
+  const before = career.level, shop = bank.level, gain = career.gain(xpLines.reduce((n, l) => n + l[1], 0), key);
+  if (gain.xp) facts.push(...xpLines.map(([k, v]): [string, string] => [`XP · ${k}`, `+${v}`]), ['Expérience', `+${gain.xp} XP · niveau ${career.level}`]);
+  if (gain.levels.length) {
+    const promoted = rankIndex(career.level) > rankIndex(before), prize = gain.levels.length * 40 + (promoted ? 150 : 0);
+    const paid = bank.award(prize, promoted ? 'Montée en grade' : 'Montée de niveau', `${key}-lvl`);
+    facts.push(['Niveau atteint', `${career.level}${paid ? ` · +${paid} crédits` : ''}`]);
+    toast(promoted ? `Nouveau grade : ${RANKS[career.rank][0]}` : `Niveau ${career.level} atteint`, 'ok');
+    if (bank.level > shop) toast('Nouveaux articles disponibles en boutique.', 'ok');
+  }
+  career.save();
+  return facts;
 }
 function reset() {
-  memory.reset(); // chaque partie repart sans souvenirs
+  memory.reset(); exploits.reset(); // chaque partie repart sans souvenirs
   gameId = `solo-${Date.now()}`; time = ending = 0; over = false; started = true; deathSpot = undefined; running = selected; mission = null;
   state.reset(); respawner.reset(); death.reset(); healing.reset(); supplies.reset(); score.newMission(); objectiveHud.clear();
   for (const g of grenades) g.m.removeFromParent(); grenades.length = 0; fx.clear();
@@ -248,6 +277,7 @@ function damage(e: Enemy, d: number, type: DamageType, point: Point, multiplier 
   if (!r?.killed) return;
   setTimeout(() => fx.dust(e.x, e.z, true), 550);
   const head = multiplier > 1;
+  tally(exploits.kill({ weapon, head, grenade: type === 'grenade', dist: Math.hypot(e.x - pos.x, e.z - pos.z), commander: e.commander, hp: state.canAct ? health.hp : 0, victim: arena.match ? arena.nameOf(e) : e }));
   confirmHit(head, true); confirmKill(`${e.commander ? 'Commandant' : e.name} · ${weapon}`, head);
   events.emit('enemy-killed', { kind: e.kind, weapon, head, commander: e.commander, team: 'alpha' });
   feed(`Vous éliminez ${e.commander ? 'Commandant' : e.kind} (${weapon}${head ? ', tête' : ''})`);
@@ -285,11 +315,18 @@ function end(title: string) {
   const home = () => { started = over = false; running = ''; $('msg').textContent = ''; showMenu(); };
   const lobby = () => { home(); if (arena.cfg) arena.prepare(); openPage('play'); };
   const name = match ? MODES[match.cfg.mode].name : mission ? mission.mission.name : 'Match à mort';
-  const bonus2: [string, number][] = mission && mission.status === 'COMPLETED' ? [['Mission accomplie', rewards.profile.completed.includes(`paid-${mission.mission.id}`) ? 40 : 150]] : [];
+  const done = mission?.status === 'COMPLETED', again = !!mission && rewards.profile.completed.includes(`paid-${mission.mission.id}`);
+  const bonus2: [string, number][] = done ? [['Mission accomplie', again ? 15 : 80]] : [];
+  const xp2: [string, number][] = done ? [['Opération réussie', again ? 100 : 400]] : [];
+  const mode = match?.cfg.mode;
   facts.push(...payout(gameId, `${name} · ${outcome === 'win' ? 'victoire' : outcome === 'draw' ? 'égalité' : 'défaite'}`, {
     seconds: match ? match.time : mission ? mission.time : time, kills: mine ? mine.kills : score.kills, assists: mine ? mine.assists : 0,
     objectives: match ? match.myObjectives() : mission ? mission.index + score.objectives : 0, won: outcome === 'win', draw: outcome === 'draw',
-  }, bonus2));
+  }, {
+    deaths: mine ? mine.deaths : death.deaths, assists: mine ? mine.assists : 0, objectives: match ? match.myObjectives() : mission ? mission.index : 0,
+    captures: mode === 'dom' || mode === 'ctf' ? match!.myObjectives() : 0, waves: mode === 'surv' ? match!.myObjectives() : 0, survival: mode === 'surv',
+    operation: !!mission && done, secondaries: mission ? mission.mission.secondary.filter(s => mission!.state(s) === 'ok').length : 0,
+  }, bonus2, xp2));
   if (mission?.status === 'COMPLETED') rewards.paid(mission.mission.id);
   const result: Result = {
     outcome, title: outcome === 'win' ? 'VICTOIRE' : outcome === 'lose' ? 'DÉFAITE' : winner,
@@ -311,11 +348,13 @@ function endStory(won: boolean) {
   const st = campaign.stats, seconds = st.time, first = won && !rewards.profile.completed.includes(`paid-${CAMPAIGN_ID}`);
   const reached = won ? GOALS.length : st.index, secondary = BONUS.map(([id, title]): [string, boolean] => [title, id === 'alive' ? won && st.alive : st[id]]);
   campaign.stop(); audio.hush(); finale = won ? 'victory' : 'defeat'; record(won ? 'COMPLETED' : 'FAILED', score.kills, death.deaths);
-  const bonusCredits: [string, number][] = won ? [['Mission accomplie', first ? 400 : 60], ...secondary.filter(x => x[1]).map((x): [string, number] => [x[0], first ? 60 : 15])] : [];
+  const bonusCredits: [string, number][] = won ? [['Mission accomplie', first ? 200 : 25], ...secondary.filter(x => x[1]).map((x): [string, number] => [x[0], first ? 30 : 5])] : [];
+  const xp: [string, number][] = won ? [['Mission de campagne', first ? 600 : 150], ...secondary.filter(x => x[1]).map((x): [string, number] => [x[0], first ? 80 : 20])] : [];
   const facts: [string, string][] = [
     ...GOALS.map(([, title], i): [string, string] => [title, i < reached ? 'Accompli' : 'Manqué']),
     ...secondary.map(([title, ok]): [string, string] => [`Bonus : ${title}`, ok ? 'Réussi' : 'Manqué']),
-    ...payout(gameId, `Campagne · Silent Entry · ${won ? 'victoire' : 'échec'}`, { seconds, kills: score.kills, assists: 0, objectives: reached, won, draw: false }, bonusCredits),
+    ...payout(gameId, `Campagne · Silent Entry · ${won ? 'victoire' : 'échec'}`, { seconds, kills: score.kills, assists: 0, objectives: reached, won, draw: false },
+      { deaths: death.deaths, objectives: reached, campaign: true, secondaries: secondary.filter(x => x[1]).length, ghost: st.alive && st.power }, bonusCredits, xp),
   ];
   if (won) {
     if (first && bank.gift('face.balaclava')) facts.push(['Déblocage', 'Cagoule (inventaire)']);
@@ -337,6 +376,7 @@ function endStory(won: boolean) {
 // abandon de la partie en cours (confirmé depuis le menu pause)
 function abandon() {
   if (online.active) online.leave();
+  career.save();
   arena.stop(); campaign.stop(); arena.cfg = null; sites.show(''); mission = null; started = over = false; running = ''; objectiveHud.clear(); closeBoard();
   for (const g of grenades) g.m.removeFromParent(); grenades.length = 0;
   document.body.classList.remove('pause-sub', 'dead'); openPage(''); $('msg').textContent = 'Partie abandonnée'; showMenu();
@@ -541,7 +581,7 @@ function hud(dt: number) {
 }
 function update(dt: number) {
   // pendant une cinématique ou une lecture, le monde de jeu est figé
-  if (campaign.busy) { campaign.update(dt); cam.children.forEach(c => c.visible = false); tps.hide(); third = false; $('scope').style.display = 'none'; return; }
+  if (campaign.busy) { campaign.update(dt); cam.children.forEach(c => c.visible = false); tps.hide(); myTag.hide(); third = false; $('scope').style.display = 'none'; return; }
   time += dt; guns.tick(dt); state.tick(dt); respawner.tick(dt); healing.tick(dt); supplies.tick(dt, pos.x, pos.z, state.canAct ? owner : undefined);
   if (ending > 0 && (ending -= dt) <= 0) return end('DÉFAITE');
   const alive = state.canAct, k = input.keys, crouch = k.KeyC || k.ControlLeft;
@@ -580,11 +620,12 @@ function update(dt: number) {
     const pace = moving ? (crouch ? 2.5 : sprint ? 8 : 5) / Math.max(1, Math.hypot(f, r)) : 0;
     tps.update(dt, { x: pos.x, y, z: pos.z, alive, crouch: !!crouch, aiming: input.aiming, fwd: f * pace, side: -r * pace, reload: guns.reloading > 0 ? 1 - guns.reloading / guns.w.rel : -1, weapon: guns.i }, cam);
   } else tps.hide();
+  if (third && state.canAct) { myTag.set(career.tag, (online.active && online.myName) || playerName()); myTag.place(pos.x, y + 2.3, pos.z, tps.cam.position, 30, .8); } else myTag.hide();
   animateProps(time); updateMedkits(time); updatePickups(time); if (moving && sprint && y < .1 && (stepDust -= dt) <= 0) { stepDust = .22; fx.dust(pos.x, pos.z); }
   fx.update(dt, third ? tps.cam : cam, renderer.domElement.height, health.hp);
   cam.updateMatrixWorld();
   memory.tick(dt);
-  if (online.active) online.update(dt, { x: pos.x, y, z: pos.z, yaw: cam.rotation.y, pitch: cam.rotation.x, move: local.move, combat: local.combat, weapon: guns.w.name });
+  if (online.active) online.update(dt, { x: pos.x, y, z: pos.z, yaw: cam.rotation.y, pitch: cam.rotation.x, move: local.move, combat: local.combat, weapon: guns.w.name }, third ? tps.cam.position : cam.position);
   else if (arena.match) { arena.update(dt, () => audio.shot(0, 25)); if (arena.match.state === 'FINISHED') return end(''); }
   else for (const e of enemies) e.update(dt, cam.position, state.canAct, d => { audio.shot(0, Math.hypot(e.x - pos.x, e.z - pos.z)); fought = 0;
       const from = new THREE.Vector3(e.x, 1.35, e.z), to = cam.position.clone(); if (!d) { to.x += Math.random() * 3 - 1.5; to.y -= Math.random(); to.z += Math.random() * 3 - 1.5; } fx.tracer(from, to);
@@ -603,7 +644,9 @@ function update(dt: number) {
     const at = n.m.position;
     fx.explosion(at, maps.current === 0 && (Math.abs(at.x) < 4 || Math.abs(at.z) < 3), cam.position);
     for (const e of field.active) if (!e.dead && e.g.position.distanceTo(at) < 6) fx.dust(e.g.position.x, e.g.position.z);
+    exploits.blast(true);
     for (const e of field.active) if (e.g.position.distanceTo(at) < 6) damage(e, 120, 'grenade', at, 1, 'Grenade');
+    exploits.blast(false);
     field.blast(at.x, at.z, 200, 'Grenade');
     if (cam.position.distanceTo(at) < 5) hurt(player, 60, 'grenade', at);
     sound(90, .6); sound(45, 1); sound(600, .07); noise(n.m.position.x, n.m.position.z, 45); n.m.removeFromParent(); grenades.splice(i, 1);
@@ -658,7 +701,7 @@ renderer.setAnimationLoop((now: number) => {
   if (hd !== settings.hd) { hd = settings.hd; renderer.setPixelRatio(hd ? Math.min(devicePixelRatio, touch ? 1.35 : 1.75) : 1); resize(); }
   // décor du menu tant qu'aucune partie n'est en cours ; en pause, on garde la vue du joueur
   const idle = !input.playing && (!started || over);
-  stage.show(idle); cam.visible = !idle; if (idle) tps.hide();
+  stage.show(idle); cam.visible = !idle; if (idle) { tps.hide(); myTag.hide(); }
   soundscape();
   updateUI({ playing: input.playing, started, over, canAct: state.canAct, respawning: state.state === 'RESPAWNING' });
   const ui = document.body.dataset.ui ?? '';
