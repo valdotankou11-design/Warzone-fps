@@ -25,7 +25,7 @@ body[data-ui=map] #map{left:50%;top:50%;right:auto;margin:0;transform:translate(
 #top{left:50%;right:auto;transform:translateX(-50%);top:8px;font-size:12px}#obj{width:180px;top:8px;left:10px;margin-top:env(safe-area-inset-top)}
 #vit{width:130px;left:10px;top:62px}#ammo{font-size:16px;padding:5px 12px}#board{display:none!important}#feed{right:auto;left:50%;top:44px;transform:translateX(-50%)}
 #touch>div{width:52px;height:52px}
-#touch #joy{width:112px;height:112px;left:calc(20px + env(safe-area-inset-left));bottom:14px}#touch #run{left:24px;bottom:128px}#touch #fire2{left:150px;top:52%;width:56px;height:56px}
+#touch #joy{width:112px;height:112px;left:calc(20px + env(safe-area-inset-left));bottom:clamp(16px,100dvh - 344px,34px)}#touch #run{left:24px;bottom:clamp(132px,100dvh - 228px,150px)}#touch #fire2{left:150px;top:46%;width:56px;height:56px}
 #touch #fire{width:80px;height:80px;right:64px;bottom:36px}#touch #jump{right:10px;bottom:112px}#touch #aim{right:72px;bottom:128px}#touch #sw{right:10px;bottom:176px}
 #touch #use{right:90px;bottom:196px}#touch #rel{right:160px;bottom:74px}#touch #duck{right:160px;bottom:14px}#touch #nade{right:160px;bottom:140px}}
 @media (pointer:coarse){#fs{display:none!important}}

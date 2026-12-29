@@ -519,7 +519,7 @@ function give(id: string, kind: GiveKind, n: number) {
   if (r.useful) tally({ ammoGiven: 1 });
 }
 const squadUI = createSquadUI(give, touch);
-addEventListener('keydown', e => { if (!input.playing || e.repeat) return; if (e.code === 'KeyB') squadUI.key('med', e.shiftKey); if (e.code === 'KeyN') squadUI.key('ammo', e.shiftKey); });
+addEventListener('keydown', e => { if (!input.playing || e.repeat) return; if (e.code === 'KeyT') squadUI.toggle(); if (e.code === 'KeyB') squadUI.key('med', e.shiftKey); if (e.code === 'KeyN') squadUI.key('ammo', e.shiftKey); });
 function reload() { if (!state.canAct) return false; const ok = guns.reload(); if (ok) stopHeal(); if (ok) if (ok) sound(120, .3, 'volgun'); return ok; }
 function throwNade() {
   if (!nades || !state.canAct || online.active) return; nades--; stopHeal(); respawner.protection = 0; const m = shape(G.ball, 0x38502a, pos.x, cam.position.y, pos.z, .1, .13, .1, scene);
@@ -530,7 +530,7 @@ function throwNade() {
 const owner: Owner = {
   ammo: share => { const got = guns.refill(share); if (got) sound(500, .1); return got; },
   armor: n => { if (armor.value >= armor.max) return false; armor.reset(armor.value + n); return true; },
-  grenades: n => { if (nades >= 4) return false; nades = Math.min(4, nades + n); return true; },
+  grenades: n => { if (online.active || nades >= 4) return false; nades = Math.min(4, nades + n); return true; },
 };
 function interact() {
   if (!state.canAct || online.active) return;
@@ -655,7 +655,10 @@ function hud(dt: number) {
 function update(dt: number) {
   // pendant une cinématique ou une lecture, le monde de jeu est figé
   if (campaign.busy) { campaign.update(dt); cam.children.forEach(c => c.visible = false); tps.hide(); myTag.hide(); third = false; $('scope').style.display = 'none'; return; }
-  time += dt; guns.tick(dt); state.tick(dt); respawner.tick(dt); healing.tick(dt); supplies.tick(dt, pos.x, pos.z, state.canAct ? owner : undefined);
+  time += dt; guns.tick(dt); state.tick(dt); respawner.tick(dt); healing.tick(dt);
+  if (supplies.tick(dt, pos.x, pos.z, state.canAct ? owner : undefined)) { feed(`Grenades ramassées (${nades}/4)`); sound(700, .2); }
+  // trousses : ramassage automatique tant que le sac n'est pas plein
+  if (state.canAct && !online.active && kits.n < MED.max) { const k = healing.near(pos.x, pos.z, 1.3); if (k && healing.take(k)) { kits.add(); feed(`Trousse de soins ramassée (${kits.n}/${MED.max})`); sound(900, .25); } }
   if (ending > 0 && (ending -= dt) <= 0) return end('DÉFAITE');
   // en ligne, c'est le serveur qui termine le soin
   if (!online.active && state.canAct && kits.tick(dt)) { const got = health.heal(MED.heal * (1 + gear.heal)); feed(`Soins : +${Math.ceil(got)} PV`); sound(900, .25); }

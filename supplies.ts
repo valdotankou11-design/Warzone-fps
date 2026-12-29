@@ -23,13 +23,17 @@ export class SupplyManager {
     if (got && --i.charges <= 0) i.wait = i.kind === 'drop' ? 0 : i.restock;
     return got;
   }
+  // butin au sol et grenades : ramassés en passant dessus tant qu'il reste de la place ; renvoie la caisse de grenades prise
   tick(dt: number, x: number, z: number, o?: Owner) {
+    let picked: Item | undefined;
     for (const i of this.items) {
       if (i.kind === 'drop') {
         if (i.charges > 0 && (i.wait -= dt) <= 0) i.charges = 0;
         else if (i.charges > 0 && o && Math.hypot(i.x - x, i.z - z) < 1.3) this.use(i, o);
-      } else if (i.charges <= 0 && (i.wait -= dt) <= 0) i.charges = i.max;
+      } else if (i.charges <= 0) { if ((i.wait -= dt) <= 0) i.charges = i.max; }
+      else if (i.kind === 'nade' && o && Math.hypot(i.x - x, i.z - z) < 1.3 && this.use(i, o)) picked = i;
     }
+    return picked;
   }
   reset() { for (const i of this.items) { i.charges = i.kind === 'drop' ? 0 : i.max; i.wait = 0; } }
 }
