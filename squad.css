@@ -22,7 +22,12 @@ body #touch #med::after{content:attr(data-n);position:absolute;right:-2px;top:-3
 #ammo .extra .med{display:inline-flex;align-items:center;gap:2px;margin-left:8px;color:#9fe39a}
 @media (pointer:coarse){
 #touch #med{right:232px;bottom:14px}
-#squad{left:10px;top:108px;width:150px;gap:3px;font-size:10px}
-.mate{padding:1px 5px}.mate b{font-size:12px}.mate em{display:none}.mate .life{height:4px}.mate u{display:none}
+/* ma vie et mon bouclier sur une seule ligne, pour laisser la place à l'escouade */
+body #vit{width:auto;display:flex;gap:12px;padding:3px 8px;font-size:13px;font-weight:700}
+body #vit .bar{display:none}
+body.dead #vit{display:none}
+#squad{left:calc(10px + env(safe-area-inset-left));top:89px;width:128px;gap:1px;font-size:9px;zoom:var(--hud-s,1)}
+.mate{padding:0 4px 1px;border-left-width:2px}.mate .mh{gap:3px;line-height:11px;height:11px}.mate .me{width:11px;height:11px}.mate .me>*{width:11px;height:11px}
+.mate b{font-size:11px;max-width:80px}.mate small{font-size:9px}.mate em{display:none}.mate .life{height:3px;margin-top:0}.mate u{display:none}
 #give{bottom:58px;padding:4px 6px}#give h4{font-size:11px}#give .gl{margin-top:2px}#give .gl span{min-width:70px;font-size:11px}
 }

@@ -55,7 +55,7 @@ export function createSquadUI(give: Give, touch: boolean) {
     name: (id: string) => names[id] ?? 'Coéquipier',
     update(mates: Mate[], donor: Donor, heal: number, on: boolean) {
       bar.hidden = !on || heal <= 0; if (!bar.hidden) (bar.lastElementChild as HTMLElement).style.width = `${heal * 100}%`;
-      const sorted = on ? [...mates].sort((a, b) => a.dist - b.dist).slice(0, touch ? 3 : 6) : [];
+      const sorted = on ? [...mates].sort((a, b) => a.dist - b.dist).slice(0, touch ? 5 : 6) : [];
       for (const m of mates) names[m.id] = m.name;
       const key = sorted.map(m => [m.id, Math.round(m.hp), m.alive, Math.round(m.dist), m.healing, m.ammoRatio < SHARE.ammoLow, m.tag.title, m.tag.rank, m.name].join()).join(';');
       if (key !== shown) { shown = key; list.replaceChildren(...sorted.map(row)); }

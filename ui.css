@@ -14,6 +14,7 @@ body[data-ui=map] :is(#mapbtn,#top,#obj,#ammo,#cross,#hint,#feed,#board,#notice,
 body[data-ui=map] #map{left:50%;top:50%;right:auto;margin:0;transform:translate(-50%,-50%);width:min(78vh,72vw);height:min(78vh,72vw);background:#101722e6;border:1px solid #d9c79a;z-index:6}
 #mapclose{left:calc(50% + min(39vh,36vw) - 50px);top:calc(50% - min(39vh,36vw) + 6px)}
 #hpv::before,#arv::before,#play::before{content:"";display:inline-block;width:.9em;height:.9em;margin-right:6px;background:currentColor;vertical-align:-.1em}
+@media (pointer:fine){#hpv::after,#arv::after{content:" / " attr(data-max)}}
 #hpv::before{clip-path:polygon(35% 0,65% 0,65% 35%,100% 35%,100% 65%,65% 65%,65% 100%,35% 100%,35% 65%,0 65%,0 35%,35% 35%)}
 #arv::before{clip-path:polygon(50% 0,100% 15%,92% 70%,50% 100%,8% 70%,0 15%)}#play::before{clip-path:polygon(15% 0,100% 50%,15% 100%)}
 .mode-ic{position:absolute;top:10px;left:14px;font-size:22px;color:#d9c79a}#menu #modes button{position:relative}
@@ -24,7 +25,7 @@ body[data-ui=map] #map{left:50%;top:50%;right:auto;margin:0;transform:translate(
 #top{left:50%;right:auto;transform:translateX(-50%);top:8px;font-size:12px}#obj{width:180px;top:8px;left:10px;margin-top:env(safe-area-inset-top)}
 #vit{width:130px;left:10px;top:62px}#ammo{font-size:16px;padding:5px 12px}#board{display:none!important}#feed{right:auto;left:50%;top:44px;transform:translateX(-50%)}
 #touch>div{width:52px;height:52px}
-#touch #joy{width:112px;height:112px;left:calc(20px + env(safe-area-inset-left));bottom:14px}#touch #run{left:24px;bottom:150px}#touch #fire2{left:150px;top:40%;width:56px;height:56px}
+#touch #joy{width:112px;height:112px;left:calc(20px + env(safe-area-inset-left));bottom:14px}#touch #run{left:24px;bottom:128px}#touch #fire2{left:150px;top:52%;width:56px;height:56px}
 #touch #fire{width:80px;height:80px;right:64px;bottom:36px}#touch #jump{right:10px;bottom:112px}#touch #aim{right:72px;bottom:128px}#touch #sw{right:10px;bottom:176px}
 #touch #use{right:90px;bottom:196px}#touch #rel{right:160px;bottom:74px}#touch #duck{right:160px;bottom:14px}#touch #nade{right:160px;bottom:140px}}
 @media (pointer:coarse){#fs{display:none!important}}

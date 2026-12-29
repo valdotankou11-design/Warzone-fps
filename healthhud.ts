@@ -5,16 +5,16 @@ import type { PlayerState } from './playerstate';
 const $ = (id: string) => document.getElementById(id)!;
 const cache = new Map<string, string>();
 // n'écrit dans le DOM que si la valeur change (fluidité mobile)
-function set(id: string, key: 'textContent' | 'width' | 'className', v: string) {
+function set(id: string, key: 'textContent' | 'width' | 'className' | 'max', v: string) {
   if (cache.get(id + key) === v) return; cache.set(id + key, v);
-  if (key === 'width') $(id).style.width = v; else $(id)[key] = v;
+  if (key === 'width') $(id).style.width = v; else if (key === 'max') $(id).dataset.max = v; else $(id)[key] = v;
 }
 export type DeathInfo = { state: PlayerState; timer: number; killer: string; score: number; kills: number; deaths: number; max: number; final: boolean };
 export class HealthHUD {
   constructor(onRespawn: () => void) { $('respawn').onclick = onRespawn; }
   vitals(h: Health, a: Armor, protectedNow: boolean) {
-    set('hpv', 'textContent', `${Math.ceil(h.hp)} / ${h.max}`); set('hpb', 'width', `${h.ratio * 100}%`);
-    set('arv', 'textContent', `${Math.ceil(a.value)} / ${a.max}`); set('arb', 'width', `${a.value / a.max * 100}%`);
+    set('hpv', 'textContent', `${Math.ceil(h.hp)}`); set('hpv', 'max', `${h.max}`); set('hpb', 'width', `${h.ratio * 100}%`);
+    set('arv', 'textContent', `${Math.ceil(a.value)}`); set('arv', 'max', `${a.max}`); set('arb', 'width', `${a.value / a.max * 100}%`);
     set('vit', 'className', `p${h.ratio <= .3 ? ' low' : ''}${protectedNow ? ' safe' : ''}`);
   }
   death(d: DeathInfo) {
