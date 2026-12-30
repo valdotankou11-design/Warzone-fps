@@ -9,6 +9,7 @@ import { SLOTS, SLOT_IDS, Slot, Item, Outfit, FINISHES, ITEMS, getItem, getFinis
 import { career } from './career';
 import { SHOP_GATE, RANKS } from './progression';
 import { PLAYER } from './config';
+import { EMOTES, getEmote, unlocked, condition, loadSlots, saveSlots, assign, Emote, Slots } from './emotes';
 
 type Mode = 'gear' | 'shop';
 const credits = (n: number) => `${n.toLocaleString('fr-FR')} cr`;
@@ -18,7 +19,23 @@ const date = (t: number) => new Date(t).toLocaleDateString('fr-FR', { day: '2-di
 export function createWardrobe(renderer: THREE.WebGLRenderer, sfx: (name: 'buy' | 'equip' | 'deny') => void = () => {}) {
   const stage: Stage = createStage();
   let trial: Outfit = cleanOutfit(bank.wallet.outfit), slot: Slot = 'helmet', picked = bank.wallet.outfit.helmet.id;
-  let filter = { cat: 'all', state: 'all', sort: 'price' }, mode: Mode | '' = '', sub: 'soldier' | 'weapons' | 'items' | 'wallet' = 'soldier';
+  let filter = { cat: 'all', state: 'all', sort: 'price' }, mode: Mode | '' = '', sub: 'soldier' | 'weapons' | 'items' | 'wallet' | 'emotes' = 'soldier';
+  const can = (e: Emote) => unlocked(e, career.level, s => career.stat(s));
+  const store = (() => { try { return localStorage; } catch { return undefined; } })();
+  let slots: Slots = loadSlots(store, can), chosen = 'salute';
+  const pictures = new Map<string, string>();
+  // illustration mise en cache par tenue : la roue et le menu montrent le soldat du joueur
+  const picture = (id: string) => {
+    const key = id + JSON.stringify(bank.wallet.outfit);
+    let url = pictures.get(key);
+    if (!url) pictures.set(key, url = stage.emoteThumb(renderer, bank.wallet.outfit, id));
+    return url;
+  };
+  function place(slot: number, id: string | null) {
+    const next = assign(slots, slot, id, can);
+    if (!next) return toast('Émote verrouillée.', 'bad');
+    slots = next; saveSlots(store, slots); sfx('equip'); draw();
+  }
   const thumbs = new Map<string, string>(), roots = {} as Record<Mode, HTMLElement>, lists = {} as Record<Mode, HTMLElement>;
   const thumb = (i: Item) => {
     const finish = trial[i.slot].finish, key = i.id + finish;
@@ -118,6 +135,7 @@ export function createWardrobe(renderer: THREE.WebGLRenderer, sfx: (name: 'buy' 
     const list = lists[mode]; list.replaceChildren();
     if (sub === 'weapons') return;
     if (sub === 'wallet') return void list.append(wallet());
+    if (sub === 'emotes') return emotes(list, scroll);
     const items = el('div', 'items');
     if (mode === 'gear') {
       const nav = el('div', 'rail');
@@ -158,6 +176,30 @@ export function createWardrobe(renderer: THREE.WebGLRenderer, sfx: (name: 'buy' 
       list.append(items, footer());
     }
     items.scrollTop = scroll;
+  }
+  function emotes(list: HTMLElement, scroll: number) {
+    const items = el('div', 'items');
+    for (const e of EMOTES) {
+      const open = can(e), n = slots.indexOf(e.id);
+      const c = el('button', `item ${open ? 'owned' : 'locked'}${chosen === e.id ? ' sel' : ''}`); c.type = 'button'; c.dataset.emote = e.id;
+      const img = el('img'); img.alt = `Illustration : ${e.name}`; img.src = picture(e.id); img.draggable = false;
+      const body = el('span', 'body'); body.append(el('b', '', e.name), el('small', 'cat', e.family), el('small', '', open ? e.desc : condition(e)));
+      const side = el('span', 'side'); side.append(n >= 0 ? chip(`Roue ${n + 1}`, 'ok', 'check') : open ? chip('Disponible') : chip(`Niveau ${e.level}`, 'bad', 'lock'));
+      c.append(img, body, side); c.onclick = () => { chosen = e.id; stage.emote(e.id); stage.view('full', .25); draw(); };
+      items.append(c);
+    }
+    const e = getEmote(chosen)!, open = can(e), foot = el('div', 'foot emote-foot'), row = el('div', 'emote-slots');
+    foot.append(el('p', '', open ? `${e.name} : choisissez son emplacement sur la roue.` : `${e.name} est verrouillée. ${condition(e)}.`));
+    slots.forEach((id, i) => {
+      const b = el('button', id === e.id ? 'sel' : ''); b.type = 'button'; b.dataset.slot = `${i}`;
+      const held = getEmote(id); b.title = held ? `Emplacement ${i + 1} : ${held.name}` : `Emplacement ${i + 1} : libre`; b.setAttribute('aria-label', b.title);
+      if (held) { const img = el('img'); img.src = picture(held.id); img.alt = ''; b.append(img); } else b.textContent = `${i + 1}`;
+      // toucher l'emplacement qui porte déjà l'émote la retire
+      b.disabled = !open; b.onclick = () => place(i, id === e.id ? null : e.id);
+      row.append(b);
+    });
+    foot.append(row, el('p', 'hint', 'Décorative seulement : on reste vulnérable, et tout déplacement l’interrompt.'));
+    list.append(items, foot); items.scrollTop = scroll;
   }
   function wallet() {
     const w = bank.wallet, p = career.progress, box = el('div', 'wallet');
@@ -204,7 +246,10 @@ export function createWardrobe(renderer: THREE.WebGLRenderer, sfx: (name: 'buy' 
     const panel = el('div', 'ward-panel'), bar = el('div', 'tabs ward-tabs'); bar.setAttribute('role', 'tablist');
     for (const [id, label] of tabs) {
       const b = el('button', '', label); b.type = 'button'; b.dataset.sub = id; b.setAttribute('role', 'tab');
-      b.onclick = () => { sub = id as typeof sub; page.dataset.sub = sub; reset(); draw(); }; bar.append(b);
+      b.onclick = () => {
+        sub = id as typeof sub; page.dataset.sub = sub; reset();
+        stage.emote(sub === 'emotes' ? chosen : null); if (sub === 'emotes') stage.view('full', .25); draw();
+      }; bar.append(b);
     }
     lists[m] = el('div', 'ward-list');
     panel.append(page.querySelector('.page-head')!, bar, lists[m]);
@@ -215,13 +260,16 @@ export function createWardrobe(renderer: THREE.WebGLRenderer, sfx: (name: 'buy' 
   bank.onChange(() => { for (const s of SLOT_IDS) if (bank.owns(trial[s].id) && bank.ownsFinish(trial[s].finish)) trial[s] = { ...bank.wallet.outfit[s] }; dress(); draw(); });
   dress();
   return {
-    stage, build,
+    stage, build, picture,
+    // émotes placées sur la roue et encore permises (une émote verrouillée n'y reste jamais)
+    wheel: () => slots.map(id => { const e = getEmote(id); return e && can(e) ? e.id : null; }),
+    canEmote: (id: string) => { const e = getEmote(id); return !!e && can(e); },
     // ouverture d'une page : on repart de la tenue enregistrée
     open(m: Mode | '', tab?: typeof sub) {
-      mode = m; if (!m) return reset();
+      mode = m; if (!m) { stage.emote(null); return reset(); }
       sub = tab ?? (m === 'gear' ? 'soldier' : 'items'); roots[m].dataset.sub = sub;
       if (m === 'shop') filter = { cat: 'all', state: 'all', sort: 'price' };
-      reset();
+      reset(); stage.emote(sub === 'emotes' ? chosen : null);
       const first = m === 'shop' ? ITEMS.filter(i => i.price).sort((a, b) => a.price - b.price).find(i => !bank.owns(i.id)) : undefined;
       if (first) { slot = first.slot; picked = first.id; }
       stage.view('full', .35); draw();

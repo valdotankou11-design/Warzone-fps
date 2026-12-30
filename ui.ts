@@ -20,7 +20,7 @@ export function initUI(onMapChange: () => void) {
     const b = Object.assign(document.createElement('button'), { id, type: 'button', innerHTML: icon(i), ariaLabel: label });
     b.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); act(); }; document.body.append(b);
   };
-  button('mapbtn', 'map', 'Ouvrir la carte', () => setMap(true)); button('mapclose', 'close', 'Fermer la carte', () => setMap(false));
+  button('mapclose', 'close', 'Fermer la carte', () => setMap(false));
   $('map').addEventListener('pointerdown', e => { e.stopPropagation(); setMap(true); });
   addEventListener('keydown', e => { if (e.code === 'Escape') setMap(false); else if (e.key.toLowerCase() === 'm' && !e.repeat) setMap(current === 'play'); });
 }

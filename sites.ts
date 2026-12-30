@@ -52,10 +52,11 @@ export const sites = {
     });
   },
   intro(title: string, line: string, goal: string) {
-    document.getElementById('intro')?.remove();
-    const d = document.createElement('div'); d.id = 'intro';
-    d.style.cssText = 'position:fixed;left:0;right:0;top:24%;z-index:3;pointer-events:none;text-align:center;color:#fff;padding:10px;background:linear-gradient(90deg,transparent,#0c100ce6 25%,#0c100ce6 75%,transparent)';
-    for (const [text, font] of [[title, '800 30px "Saira Condensed",sans-serif'], [line, '600 14px Barlow,sans-serif'], [goal, '400 14px Barlow,sans-serif']]) { const e = d.appendChild(document.createElement('div')); e.textContent = text; e.style.font = font; }
+    // identifiant propre : « intro » est celui de la cinématique de lancement, dont le style plein écran étirait ce bandeau
+    document.getElementById('matchintro')?.remove();
+    const d = document.createElement('div'); d.id = 'matchintro';
+    d.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);width:min(520px,62vw);top:20%;z-index:3;pointer-events:none;text-align:center;color:#fff;padding:6px 14px;line-height:1.25;background:linear-gradient(90deg,transparent,#0c100cd9 15%,#0c100cd9 85%,transparent)';
+    for (const [text, font] of [[title, '800 clamp(18px,6vh,28px) "Saira Condensed",sans-serif'], [line, '600 12px Barlow,sans-serif'], [goal, '400 12px Barlow,sans-serif']]) { const e = d.appendChild(document.createElement('div')); e.textContent = text; e.style.font = font; }
     document.body.append(d); d.animate([{ opacity: 0 }, { opacity: 1, offset: .08 }, { opacity: 1, offset: .85 }, { opacity: 0 }], { duration: 4000, fill: 'forwards' }).onfinish = () => d.remove();
   },
 };

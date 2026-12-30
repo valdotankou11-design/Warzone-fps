@@ -79,6 +79,8 @@ import { Medkits, MED } from './squad';
 import { createSquadUI, type GiveKind, type Donor } from './squadui';
 import { DamageFeedback } from './feedback';
 import { HealthHUD } from './healthhud';
+import { createWheel } from './emotewheel';
+import { getEmote } from './emotes';
 import './screens.css'; // en dernier : complète les styles précédents
 const $ = (id: string) => document.getElementById(id) as any;
 const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.shadowMap.enabled = true;
@@ -92,6 +94,7 @@ const myTag = createNametag(scene);
 // en ligne, la vue extérieure dépend du réglage choisi par l'hôte
 const thirdAllowed = () => !online.active || online.allowThird;
 function toggleView() {
+  if (emoting) return;
   if (!thirdAllowed()) return toast('L’hôte impose la vue à la première personne.', 'info');
   commit('camtps', settings.camtps ? 0 : 1); feed(settings.camtps ? 'Vue à la troisième personne' : 'Vue à la première personne');
 }
@@ -154,7 +157,7 @@ function die(source: Source) {
   exploits.death(source === player ? null : arena.match ? source.name : source);
   arena.match && arena.playerDied(source.name);
   deathSpot = { x: pos.x, z: pos.z }; fall = 0; vy = 0;
-  clearInput(); guns.reloading = 0; guns.switching = 0; weaponPick.close(); kits.cancel();
+  clearInput(); guns.reloading = 0; guns.switching = 0; weaponPick.close(); kits.cancel(); stopEmote(); wheel.close();
   mission?.playerDied();
   if (campaign.active) campaign.playerDied();
   if (death.final && !mission && !arena.match) ending = 3;
@@ -162,7 +165,7 @@ function die(source: Source) {
 const hurt = (source: Source, amount: number, type: DamageType, point: Point) => applyDamage({ source, target: player, amount: type === 'bullet' || type === 'grenade' ? amount * (1 - gear.protect) : amount, type, point });
 // place le joueur et remet caméra, vitals et capacités à neuf
 function place(p: Spot) {
-  weaponPick.close();
+  weaponPick.close(); stopEmote(); wheel.close();
   pos.set(p.x, 0, p.z); y = vy = fall = 0;
   gear = online.active ? NEUTRAL : statsOf(bank.wallet.outfit);
   health.reset(); kits.reset(); armor.reset(rewards.has('armor') ? armor.max : armor.start + gear.armorStart);
@@ -446,8 +449,8 @@ function showPause() {
     canGear: !online.active,
   });
 }
-const sbbtn = Object.assign(document.createElement('button'), { id: 'sbbtn', type: 'button', innerHTML: icon('list'), ariaLabel: 'Tableau des scores' });
-sbbtn.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); toggleBoard(); }; document.body.append(sbbtn);
+// tableau des scores : toucher sa santé ou la liste des coéquipiers (Tab au clavier)
+addEventListener('pointerdown', e => { if (!input.playing || !(e.target as HTMLElement).closest?.('#vit,#squad')) return; e.preventDefault(); e.stopPropagation(); toggleBoard(); }, true);
 addEventListener('keydown', e => {
   if (e.code === 'Tab' && input.playing) { e.preventDefault(); if (!e.repeat && !boardOpen()) openBoard(boardData); }
   if (e.code === 'Escape') closeBoard();
@@ -463,6 +466,7 @@ function surface(m: any, py: number): [number, number] {
 }
 let stepDust = 0;
 function fire() {
+  if (emoting || wheel.open) return;
   if (!state.canAct || over || arena.match?.state === 'COUNTDOWN') return; const shot = guns.fire(), g = guns.w;
   if (shot === 'empty') { if (!reload()) { sound(1200, .03, 'volgun'); guns.cool = .3; } return; }
   if (shot !== 'shot') return;
@@ -496,18 +500,18 @@ function fire() {
 // un tir, un rechargement, une grenade ou un changement d'arme interrompent le soin ; la trousse reste dans le sac
 function stopHeal() { if (!kits.cancel()) return; if (online.active) online.med(false); feed('Soin interrompu'); }
 function useKit() {
-  if (!state.canAct || over) return;
+  if (!state.canAct || over || emoting) return;
   if (kits.healing) return stopHeal();
   if (!kits.n) return void feed('Aucune trousse de soins');
   if (health.hp >= health.max) return void feed('Santé déjà au maximum');
   if (online.active) return online.med(true);
   guns.reloading = 0; kits.start(health.hp, health.max); audio.play('equip');
 }
-function swap(n?: number) { if (!state.canAct) return; const before = guns.i; n === undefined ? guns.cycle() : guns.select(n); if (guns.i !== before) stopHeal(); }
+function swap(n?: number) { if (!state.canAct || emoting) return; const before = guns.i; n === undefined ? guns.cycle() : guns.select(n); if (guns.i !== before) stopHeal(); }
 // partage : la quantité est bornée par ce que je possède et ce que l'autre peut porter
 const donor: Donor = { get kits() { return kits.n - (kits.healing ? 1 : 0); }, get canShare() { return state.canAct && (online.active ? online.teamPlay : arena.teamPlay); }, rounds: w => guns.shareable(weapons[w].ammo) };
 function give(id: string, kind: GiveKind, n: number) {
-  if (!donor.canShare) return;
+  if (!donor.canShare || emoting) return;
   if (online.active) return online.give(id, kind, n);
   const who = squadUI.name(id), mate = arena.mates().find(o => o.id === id); if (!mate) return;
   if (kind === 'med') {
@@ -519,10 +523,34 @@ function give(id: string, kind: GiveKind, n: number) {
   if (r.useful) tally({ ammoGiven: 1 });
 }
 const squadUI = createSquadUI(give, touch);
+// ───── Émotes : décoratives, le soldat reste vulnérable ; tout déplacement les interrompt ─────
+const orbit = { yaw: 0, pitch: 0 };
+let emoting: { id: string; t: number; length: number } | null = null, emoteReady = 0;
+const wheel = createWheel({ touch, slots: () => wardrobe.wheel(), picture: id => wardrobe.picture(id), pick: playEmote });
+const openWheel = { get open() { return wheel.open; }, get selected() { return wheel.selected; }, show(x?: number, y?: number) { if (state.canAct && !over && !reading && !campaign.busy) wheel.show(x, y); }, move: wheel.move, release: wheel.release, confirm: wheel.confirm, close: wheel.close, choose: wheel.choose };
+function playEmote(id: string) {
+  const e = getEmote(id);
+  if (!e || !wardrobe.canEmote(id) || !input.playing || !state.canAct || over || reading || campaign.busy || performance.now() < emoteReady) return;
+  if (online.active && online.frozen) return; // avant le départ, le serveur ignore les actions : les autres ne verraient rien
+  if (vy) return void feed('Émote impossible en plein saut');
+  if (kits.healing) return void feed('Émote impossible pendant un soin');
+  if (guns.reloading > 0) return void feed('Émote impossible pendant un rechargement');
+  if (!emoting) { orbit.yaw = Math.PI - .5; orbit.pitch = -.14; } // d'abord de face ; en changeant d'émote la caméra reste en place
+  emoteReady = performance.now() + 800;
+  input.aiming = input.firing = false; input.keys.KeyC = input.keys.Space = false; weaponPick.close(); squadUI.hide();
+  emoting = { id, t: 0, length: e.duration }; document.body.classList.add('emoting');
+  if (online.active) online.emote(id);
+  audio.jingle(e.tones);
+}
+function stopEmote() {
+  if (!emoting) return;
+  emoting = null; document.body.classList.remove('emoting');
+  if (online.active) online.emote('');
+}
 addEventListener('keydown', e => { if (!input.playing || e.repeat) return; if (e.code === 'KeyT') squadUI.toggle(); if (e.code === 'KeyB') squadUI.key('med', e.shiftKey); if (e.code === 'KeyN') squadUI.key('ammo', e.shiftKey); });
-function reload() { if (!state.canAct) return false; const ok = guns.reload(); if (ok) stopHeal(); if (ok) if (ok) sound(120, .3, 'volgun'); return ok; }
+function reload() { if (!state.canAct || emoting) return false; const ok = guns.reload(); if (ok) stopHeal(); if (ok) if (ok) sound(120, .3, 'volgun'); return ok; }
 function throwNade() {
-  if (!nades || !state.canAct || online.active) return; nades--; stopHeal(); respawner.protection = 0; const m = shape(G.ball, 0x38502a, pos.x, cam.position.y, pos.z, .1, .13, .1, scene);
+  if (!nades || !state.canAct || online.active || emoting) return; nades--; stopHeal(); respawner.protection = 0; const m = shape(G.ball, 0x38502a, pos.x, cam.position.y, pos.z, .1, .13, .1, scene);
   memory.grenade();
   grenades.push({ m, t: 2, v: (third ? tps.aim(cam.position, [...solids], 40) : cam.getWorldDirection(new THREE.Vector3())).multiplyScalar(16).add(new THREE.Vector3(0, 4, 0)) });
 }
@@ -533,7 +561,7 @@ const owner: Owner = {
   grenades: n => { if (online.active || nades >= 4) return false; nades = Math.min(4, nades + n); return true; },
 };
 function interact() {
-  if (!state.canAct || online.active) return;
+  if (!state.canAct || online.active || emoting) return;
   if (campaign.active && campaign.interact()) return;
   if (weaponPick.item) return weaponPick.close();
   const gun = stock.near(pos.x, y, pos.z);
@@ -557,11 +585,15 @@ function grab(item: Ground, replace?: number) {
 const weaponPick = createWeaponPick(guns, (item, id) => grab(item, id), touch);
 function look(dx: number, dy: number) {
   if (!state.canAct) return;
+  if (wheel.open) return wheel.nudge(dx, dy);
+  if (emoting) { // le doigt ou la souris fait tourner la caméra autour du soldat, qui garde son orientation
+    const o = settings.sens * .0012; orbit.yaw -= dx * o; orbit.pitch = THREE.MathUtils.clamp(orbit.pitch - dy * o * (settings.invert ? -1 : 1), -1.2, .3); return;
+  }
   view.sway(dx, dy); const s = settings.sens * .001 * cam.fov / 75 * (input.aiming ? settings.ads : 1);
   cam.rotation.y -= dx * s; cam.rotation.x = THREE.MathUtils.clamp(cam.rotation.x - dy * s * (settings.invert ? -1 : 1), -1.5, 1.5);
 }
 function setPlaying(on: boolean) {
-  input.playing = on; arena.match?.pause(!on); if (!on) audio.hush(); $('menu').style.display = on ? 'none' : ''; document.body.classList.toggle('on', on); $('scope').style.display = 'none'; clearInput();
+  input.playing = on; if (!on) { stopEmote(); wheel.close(); } arena.match?.pause(!on); if (!on) audio.hush(); $('menu').style.display = on ? 'none' : ''; document.body.classList.toggle('on', on); $('scope').style.display = 'none'; clearInput();
   if (on) { entered = true; hideLoading(); openPage(''); document.body.classList.remove('pause-sub'); closeBoard(); }
   else if (!over) showMenu();
 }
@@ -598,7 +630,7 @@ function enter() {
 }
 document.addEventListener('pointerlockchange', () => { if (!reading) setPlaying(!!document.pointerLockElement); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && input.playing) setPlaying(false); });
-bindControls(renderer.domElement, { look, fire, reload, nade: throwNade, interact, view: toggleView, med: useKit, next: () => swap(), select: n => state.canAct && (weaponPick.item ? weaponPick.pick(n) : swap(n)), pause: () => setPlaying(false) });
+bindControls(renderer.domElement, { look, fire, reload, nade: throwNade, interact, view: toggleView, med: useKit, next: () => swap(), wheel: openWheel, select: n => state.canAct && !emoting && (weaponPick.item ? weaponPick.pick(n) : swap(n)), pause: () => setPlaying(false) });
 // réapparition au clavier (la souris est capturée pendant la partie)
 addEventListener('keydown', e => { if (input.playing && !e.repeat && !death.final && !online.active && (e.code === 'Enter' || e.code === 'Space') && respawner.request()) e.preventDefault(); });
 
@@ -638,6 +670,7 @@ function hud(dt: number) {
   const key = touch ? 'bouton E' : 'touche E';
   $('hint').textContent = prompt ? `${prompt} : ${useKey}` : loot ? `${weapons[loot.id].name}${guns.carried.includes(loot.id) ? ' (munitions)' : guns.full ? ' (remplacer)' : ''} : ${useKey}` : kit && !full ? `Ramasser la trousse de soins : ${key}` : item ? `${LABELS[item.kind]} : ${key}` : kit ? `Trousses au maximum (${MED.max})` : !guns.ammo[i] && !guns.res[i] ? 'Plus de munitions' : '';
   if (!touch && !$('hint').textContent && kits.n && !kits.healing && health.hp < health.max * .6) $('hint').textContent = 'Se soigner : touche H';
+  if (emoting) $('hint').textContent = touch ? 'Glissez pour tourner la caméra · bougez pour arrêter' : 'Souris : caméra · déplacez-vous pour arrêter · X : autre émote';
   squadUI.update(online.active ? online.mates(pos.x, pos.z) : arena.mates(), donor, kits.healing ? Math.max(.02, kits.progress) : 0, state.canAct);
   document.body.classList.toggle('aim', input.aiming); $('run').classList.toggle('active', input.sprint);
   $('aim').classList.toggle('active', input.aiming); $('duck').classList.toggle('active', !!input.keys.KeyC);
@@ -654,7 +687,7 @@ function hud(dt: number) {
 }
 function update(dt: number) {
   // pendant une cinématique ou une lecture, le monde de jeu est figé
-  if (campaign.busy) { campaign.update(dt); cam.children.forEach(c => c.visible = false); tps.hide(); myTag.hide(); third = false; $('scope').style.display = 'none'; return; }
+  if (campaign.busy) { stopEmote(); wheel.close(); campaign.update(dt); cam.children.forEach(c => c.visible = false); tps.hide(); myTag.hide(); third = false; $('scope').style.display = 'none'; return; }
   time += dt; guns.tick(dt); state.tick(dt); respawner.tick(dt); healing.tick(dt);
   if (supplies.tick(dt, pos.x, pos.z, state.canAct ? owner : undefined)) { feed(`Grenades ramassées (${nades}/4)`); sound(700, .2); }
   // trousses : ramassage automatique tant que le sac n'est pas plein
@@ -664,6 +697,11 @@ function update(dt: number) {
   if (!online.active && state.canAct && kits.tick(dt)) { const got = health.heal(MED.heal * (1 + gear.heal)); feed(`Soins : +${Math.ceil(got)} PV`); sound(900, .25); }
   const alive = state.canAct, k = input.keys, crouch = k.KeyC || k.ControlLeft;
   const f = +!!k.KeyW - +!!k.KeyS - input.jy, r = +!!k.KeyD - +!!k.KeyA + input.jx;
+  if (emoting) {
+    input.aiming = input.firing = false;
+    // interruption immédiate au premier déplacement, saut ou accroupissement
+    if (!alive || Math.hypot(f, r) > .15 || k.Space || crouch || kits.healing || (emoting.t += dt) >= emoting.length) stopEmote();
+  }
   const moving = alive && Math.hypot(f, r) > .1, sprint = moving && f > .3 && !crouch && !kits.healing && !input.aiming && !input.firing && (k.ShiftLeft || input.sprint || input.jy < -.95);
   if (alive && arena.match?.state !== 'COUNTDOWN' && !(online.active && online.frozen)) {
     const a = cam.rotation.y, speed = dt * (crouch ? 2.5 : sprint ? 8 : 5) * (1 + gear.speed) * guns.w.mobility * (kits.healing ? .6 : 1) / Math.max(1, Math.hypot(f, r));
@@ -692,11 +730,11 @@ function update(dt: number) {
   });
   const scoped = alive && input.aiming && guns.w.cat === 'sniper' && guns.reloading <= 0;
   // la lunette du fusil de précision repasse toujours en vue subjective
-  third = !!settings.camtps && thirdAllowed() && !scoped;
+  third = !!emoting || (!!settings.camtps && thirdAllowed() && !scoped);
   cam.children.forEach(c => c.visible = alive && !scoped && !third); $('scope').style.display = scoped ? 'block' : 'none';
   if (third) {
     const pace = moving ? (crouch ? 2.5 : sprint ? 8 : 5) / Math.max(1, Math.hypot(f, r)) : 0;
-    tps.update(dt, { x: pos.x, y, z: pos.z, alive, crouch: !!crouch, aiming: input.aiming, fwd: f * pace, side: -r * pace, reload: kits.healing ? kits.progress * 3 % 1 : guns.reloading > 0 ? 1 - guns.reloading / guns.w.rel : -1, weapon: guns.i }, cam);
+    tps.update(dt, { x: pos.x, y, z: pos.z, alive, crouch: !!crouch, aiming: input.aiming, fwd: f * pace, side: -r * pace, reload: kits.healing ? kits.progress * 3 % 1 : guns.reloading > 0 ? 1 - guns.reloading / guns.w.rel : -1, weapon: guns.i }, cam, emoting ? { id: emoting.id, t: emoting.t, yaw: orbit.yaw, pitch: orbit.pitch } : undefined);
   } else tps.hide();
   if (third && state.canAct) { myTag.set(career.tag, (online.active && online.myName) || playerName()); myTag.place(pos.x, y + 2.3, pos.z, tps.cam.position, 30, .8); } else myTag.hide();
   stock.tick(dt);
@@ -770,7 +808,7 @@ onPage((id, tab) => wardrobe.open(id === 'gear' || id === 'shop' ? id : '', tab)
 setTimeout(() => {
   const host = document.createElement('div'); host.className = 'gun-host';
   buildLoadout(host, renderer, n => { guns.start = n; if (!started || over) guns.i = n; });
-  wardrobe.build('gear', $('page-gear'), [['soldier', 'Soldat'], ['weapons', 'Armes']], host);
+  wardrobe.build('gear', $('page-gear'), [['soldier', 'Soldat'], ['weapons', 'Armes'], ['emotes', 'Émotes']], host);
   wardrobe.build('shop', $('page-shop'), [['items', 'Articles'], ['wallet', 'Portefeuille']]);
   mapPreview(renderer); playIntro(() => { introOn = false; }); }, 100);
 let last = performance.now(), shadows = -1, shownUi = '', introOn = true;

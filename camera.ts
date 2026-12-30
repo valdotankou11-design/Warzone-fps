@@ -7,6 +7,8 @@ import { animate, die, newAnim } from './soldieranim';
 import type { Outfit } from './catalog';
 
 export type Player = { x: number; y: number; z: number; alive: boolean; crouch: boolean; aiming: boolean; fwd: number; side: number; reload: number; weapon: number };
+// émote en cours : la caméra tourne librement autour du soldat, qui ne bouge pas pour la suivre
+export type Show = { id: string; t: number; yaw: number; pitch: number };
 
 export function createThirdPerson() {
   const cam = new THREE.PerspectiveCamera(75, 1, .1, 400); cam.rotation.order = 'YXZ';
@@ -15,7 +17,7 @@ export function createThirdPerson() {
   const flash = shape(G.rock, 0, 0, 0, 0, .1, .1, .2, body.aim); flash.material = new THREE.MeshBasicMaterial({ color: 0xffd35a }); flash.visible = false;
   let anim = newAnim(), pose = 0, kick = 0, fall = 0, style = 0, side = .8, dist = 2.8;
   const ray = new THREE.Raycaster(), sight = new THREE.Ray(), hit = new THREE.Vector3();
-  const rest = () => { for (const o of [body.up, body.aim, body.armL, body.head, ...body.legs, ...body.knees]) o.rotation.set(0, 0, 0); body.root.position.y = body.up.position.y = body.aim.position.z = 0; anim = newAnim(); pose = fall = kick = 0; };
+  const rest = () => { body.emote(null); for (const o of [body.up, body.aim, body.armL, body.head, ...body.legs, ...body.knees]) o.rotation.set(0, 0, 0); body.root.position.y = body.up.position.y = body.aim.position.z = 0; anim = newAnim(); pose = fall = kick = 0; };
   // distance libre entre deux points : la caméra ne traverse ni mur ni décor
   function reach(from: THREE.Vector3, to: THREE.Vector3) {
     sight.origin.copy(from); sight.direction.copy(to).sub(from);
@@ -30,10 +32,21 @@ export function createThirdPerson() {
     hide() { g.visible = false; },
     shoot() { kick = .09; },
     // à appeler à chaque image où la vue extérieure est active
-    update(dt: number, p: Player, eye: THREE.PerspectiveCamera) {
+    update(dt: number, p: Player, eye: THREE.PerspectiveCamera, show?: Show) {
       const yaw = eye.rotation.y, pitch = eye.rotation.x;
       g.position.set(p.x, p.y, p.z); g.rotation.set(0, yaw + Math.PI, 0); body.hold(p.weapon);
       kick = Math.max(0, kick - dt);
+      if (p.alive && show) {
+        body.emote(show.id, show.t); flash.visible = false;
+        const from = new THREE.Vector3(p.x, p.y + 1.08, p.z), rot = new THREE.Euler(show.pitch, yaw + show.yaw, 0, 'YXZ');
+        const want = new THREE.Vector3(0, 0, 3.1).applyEuler(rot).add(from); want.y = Math.max(.25, want.y);
+        const free = reach(from, want), full = from.distanceTo(want), k = Math.min(1, show.t / .3);
+        cam.position.lerpVectors(from, want, (full ? free / full : 0) * (.45 + .55 * k * k * (3 - 2 * k))); cam.rotation.copy(rot);
+        g.visible = free > .5;
+        if (cam.fov !== 70 || cam.aspect !== eye.aspect) { cam.fov = 70; cam.aspect = eye.aspect; cam.updateProjectionMatrix(); }
+        cam.updateMatrixWorld(); g.updateMatrixWorld(true); return;
+      }
+      body.emote(null);
       if (p.alive) {
         if (fall) { g.rotation.set(0, yaw + Math.PI, 0); rest(); }
         body.aim.rotation.x = pose;

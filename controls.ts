@@ -3,15 +3,15 @@ export const touch = matchMedia('(pointer: coarse)').matches;
 export const input = { keys: {} as Record<string, boolean>, jx: 0, jy: 0, firing: false, aiming: false, sprint: false, playing: false };
 const $ = (id: string) => document.getElementById(id)!;
 export function clearInput() { input.firing = input.aiming = input.sprint = false; input.jx = input.jy = 0; input.keys = {}; $('knob').style.transform = ''; }
-type Actions = { look(dx: number, dy: number): void; fire(): void; reload(): void; nade(): void; med(): void; interact(): void; view(): void; next(): void; select(n: number): void; pause(): void };
+type Actions = { look(dx: number, dy: number): void; fire(): void; reload(): void; nade(): void; med(): void; interact(): void; view(): void; next(): void; select(n: number): void; pause(): void; wheel: { readonly open: boolean; readonly selected: number; show(x?: number, y?: number): void; move(x: number, y: number): void; release(cancelled?: boolean): void; confirm(): void; close(): void; choose(i: number): void } };
 
 export function bindControls(canvas: HTMLElement, a: Actions) {
   // un identifiant de doigt par élément : multitouch sans conflit
-  function pad(el: HTMLElement, down: (e: PointerEvent) => void, move?: (e: PointerEvent, dx: number, dy: number) => void, up?: () => void) {
+  function pad(el: HTMLElement, down: (e: PointerEvent) => void, move?: (e: PointerEvent, dx: number, dy: number) => void, up?: (e: PointerEvent) => void) {
     let id: number | null = null, x = 0, y = 0;
     el.addEventListener('pointerdown', e => { if (!touch || !input.playing || id !== null) return; e.preventDefault(); id = e.pointerId; x = e.clientX; y = e.clientY; el.setPointerCapture(id); down(e); });
     el.addEventListener('pointermove', e => { if (e.pointerId !== id) return; move?.(e, e.clientX - x, e.clientY - y); x = e.clientX; y = e.clientY; });
-    const end = (e: PointerEvent) => { if (e.pointerId !== id) return; id = null; up?.(); };
+    const end = (e: PointerEvent) => { if (e.pointerId !== id) return; id = null; up?.(e); };
     el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); el.addEventListener('lostpointercapture', end);
   }
   const stick = (e: PointerEvent) => {
@@ -26,17 +26,24 @@ export function bindControls(canvas: HTMLElement, a: Actions) {
   const taps: [string, () => void][] = [['aim', () => input.aiming = !input.aiming], ['duck', () => input.keys.KeyC = !input.keys.KeyC], ['run', () => input.sprint = !input.sprint],
     ['rel', a.reload], ['nade', a.nade], ['med', a.med], ['use', a.interact], ['sw', a.next], ['ammo', a.next], ['pause', a.pause], ['view', a.view]];
   for (const [id, fn] of taps) pad($(id), fn);
+  // émotes : toucher ouvre la roue autour du doigt, glisser vise, relâcher joue
+  pad($('emo'), e => a.wheel.show(e.clientX, e.clientY), e => a.wheel.move(e.clientX, e.clientY), e => a.wheel.release(e.type === 'pointercancel'));
 
+  let held = 0;
   const locked = () => !!document.pointerLockElement;
   addEventListener('mousemove', e => { if (locked()) a.look(e.movementX, e.movementY); });
-  addEventListener('mousedown', e => { if (!locked()) return; if (e.button === 0) { input.firing = true; a.fire(); } if (e.button === 2) input.aiming = true; });
+  addEventListener('mousedown', e => { if (!locked()) return; if (a.wheel.open) return e.button === 0 ? a.wheel.confirm() : a.wheel.close(); if (e.button === 0) { input.firing = true; a.fire(); } if (e.button === 2) input.aiming = true; });
   addEventListener('mouseup', e => { if (e.button === 0) input.firing = false; if (e.button === 2) input.aiming = false; });
-  addEventListener('wheel', e => { if (locked()) a.next(); });
+  addEventListener('wheel', e => { if (locked() && !a.wheel.open) a.next(); });
   addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('keydown', e => {
     if (!locked()) return; e.preventDefault(); input.keys[e.code] = true; if (e.repeat) return;
+    // roue des émotes : X ouvre ou valide, chiffres 1 à 6 pour choisir directement
+    if (e.code === 'KeyX') { if (a.wheel.open) a.wheel.confirm(); else { held = e.timeStamp; a.wheel.show(); } return; }
+    if (a.wheel.open && e.code.startsWith('Digit')) return a.wheel.choose(+e.code.slice(5) - 1);
     if (e.code === 'KeyR') a.reload(); if (e.code === 'KeyG') a.nade(); if (e.code === 'KeyH') a.med(); if (e.code === 'KeyE') a.interact(); if (e.code === 'KeyV') a.view();
     const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code); if (n >= 0) a.select(n);
   });
-  addEventListener('keyup', e => input.keys[e.code] = false);
+  // X maintenu : relâcher valide le secteur visé ; appui bref : la roue reste ouverte
+  addEventListener('keyup', e => { input.keys[e.code] = false; if (e.code === 'KeyX' && a.wheel.open && a.wheel.selected >= 0 && e.timeStamp - held > 250) a.wheel.confirm(); });
 }

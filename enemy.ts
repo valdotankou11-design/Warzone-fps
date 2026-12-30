@@ -64,7 +64,7 @@ export class Enemy implements Damageable {
   get z() { return this.brain.z; }
   forget() { this.brain.forget(); }
   // retiré du champ de bataille (réserve réutilisable, rien n'est recréé)
-  retire() { this.active = false; this.dead = 0; this.g.visible = false; this.brain.retire(); this.body.dress(null); }
+  retire() { this.active = false; this.dead = 0; this.g.visible = false; this.brain.retire(); this.body.emote(null); this.body.dress(null); }
   private place(p: Vec) {
     this.brain.spawn(p); this.active = true; this.dead = 0; this.saw = false; this.g.visible = true;
     this.g.rotation.set(0, 0, 0); this.g.position.set(p.x, 0, p.z); this.g.scale.set(1, 1, 1); this.pose();
@@ -104,18 +104,21 @@ export class Enemy implements Damageable {
   lower(angle: number) { this.body.aim.rotation.x = angle; }
   wear(outfit: Outfit | null, mark = true) { this.body.dress(outfit, mark); }
   // avatar d'un joueur distant : aucune IA, positions fournies par le réseau
-  puppet(p: { x: number; y: number; z: number; yaw: number }, alive: boolean, crouch: boolean, color: number, firing: boolean, dt: number, weapon = -1, healing = false) {
+  puppet(p: { x: number; y: number; z: number; yaw: number }, alive: boolean, crouch: boolean, color: number, firing: boolean, dt: number, weapon = -1, healing = false, show?: { id: string; t: number }) {
     const yaw = p.yaw + Math.PI, dx = p.x - this.g.position.x, dz = p.z - this.g.position.z, k = Math.hypot(dx, dz) > 3 ? 0 : 1 / Math.max(dt, .001);
     if (!alive) { // chute visible puis disparition du corps
       if (!this.lived) { this.g.visible = false; return; }
       if (!this.fall) this.style = Math.floor(Math.random() * 3);
-      this.fall += dt; this.g.visible = this.fall < 3; this.flash.visible = false; die(this.body, this.g, this.fall, this.style, p.y); return;
+      this.body.emote(null); this.fall += dt; this.g.visible = this.fall < 3; this.flash.visible = false; die(this.body, this.g, this.fall, this.style, p.y); return;
     }
     if (this.fall) { this.fall = 0; this.pose(); }
     this.lived = true; this.g.visible = true; this.g.position.set(p.x, p.y, p.z); this.g.rotation.set(0, yaw, 0); this.g.scale.set(1, 1, 1);
     this.body.hold(weapon);
+    if ((this.tagMesh.material as THREE.MeshBasicMaterial).color.getHex() !== color) this.paint(color);
+    if (show) { this.body.emote(show.id, show.t); this.flash.visible = false; return; }
+    this.body.emote(null);
     animate(this.body, this.anim, { fwd: (dx * Math.sin(yaw) + dz * Math.cos(yaw)) * k, side: (dx * Math.cos(yaw) - dz * Math.sin(yaw)) * k, crouch, ready: !healing, reload: healing ? this.anim.t % 1 : -1, kick: firing ? .07 : 0, flinch: 0, scan: false, air: p.y > .15 && Math.abs(p.y % .3) > .02 }, dt);
-    this.aimFlash(); this.flash.visible = firing; if ((this.tagMesh.material as THREE.MeshBasicMaterial).color.getHex() !== color) this.paint(color);
+    this.aimFlash(); this.flash.visible = firing;
   }
   update(dt: number, eye: THREE.Vector3, alive: boolean, shoot: (d: number) => void, mates = squad) {
     this.playerAt = { x: eye.x, z: eye.z };

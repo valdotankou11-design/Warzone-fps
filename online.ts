@@ -1,4 +1,5 @@
 // Client en ligne : navigateur de rooms, salon, joueurs distants. Le serveur décide du reste.
+import { getEmote } from './emotes';
 import * as THREE from 'three';
 import { scene } from './world';
 import { Enemy } from './enemy';
@@ -25,7 +26,7 @@ const STATUS: Record<string, [string, string]> = { WAITING: ['En attente', 'ok']
 const defaultName = () => { try { return localStorage.getItem('wz-pseudo') || JSON.parse(localStorage.getItem('eclipse-stats') ?? '{}').name || ''; } catch { return ''; } };
 
 export class Online {
-  active = false; private me = ''; private snap: any; private room: any = null; private remotes = new Map<string, { e: Enemy; net: Interpolation; flash: number }>();
+  active = false; private me = ''; private snap: any; private room: any = null; private remotes = new Map<string, { e: Enemy; net: Interpolation; flash: number; show?: { n: number; start: number } }>();
   private marks = new THREE.Group(); private acc = 0; private seq = 0;
   private box = document.createElement('div');
   private ws: WebSocket | null = null; private connected = false; private error = ''; private list: any[] | null = null; private timer = 0; private tab: 'browse' | 'create' | 'join' = 'browse';
@@ -279,6 +280,13 @@ export class Online {
   get myName(): string { return this.room?.members.find((m: any) => m.id === this.me)?.name ?? ''; }
   get allowThird() { return !!this.room?.tps; }
   fire(yaw: number, pitch: number, max: number, weapon: string) { this.net.send('action', { name: 'fire', yaw, pitch, max, weapon }); }
+  // émote d'un joueur distant : l'horloge locale part de l'avancement annoncé par le serveur
+  private emoteOf(r: { show?: { n: number; start: number } }, p: any) {
+    if (!getEmote(p.em)) return void (r.show = undefined);
+    const show = r.show?.n === p.en ? r.show! : (r.show = { n: p.en as number, start: Date.now() - p.et });
+    return { id: p.em as string, t: (Date.now() - show.start) / 1000 };
+  }
+  emote(id: string) { if (this.active) this.net.send('action', { name: 'emote', id }); }
   med(on: boolean) { this.net.send('action', { name: on ? 'med' : 'medx' }); }
   give(to: string, kind: 'med' | 'ammo', n: number) { this.net.send('give', { to, kind, n }); }
   private get mine() { return this.snap?.players.find((p: any) => p.id === this.me); }
@@ -297,7 +305,7 @@ export class Online {
     for (const [id, r] of this.remotes) {
       const p = this.snap.players.find((p: any) => p.id === id);
       r.e.wear(this.outfits.get(id) ?? null);
-      if (p && r.net.sample(Date.now(), out)) r.e.puppet(out, p.alive, p.crouch, TEAM[p.team]?.color ?? 0xff3b30, (r.flash -= dt) > 0, dt, weapons.findIndex(w => w.name === p.weapon), p.heal > 0);
+      if (p && r.net.sample(Date.now(), out)) r.e.puppet(out, p.alive, p.crouch, TEAM[p.team]?.color ?? 0xff3b30, (r.flash -= dt) > 0, dt, weapons.findIndex(w => w.name === p.weapon), p.heal > 0, this.emoteOf(r, p));
       // grade, titre et pseudo au-dessus des autres joueurs
       let label = this.labels.get(id); if (!label) this.labels.set(id, label = createNametag(scene));
       if (p?.alive) { label.set(this.tags.get(id) ?? cleanTag(null), p.name); label.place(r.e.g.position.x, r.e.g.position.y + (p.crouch ? 2.05 : 2.65), r.e.g.position.z, eye, 45); } else label.hide();

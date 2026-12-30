@@ -45,11 +45,16 @@ export function closeBoard() { clearInterval(timer); box?.remove(); box = null; 
 function paint() {
   if (!box || !source) return;
   const d = source(), key = JSON.stringify(d); if (key === shown) return; shown = key;
-  const top = box.querySelector('.scroll')?.scrollTop ?? 0;
-  const head = el('header', 'head'), title = el('div'), close = el('button', 'x'), scroll = el('div', 'scroll');
-  close.type = 'button'; close.innerHTML = icon('close'); close.ariaLabel = 'Fermer le tableau des scores'; close.onclick = closeBoard;
-  title.append(el('h3', '', d.title), el('p', '', d.subtitle)); head.append(title, close);
-  scroll.append(scoreGroups(d.rows, d.teamScore));
+  // l'en-tête reste en place : recréé à chaque seconde, son bouton de fermeture perdait des touchers
+  let title = box.querySelector('header div'), scroll = box.querySelector('.scroll');
+  if (!title || !scroll) {
+    const head = el('header', 'head'), close = el('button', 'x'); title = el('div'); scroll = el('div', 'scroll');
+    close.type = 'button'; close.innerHTML = icon('close'); close.ariaLabel = 'Fermer le tableau des scores'; close.onclick = closeBoard;
+    head.append(title, close); box.append(head, scroll);
+  }
+  const top = scroll.scrollTop;
+  title.replaceChildren(el('h3', '', d.title), el('p', '', d.subtitle));
+  scroll.replaceChildren(scoreGroups(d.rows, d.teamScore));
   for (const n of d.notes ?? []) scroll.append(el('p', 'note', n));
-  box.replaceChildren(head, scroll); scroll.scrollTop = top;
+  scroll.scrollTop = top;
 }

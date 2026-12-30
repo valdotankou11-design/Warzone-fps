@@ -158,6 +158,11 @@ export class AudioManager {
     this.burst(out, t, (surface === 'sand' || surface === 'grass' ? .07 : .2) * v, d, f, type, 1.2); this.tone(out, surface === 'wood' ? 150 : 85, t, .14 * v, .06, 'sine', 50);
     if (surface === 'metal') this.tone(out, 610, t, .03 * v, .12, 'triangle');
   }
+  // courte phrase musicale d'une émote
+  jingle(list: number[]) {
+    if (!this.ready) return; const t = this.ctx!.currentTime;
+    list.forEach((f, i) => this.tone(this.bus.fx, f, t + i * .12, .14, .22, 'triangle'));
+  }
   play(name: Sfx) {
     if (!this.ready) return; const t = this.ctx!.currentTime, o = this.bus.fx;
     const notes = (list: number[], gap: number, type: OscillatorType = 'triangle', peak = .2, d = .18) => list.forEach((m, i) => this.tone(o, hz(m), t + i * gap, peak, d, type));

@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { merge, limb, solid, Part } from './parts';
 import { gunGeometry, GUN_SPECS } from './gunmodels';
 import { weapons } from './config';
-import { outfitBody } from './outfit';
+import { outfitBody, paint } from './outfit';
+import { createEmoteRig } from './emoterig';
+import { getEmote } from './emotes';
 import type { Outfit } from './catalog';
 
 // uniforme, casque, gilet par classe ; alliés : bleu-gris, ennemis : olive, sable et brun
@@ -101,7 +103,10 @@ export function buildSoldier(type: number, variant: number, owner: object) {
   const armL = new THREE.Group(); armL.position.set(-.33, .01, 0); aim.add(armL); part('armL', armL).position.set(.33, -.01, 0);
   const gunId = type === 2 ? 2 : 0;
   const gun = mesh(gunGeometry(gunId), aim); gun.position.set(.09, 1.2 - RIFLE.pivot, type === 2 ? .45 : .42); gun.rotation.y = Math.PI;
-  let weapon = gunId, worn: Outfit | null = null;
+  let weapon = gunId, worn: Outfit | null = null, rig: ReturnType<typeof createEmoteRig> | undefined, marked = true;
+  // couleurs des bras d'émote : celles de la tenue portée
+  const colors = () => !worn ? { uniform: SKINS[side][type][0], glove: GLOVE }
+    : { uniform: paint(worn.uniform.finish), glove: worn.gloves.id === 'gloves.none' ? FACES[(type + variant) % 4] : paint(worn.gloves.finish) };
   const apply = () => { const set: Geos = worn ? { ...outfitBody(worn), badge: armbands() } : geometries(type, variant, side); for (const [o, k] of parts) o.geometry = set[k]; };
   return {
     root, up, aim, armL, head, legs, knees, extra,
@@ -111,7 +116,14 @@ export function buildSoldier(type: number, variant: number, owner: object) {
       side = next; if (!worn) apply();
     },
     // tenue personnalisée d'un joueur ; null : apparence standard du soldat
-    dress(outfit: Outfit | null, mark = true) { if (outfit !== worn) { worn = outfit; apply(); } badge.visible = mark; },
+    dress(outfit: Outfit | null, mark = true) { if (outfit !== worn) { worn = outfit; apply(); } marked = mark; badge.visible = mark && !rig?.on; },
+    // émote à l'instant t ; null : retour à la posture de combat
+    emote(id: string | null, t = 0) {
+      const e = getEmote(id);
+      if (!e) { if (rig?.on) { rig.stop(); badge.visible = marked; } return; }
+      rig ??= createEmoteRig({ root, up, aim, head, legs, knees }, mesh, badgeMat);
+      rig.show(e, t, colors(), marked); badge.visible = false;
+    },
     hold(i: number) { if (i === weapon || i < 0) return; weapon = i; gun.geometry = gunGeometry(i); const k = weapons[i].like; gun.position.z = k === 1 ? .6 : k === 2 ? .45 : .42; },
     armed(on: boolean) { gun.visible = on; },
     muzzle: () => ({ z: gun.position.z + -GUN_SPECS[weapon].muzzle[2] + .02, y: gun.position.y + .04, x: gun.position.x }),

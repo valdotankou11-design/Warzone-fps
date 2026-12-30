@@ -67,9 +67,8 @@ table.score tr.me{background:#d9c79a2b}table.score tr.down td{opacity:.55}
 .who-cell{display:flex;align-items:center;gap:7px}.who-cell .avatar{width:24px;height:24px}.who-cell small{font-size:9px;border:1px solid #9aa4a666;padding:0 4px;color:#9aa4a6}
 @media (max-height:520px){#scoreboard{max-height:96%}#scoreboard .head{padding:3px 10px}#scoreboard .x{width:40px;height:40px;padding:9px}table.score{font-size:12px}.who-cell .avatar{width:18px;height:18px}.groups.two{grid-template-columns:1fr 1fr;gap:6px}table.score th,table.score td{padding:1px 4px}}
 @media (max-width:760px){.groups.two{grid-template-columns:1fr}}
-#sbbtn{display:none;position:fixed;z-index:7;width:44px;height:44px;padding:11px;right:226px;top:14px;margin:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 0;background:#0c100cd9;border:1px solid #d9c79a66;border-radius:6px;color:#d9c79a;touch-action:none;cursor:pointer}
-#sbbtn .ic{width:100%;height:100%}body[data-ui=play] #sbbtn{display:block}
-@media (pointer:coarse){#sbbtn{right:218px;top:8px}body[data-ui=play] #top{max-width:30vw}}
+body[data-ui=play] :is(#vit,#squad){pointer-events:auto;cursor:pointer;touch-action:none}
+@media (pointer:coarse){body[data-ui=play] #top{max-width:30vw}}
 
 /* HUD réglable */
 #vit,#ammo,#obj,#top{zoom:var(--hud-s,1)}

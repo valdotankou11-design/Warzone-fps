@@ -4,6 +4,7 @@ import { buildSoldier } from './soldier';
 import { box, shape, G } from './world';
 import { startWeapon } from './loadout';
 import { Outfit, Slot, DEFAULT_OUTFIT } from './catalog';
+import { getEmote } from './emotes';
 
 export type Focus = 'full' | 'head' | 'torso' | 'legs' | 'feet' | 'arms';
 // hauteur visée et hauteur cadrée (mètres)
@@ -36,8 +37,14 @@ export function createStage() {
   // copie : la tenue d'essai est modifiée sur place, le soldat doit voir un nouvel objet
   const dress = (o: Outfit) => { current = o; soldier.dress({ ...o }, false); };
   const distance = (h: number) => h / 2 / Math.tan(cam.fov * Math.PI / 360);
-  let lowered = .52;
+  let lowered = .52, show: string | null = null, since = -1;
   const pose = (t: number) => {
+    const e = getEmote(show);
+    if (e) { // l'émote choisie, rejouée en boucle avec une courte pause
+      if (since < 0) since = t;
+      soldier.root.position.x = 0; soldier.emote(e.id, (t - since) % (e.duration + .7)); return;
+    }
+    soldier.emote(null); soldier.legs[0].rotation.z = -.055; soldier.legs[1].rotation.z = .055;
     // respiration, transfert de poids, regard
     const breath = Math.sin(t * 1.7);
     soldier.up.position.y = breath * .006; soldier.up.rotation.y = Math.sin(t * .37) * .05; soldier.up.rotation.z = Math.sin(t * .23) * .012;
@@ -48,6 +55,7 @@ export function createStage() {
   };
   return {
     scene, cam, dress,
+    emote(id: string | null) { if (id !== show) { show = id; since = -1; } },
     get focus() { return focus; },
     view(f: Focus, turn?: number) { if (f !== focus) zoom = 1; focus = f; if (turn !== undefined) yaw = turn; },
     face(turn: number) { yaw = turn; },
@@ -64,6 +72,22 @@ export function createStage() {
       const d = distance(height) * zoom * Math.max(1, .62 * h / Math.max(1, free));
       cam.position.set(0, aimY + d * .07, d); cam.lookAt(0, aimY, 0);
       cam.setViewOffset(w, h, (w - free) / 2, 0, w, h);
+    },
+    // illustration d'une émote : le soldat, au moment le plus parlant du mouvement
+    emoteThumb(renderer: THREE.WebGLRenderer, o: Outfit, id: string) {
+      const keep = current, turn = figure.rotation.y, c = renderer.domElement, e = getEmote(id)!;
+      dress(o); soldier.root.position.x = 0; soldier.emote(e.id, e.key); figure.rotation.y = e.id === 'spin' ? 0 : .5;
+      cam.clearViewOffset(); cam.aspect = c.width / c.height; cam.updateProjectionMatrix();
+      // cadrage : en pied pour les mouvements de jambes, plus serré pour les gestes du haut du corps ; fond clair pour détacher la silhouette
+      const [y, h] = ({ jump: [1.45, 2.3], respect: [.85, 1.75], sentry: [1.05, 2.1], spin: [1.05, 2.1], flare: [1.4, 2], victory: [1.45, 1.7], regroup: [1.45, 1.6] } as Record<string, [number, number]>)[id] ?? [1.36, 1.35];
+      const side = Math.min(c.width, c.height), d = distance(h * c.height / side), back = scene.background, fog = scene.fog;
+      scene.background = new THREE.Color(0x8d8a62); scene.fog = null; set.visible = false;
+      cam.position.set(0, y + d * .08, d); cam.lookAt(0, y, 0); renderer.render(scene, cam);
+      scene.background = back; scene.fog = fog; set.visible = true;
+      const out = document.createElement('canvas'); out.width = out.height = 160;
+      out.getContext('2d')!.drawImage(c, (c.width - side) / 2, (c.height - side) / 2, side, side, 0, 0, 160, 160);
+      soldier.emote(null); figure.rotation.y = turn; dress(keep);
+      return out.toDataURL('image/jpeg', .85);
     },
     // vignette carrée d'une tenue, cadrée sur l'emplacement voulu
     thumbnail(renderer: THREE.WebGLRenderer, o: Outfit, slot: Slot) {

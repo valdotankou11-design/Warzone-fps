@@ -7,6 +7,7 @@ import { Match, BASES } from './modes.ts';
 import { weapons, BASE_WEAPONS } from './config.ts';
 import { packOutfit, unpackOutfit } from './catalog.ts';
 import { cleanTag } from './progression.ts';
+import { getEmote } from './emotes.ts';
 import { Medkits, giveKits, AmmoLedger, Threats, MED, SHARE } from './squad.ts';
 const MODES: Record<string, number> = { ffa: 15, tdm: 30, dom: 150, ctf: 3 }; // score cible
 const SPOTS = [[0, 34], [-33, 33], [33, 35], [-34, 2], [34, -16], [-12, -34], [4, -36], [16, 2]];
@@ -61,14 +62,14 @@ function leave(c: any) {
 function enter(c: any, r: any, name: string) {
   const teams = [...r.members.values()].map((p: any) => p.team);
   const team = r.mode === 'ffa' ? Math.max(-1, ...teams) + 1 : teams.filter(t => t === 0).length * 2 <= teams.length ? 0 : 1;
-  c.room = r; r.members.set(c.id, { c, name, team, ready: false, outfit: packOutfit(unpackOutfit(null)), tag: cleanTag(null), x: 0, y: 0, z: 0, yaw: 0, crouch: false, hp: 100, weapon: weapons[0].name, wk: {} as Record<string, number>, med: new Medkits(), rounds: full(), spare: BASE.map(w => w.res), cool: 0, safe: 0, moved: 0 });
+  c.room = r; r.members.set(c.id, { c, name, team, ready: false, outfit: packOutfit(unpackOutfit(null)), tag: cleanTag(null), x: 0, y: 0, z: 0, yaw: 0, crouch: false, hp: 100, weapon: weapons[0].name, wk: {} as Record<string, number>, med: new Medkits(), rounds: full(), spare: BASE.map(w => w.res), cool: 0, safe: 0, moved: 0, em: null as null | { id: string; at: number; x: number; z: number; n: number }, emotes: 0, emoted: 0 });
   r.host ||= c.id; lobby(r);
 }
 function shoot(r: any, p: any, d: any) {
   const w = weapons.slice(0, BASE_WEAPONS).find(w => w.name === d.weapon), now = Date.now(), m: Match = r.match;
   if (!w || now < p.cool || !m.get(p.c.id)!.alive || ![d.yaw, d.pitch, d.max].every(Number.isFinite)) return;
   const wi = BASE.indexOf(w); if (p.rounds[wi] <= 0) return; p.rounds[wi]--;
-  p.cool = now + w.rate * 900; p.safe = 0; p.med.cancel();
+  p.cool = now + w.rate * 900; p.safe = 0; p.med.cancel(); p.em = null;
   r.members.forEach((o: any) => o !== p && send(o.c, 'shot', { from: p.c.id }));
   const dx = -Math.sin(d.yaw) * Math.cos(d.pitch), dy = Math.sin(d.pitch), dz = -Math.cos(d.yaw) * Math.cos(d.pitch), eye = p.y + (p.crouch ? 1.05 : 1.65);
   let hit: any, best = Math.min(w.range, d.max + .5), head = false;
@@ -130,12 +131,19 @@ function handle(c: any, type: string, d: any) {
     // réserve déclarée : jamais plus que les cartouches que le serveur sait restantes
     if (Array.isArray(d.spare)) p.spare = BASE.map((w, i) => Math.max(0, Math.min(w.res, p.rounds[i], Math.floor(+d.spare[i]) || 0)));
     if (BASE.some(w => w.name === d.weapon) && d.weapon !== p.weapon) p.med.cancel();
+    // tout déplacement, saut ou accroupissement interrompt l'émote
+    if (p.em && (d.move === 'jump' || d.move === 'crouch' || Math.hypot(d.x - p.em.x, d.z - p.em.z) > .35)) p.em = null;
     Object.assign(p, { x: d.x, y: Math.max(0, Math.min(6, d.y)), z: d.z, yaw: d.yaw, crouch: d.move === 'crouch', moved: now, weapon: weapons.slice(0, BASE_WEAPONS).some(w => w.name === d.weapon) ? d.weapon : p.weapon }); f.x = p.x; f.z = p.z;
   } else if (type === 'give' && r.status === 'PLAYING') give(r, p, d);
   else if (type === 'action' && r.status === 'PLAYING') {
     if (d.name === 'fire') shoot(r, p, d);
     else if (d.name === 'med' && r.match.get(c.id).alive) p.med.start(p.hp, 100);
     else if (d.name === 'medx') p.med.cancel();
+    else if (d.name === 'emote') {
+      const e = getEmote(d.id), now = Date.now();
+      if (!e) p.em = null; // arrêt demandé ou identifiant inconnu
+      else if (r.match.get(c.id).alive && now - p.emoted >= 700) { p.emoted = now; p.med.cancel(); p.em = { id: e.id, at: now, x: p.x, z: p.z, n: ++p.emotes }; }
+    }
   }
 }
 const http = createServer((_, res) => res.end('ok'));
@@ -157,6 +165,7 @@ setInterval(() => {
     const m: Match = r.match; r.used = now; m.tick(dt);
     if (m.state === 'PLAYING' && r.status === 'COUNTDOWN') { r.status = 'PLAYING'; r.members.forEach((p: any) => p.moved = now); }
     for (const p of r.members.values()) {
+      if (p.em && (!m.get(p.c.id)!.alive || now - p.em.at > getEmote(p.em.id)!.duration * 1000)) p.em = null;
       if (!m.get(p.c.id)!.alive) { p.med.cancel(); continue; }
       const used = p.med.tick(dt); if (!used) continue;
       p.hp = Math.min(100, p.hp + MED.heal);
@@ -165,7 +174,7 @@ setInterval(() => {
     }
     for (const p of r.members.values()) { const f = m.get(p.c.id)!; if (!f.alive && f.respawn <= 0 && m.state === 'PLAYING') spawn(r, p); }
     const players = [...r.members.values()].map((p: any) => { const f = m.get(p.c.id)!; const i = BASE.findIndex(w => w.name === p.weapon), w = BASE[i];
-      return { id: p.c.id, med: p.med.n, heal: p.med.left, space: w ? Math.max(0, w.res - p.spare[i]) : 0, ratio: w ? p.spare[i] / w.res : 1, name: p.name, team: p.team, x: p.x, y: p.y, z: p.z, yaw: p.yaw, crouch: p.crouch, weapon: p.weapon, hp: p.hp, alive: f.alive, kills: f.kills, deaths: f.deaths, assists: f.assists, score: f.score, ping: p.c.ping, wk: p.wk }; });
+      return { id: p.c.id, med: p.med.n, heal: p.med.left, space: w ? Math.max(0, w.res - p.spare[i]) : 0, ratio: w ? p.spare[i] / w.res : 1, name: p.name, team: p.team, x: p.x, y: p.y, z: p.z, yaw: p.yaw, crouch: p.crouch, weapon: p.weapon, hp: p.hp, alive: f.alive, kills: f.kills, deaths: f.deaths, assists: f.assists, score: f.score, ping: p.c.ping, wk: p.wk, em: p.em?.id ?? '', et: p.em ? now - p.em.at : 0, en: p.em?.n ?? 0 }; });
     const match = { state: m.state, mode: r.mode, time: m.time, duration: r.duration, teamScore: m.teamScore, winner: m.winner, zones: m.zones, flags: m.flags };
     r.members.forEach((p: any) => send(p.c, 'snap', { players, match }));
     if (m.state === 'FINISHED') { r.match = null; r.status = 'WAITING'; r.members.forEach((p: any) => p.ready = false); lobby(r); }
