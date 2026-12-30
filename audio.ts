@@ -160,8 +160,9 @@ export class AudioManager {
   }
   // courte phrase musicale d'une émote
   jingle(list: number[]) {
-    if (!this.ready) return; const t = this.ctx!.currentTime;
-    list.forEach((f, i) => this.tone(this.bus.fx, f, t + i * .12, .14, .22, 'triangle'));
+    if (!this.ready) return () => {}; const t = this.ctx!.currentTime, out = this.ctx!.createGain(); out.connect(this.bus.fx);
+    list.forEach((f, i) => this.tone(out, f, t + i * .14, .14, .22, 'triangle'));
+    return () => out.disconnect(); // l'émote interrompue se tait aussitôt
   }
   play(name: Sfx) {
     if (!this.ready) return; const t = this.ctx!.currentTime, o = this.bus.fx;

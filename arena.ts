@@ -14,7 +14,7 @@ import { matchBar } from './hudfx';
 import { previews } from './scenery';
 import { teamColor, Board } from './scoreboard';
 import { weapons } from './config';
-import { Medkits, giveKits, AmmoLedger, Threats, MED, SHARE } from './squad';
+import { Medkits, giveKits, AmmoLedger, Threats, botShouldHeal, BOT_HEAL, MED, SHARE } from './squad';
 import type { Mate } from './squadui';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -23,6 +23,8 @@ const mat = (color: number, opacity = 1) => new THREE.MeshBasicMaterial({ color,
 const BOT_RANKS = [1, 3, 2, 5, 1, 4, 2, 6, 3, 1, 5];
 const color = (team: number) => TEAM[team]?.color ?? 0xbbbbbb;
 
+// les IA n'ont que leur grade, jamais de titre d'exploit
+const botTag = (i: number) => ({ rank: BOT_RANKS[i % BOT_RANKS.length], title: 'rank', tier: 0 });
 export class Arena {
   match: Match | null = null; cfg: Config | null = null;
   private bots = new Map<string, Enemy>(); private marks = new THREE.Group();
@@ -58,6 +60,7 @@ export class Arena {
     if (!this.match!.hostile(this.match!.fighters[0], f)) e.mind.memory = null; // un allié n'a rien à apprendre sur vous
   }
   hostile(e: Enemy) { const m = this.match!, f = this.fighterOf(e); return !!f && m.hostile(m.fighters[0], f); }
+  tagOf(e: Enemy) { const i = this.match!.fighters.indexOf(this.fighterOf(e)!); return botTag(Math.max(0, i)); }
   nameOf(e: Enemy) { return this.fighterOf(e)?.name ?? e.name; }
   private fighterOf(e: Enemy) { for (const [id, b] of this.bots) if (b === e) return this.match!.get(id); }
   playerHit(e: Enemy, killed: boolean) {
@@ -75,7 +78,7 @@ export class Arena {
     return m.fighters.flatMap((f, i) => {
       const e = this.bots.get(f.id); if (!i || !e || f.team !== m.fighters[0].team) return [];
       const k = this.kits.get(f.id), b = e.mind, weapon = b.kind === 2 ? 2 : 0;
-      return [{ id: f.id, name: f.name, tag: { rank: BOT_RANKS[i % BOT_RANKS.length], title: 'rank', tier: 0 }, ai: true, alive: f.alive && !e.dead, hp: b.health.hp, max: b.health.max,
+      return [{ id: f.id, name: f.name, tag: botTag(i), ai: true, alive: f.alive && !e.dead, hp: b.health.hp, max: b.health.max,
         dist: Math.hypot(e.x - me.x, e.z - me.z), weapon, meds: k?.n ?? 0, healing: !!k?.healing,
         ammoRatio: b.dry ? 0 : Math.min(1, b.spare / (b.c.mag * 3)), ammoSpace: Math.max(0, Math.floor((b.c.mag * 3 - b.spare) * weapons[weapon].mag / b.c.mag)) }];
     });
@@ -109,9 +112,11 @@ export class Arena {
       const kit = this.kits.get(f.id);
       if (kit && (!f.alive || e.dead)) kit.cancel();
       else if (kit) {
-        // l'allié choisit son moment : blessé et hors du contact
-        if (e.mind.sees) kit.cancel(); else if (e.health.ratio < .55) kit.start(e.health.hp, e.health.max);
-        e.mind.healing = kit.healing;
+        // l'allié blessé se met à l'abri puis se soigne ; une fois commencé, le soin va au bout
+        const b = e.mind, hurt = kit.n > 0 && !kit.healing && e.health.ratio < BOT_HEAL.below;
+        b.waited = hurt ? b.waited + dt : 0;
+        if (hurt) { if (botShouldHeal(e.health.ratio, b.sees, b.sinceHit, b.waited)) kit.start(e.health.hp, e.health.max); else b.takeCover(); }
+        b.healing = kit.healing;
         const used = kit.tick(dt);
         if (used) { e.health.heal(MED.heal); if (used.from === 'p1') this.onCoop({ medGiven: 1, rescues: used.rescue ? 1 : 0 }); }
       }

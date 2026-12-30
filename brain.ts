@@ -42,7 +42,7 @@ export function findPath(w: World, from: Vec, to: Vec, risk?: (p: Vec) => number
   return path;
 }
 export class Brain {
-  x = 0; z = 0; heading = 0; readonly health = new Health(); ammo = 0; spare = Infinity; dry = false; healing = false; state: State = 'patrouille'; home: Vec = { x: 0, z: 0 };
+  x = 0; z = 0; heading = 0; readonly health = new Health(); ammo = 0; spare = Infinity; dry = false; healing = false; sinceHit = 99; waited = 0; state: State = 'patrouille'; home: Vec = { x: 0, z: 0 };
   order: Order | null = null; bonus = 0; // consigne liée à l'objectif, difficulté de vague
   known: Vec | null = null; goal: Vec | null = null; path: Vec[] = []; sees = false; speed = 0; reloading = 0;
   memory: TacticalMemory | null = memory; role: Role = 'assaut'; side = 1; dodging = 0; // memory = null : allié du joueur, rien à apprendre sur lui
@@ -50,7 +50,7 @@ export class Brain {
   private aware = 0; private think = Math.random() * .2; private plan = 0; private timer = 0; private cool = 1; private left = 0; private lost = 9;
   constructor(public kind: number) {}
   get c() { return CLASSES[this.kind]; }
-  spawn(p: Vec) { this.x = p.x; this.z = p.z; this.home = { ...p }; this.health.reset(this.c.hp); this.ammo = this.c.mag; this.spare = Infinity; this.dry = false; this.healing = false; this.state = 'patrouille'; this.known = this.goal = null; this.path = []; this.aware = this.reloading = this.timer = 0; this.lost = 9; this.sees = false; this.order = null; this.bonus = 0; this.role = 'assaut'; this.dodging = this.watched = 0; this.called = false; this.fled = -99; this.memory = memory; }
+  spawn(p: Vec) { this.x = p.x; this.z = p.z; this.home = { ...p }; this.health.reset(this.c.hp); this.ammo = this.c.mag; this.spare = Infinity; this.dry = false; this.healing = false; this.sinceHit = 99; this.waited = 0; this.state = 'patrouille'; this.known = this.goal = null; this.path = []; this.aware = this.reloading = this.timer = 0; this.lost = 9; this.sees = false; this.order = null; this.bonus = 0; this.role = 'assaut'; this.dodging = this.watched = 0; this.called = false; this.fled = -99; this.memory = memory; }
   setOrder(o: Order | null) { this.order = o ? { ...o } : null; if (o) this.home = { x: o.x, z: o.z }; this.goal = null; this.path = []; }
   retire() { this.state = 'mort'; this.speed = 0; this.sees = false; this.goal = this.known = null; this.path = []; }
   hear(p: Vec) { if (this.state === 'mort' || this.sees) return; this.known = { x: p.x + Math.random() * 4 - 2, z: p.z + Math.random() * 4 - 2 }; if (this.state === 'patrouille' || this.state === 'recherche') { this.state = 'alerte'; this.timer = 5; } }
@@ -58,7 +58,7 @@ export class Brain {
   react(from: Vec) {
     if (this.state === 'mort') return;
     if (this.health.dead) { this.state = 'mort'; this.speed = 0; this.sees = false; this.goal = null; this.path = []; return; }
-    this.known = { x: from.x, z: from.z }; this.aware = 1; this.cool = Math.max(this.cool, .35);
+    this.sinceHit = 0; this.known = { x: from.x, z: from.z }; this.aware = 1; this.cool = Math.max(this.cool, .35);
     if (this.health.hp < this.c.hp * this.c.flee) { this.state = 'repli'; this.goal = null; this.timer = 4; }
     else if (Math.random() < this.c.cover && this.state !== 'couverture') { this.state = 'couverture'; this.goal = null; this.timer = 3; }
     else if (this.state === 'patrouille') this.state = 'alerte', this.timer = 4;
@@ -66,6 +66,8 @@ export class Brain {
   // le joueur vient de réapparaître : on oublie sa dernière position
   forget() { if (this.state === 'mort') return; this.state = 'patrouille'; this.known = this.goal = null; this.path = []; this.aware = 0; this.sees = false; this.lost = 9; this.cool = 1; }
   private go(p: Vec) { if (!this.goal || dist(this.goal, p) > 2) { this.goal = { ...p }; this.plan = 0; } }
+  // blessé avec une trousse : se mettre à l'abri de la dernière menace connue
+  takeCover() { if (this.state === 'mort' || !this.known || this.dodging > 0 || this.state === 'repli') return; this.state = 'repli'; this.goal = null; this.timer = 1; }
   // grenade à proximité : on s'écarte, quel que soit l'ordre en cours
   dodge(g: Vec, w: World) {
     const d = dist(this, g); if (this.state === 'mort' || d > 7) return false;
@@ -123,7 +125,8 @@ export class Brain {
   update(dt: number, player: Vec & { alive: boolean }, w: World, squad: Brain[], level: number): number | null {
     if (this.state === 'mort') return null;
     const L = LEVELS[Math.min(LEVELS.length - 1, level + this.bonus)], c = this.c, o = this.order; let shot: number | null = null;
-    this.cool -= dt; this.plan -= dt; this.timer -= dt; this.dodging -= dt; const M = this.memory;
+    this.cool -= dt; this.plan -= dt; this.timer -= dt; this.dodging -= dt; this.sinceHit += dt; const M = this.memory;
+    if (this.healing) this.takeCover(); // on se soigne à l'écart, sans tirer
     // réserve limitée pour les alliés : à sec, ils se rabattent sur l'arme de poing (dégâts réduits)
     if (this.reloading > 0 && (this.reloading -= dt) <= 0) { const got = Math.min(c.mag, this.spare); this.spare -= got; this.dry = got <= 0; this.ammo = this.dry ? c.mag : got; }
     if ((this.think -= dt) <= 0) {
@@ -184,7 +187,7 @@ export class Brain {
       if (!this.goal) this.go(this.hide(w, k, squad, this.state === 'repli') ?? { x: this.x * 2 - k.x, z: this.z * 2 - k.z });
       if (this.timer <= 0 && this.reloading <= 0) { this.state = this.lost < 3 ? 'combat' : 'recherche'; this.goal = null; this.timer = this.state === 'combat' ? 0 : 10; }
     }
-    if (this.sees && player.alive && this.cool <= 0 && this.reloading <= 0 && this.state !== 'repli') {
+    if (this.sees && player.alive && this.cool <= 0 && this.reloading <= 0 && this.state !== 'repli' && !this.healing) {
       if (this.ammo > 0) {
         this.ammo--; if (this.left <= 0) this.left = c.burst; this.left--;
         this.cool = this.left > 0 ? .14 : c.pause * L.rate * (.7 + Math.random() * .6);

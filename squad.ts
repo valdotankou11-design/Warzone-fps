@@ -2,6 +2,11 @@
 export const MED = { max: 3, start: 1, time: 3.5, heal: 40 };
 export const SHARE = { range: 3, ammoLow: .35, cooldown: 45, giveBack: 120, protect: 6, danger: .3 };
 
+// Allié IA blessé : il se soigne dès qu'il souffle, et sans attendre davantage s'il est au plus mal ou coincé au contact.
+export const BOT_HEAL = { below: .75, calm: 1, patience: 2, critical: .35 };
+export const botShouldHeal = (ratio: number, sees: boolean, sinceHit: number, waited: number) =>
+  ratio < BOT_HEAL.below && ((!sees && sinceHit >= BOT_HEAL.calm) || waited >= BOT_HEAL.patience || ratio < BOT_HEAL.critical);
+
 export type Condition = 'ok' | 'low' | 'danger' | 'down';
 export const condition = (hp: number, max: number, alive: boolean): Condition => !alive || hp <= 0 ? 'down' : hp / max < SHARE.danger ? 'danger' : hp / max < .6 ? 'low' : 'ok';
 export const CONDITION: Record<Condition, string> = { ok: 'Opérationnel', low: 'Santé faible', danger: 'En danger', down: 'Éliminé' };

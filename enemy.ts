@@ -33,6 +33,9 @@ export const resetWorld = () => { world = null; }; // à appeler quand le décor
 export function grenadeAt(x: number, z: number) { const w = getWorld(); for (const b of squad) if (Math.hypot(b.x - x, b.z - z) < 7) b.dodge({ x, z }, w); }
 export const lineOfSight = (a: Vec, b: Vec) => getWorld().los(a, b, 1.5);
 export function noise(x: number, z: number, radius: number) { for (const b of squad) if (Math.hypot(b.x - x, b.z - z) < radius) b.hear({ x, z }); }
+// hauteur du triangle d'équipe ; l'étiquette (grade, pseudo) se pose juste au-dessus
+const MARK = 2.08, LOW = .45;
+export const labelY = (g: THREE.Group, crouch: boolean) => (MARK + .12 - (crouch ? LOW : 0)) * g.scale.y;
 const RED = new THREE.MeshBasicMaterial({ color: 0xff2d2d });
 export class Enemy implements Damageable {
   g = new THREE.Group(); dead = 0; private brain: Brain; private body: ReturnType<typeof buildSoldier>; 
@@ -45,13 +48,14 @@ export class Enemy implements Damageable {
     this.body = buildSoldier(i % 4, Math.floor(i / 4 + i) % 4, this); this.g.add(this.body.root); this.g.rotation.order = 'YXZ'; this.anim = newAnim(i);
     this.flash = shape(G.rock, 0, 0, 0, 0, .1, .1, .2, this.body.aim); this.flash.material = new THREE.MeshBasicMaterial({ color: 0xffd35a }); this.flash.visible = false;
     const disc = shape(G.cyl, 0x4a402c, 0, .02, 0, .45, .02, .45, this.g);
-    const tag = shape(G.cone, 0, 0, 2.3, 0, .13, .22, .13, this.g); tag.rotation.x = Math.PI; tag.material = RED;
+    const tag = shape(G.cone, 0, 0, MARK, 0, .1, .15, .1, this.g); tag.rotation.x = Math.PI; tag.material = RED;
     // flamme, socle et repère ne doivent pas arrêter les balles
     for (const m of [this.flash, disc, tag]) m.raycast = () => {};
     this.tagMesh = tag; scene.add(this.g); this.retire();
   }
   get mind() { return this.brain; }
-  paint(c: number) { this.tagMesh.geometry = (c & 255) > (c >> 16 & 255) ? G.ball : G.cone; this.tagMesh.material = new THREE.MeshBasicMaterial({ color: c }); this.body.team(c); }
+  get crouching() { return this.brain.healing || (this.brain.state === 'couverture' && !this.brain.speed); }
+  paint(c: number) { this.tagMesh.material = new THREE.MeshBasicMaterial({ color: c }); this.body.team(c); }
   private aimFlash() { const m = this.body.muzzle(); this.flash.position.set(m.x, m.y, m.z); }
   // détails masqués au loin (optimisation)
   lod(eye: { x: number; z: number }) { this.body.extra.visible = Math.hypot(this.g.position.x - eye.x, this.g.position.z - eye.z) < 28; }
@@ -113,7 +117,7 @@ export class Enemy implements Damageable {
     }
     if (this.fall) { this.fall = 0; this.pose(); }
     this.lived = true; this.g.visible = true; this.g.position.set(p.x, p.y, p.z); this.g.rotation.set(0, yaw, 0); this.g.scale.set(1, 1, 1);
-    this.body.hold(weapon);
+    this.body.hold(weapon); this.tagMesh.position.y = MARK - (crouch ? LOW : 0);
     if ((this.tagMesh.material as THREE.MeshBasicMaterial).color.getHex() !== color) this.paint(color);
     if (show) { this.body.emote(show.id, show.t); this.flash.visible = false; return; }
     this.body.emote(null);
@@ -133,8 +137,8 @@ export class Enemy implements Damageable {
     this.flinch = Math.max(0, this.flinch - dt); this.kick = Math.max(0, this.kick - dt); this.startle = Math.max(0, this.startle - dt);
     const calm = b.state === 'patrouille'; if (this.calm && !calm) this.startle = .35; this.calm = calm; // réaction à la détection
     this.reloadMax = b.reloading > 0 ? Math.max(this.reloadMax, b.reloading) : 0;
-    this.g.scale.setScalar(this.commander ? 1.15 : 1);
-    animate(this.body, this.anim, { fwd: (dx * Math.sin(h) + dz * Math.cos(h)) * k, side: (dx * Math.cos(h) - dz * Math.sin(h)) * k, crouch: b.healing || (b.state === 'couverture' && !b.speed), ready: !b.healing && (b.state === 'combat' || b.sees), reload: b.healing ? this.anim.t % 1 : this.reloadMax ? 1 - b.reloading / this.reloadMax : -1, kick: this.kick, flinch: Math.max(this.flinch, this.startle * .3), scan: (b.state === 'alerte' || b.state === 'recherche') && !b.sees, air: false }, dt);
+    this.g.scale.setScalar(this.commander ? 1.15 : 1); this.tagMesh.position.y = MARK - (this.crouching ? LOW : 0);
+    animate(this.body, this.anim, { fwd: (dx * Math.sin(h) + dz * Math.cos(h)) * k, side: (dx * Math.cos(h) - dz * Math.sin(h)) * k, crouch: this.crouching, ready: !b.healing && (b.state === 'combat' || b.sees), reload: b.healing ? this.anim.t % 1 : this.reloadMax ? 1 - b.reloading / this.reloadMax : -1, kick: this.kick, flinch: Math.max(this.flinch, this.startle * .3), scan: (b.state === 'alerte' || b.state === 'recherche') && !b.sees, air: false }, dt);
     this.aimFlash(); this.flash.visible = this.kick > .05;
   }
 }

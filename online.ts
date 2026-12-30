@@ -1,3 +1,4 @@
+import { labelY } from './enemy';
 // Client en ligne : navigateur de rooms, salon, joueurs distants. Le serveur décide du reste.
 import { getEmote } from './emotes';
 import * as THREE from 'three';
@@ -308,7 +309,7 @@ export class Online {
       if (p && r.net.sample(Date.now(), out)) r.e.puppet(out, p.alive, p.crouch, TEAM[p.team]?.color ?? 0xff3b30, (r.flash -= dt) > 0, dt, weapons.findIndex(w => w.name === p.weapon), p.heal > 0, this.emoteOf(r, p));
       // grade, titre et pseudo au-dessus des autres joueurs
       let label = this.labels.get(id); if (!label) this.labels.set(id, label = createNametag(scene));
-      if (p?.alive) { label.set(this.tags.get(id) ?? cleanTag(null), p.name); label.place(r.e.g.position.x, r.e.g.position.y + (p.crouch ? 2.05 : 2.65), r.e.g.position.z, eye, 45); } else label.hide();
+      if (p?.alive) { label.set(this.tags.get(id) ?? cleanTag(null), p.name); label.place(r.e.g.position.x, r.e.g.position.y + labelY(r.e.g, p.crouch), r.e.g.position.z, eye, 45, .75); } else label.hide();
     }
   }
   hud() {

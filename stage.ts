@@ -79,7 +79,7 @@ export function createStage() {
       dress(o); soldier.root.position.x = 0; soldier.emote(e.id, e.key); figure.rotation.y = e.id === 'spin' ? 0 : .5;
       cam.clearViewOffset(); cam.aspect = c.width / c.height; cam.updateProjectionMatrix();
       // cadrage : en pied pour les mouvements de jambes, plus serré pour les gestes du haut du corps ; fond clair pour détacher la silhouette
-      const [y, h] = ({ jump: [1.45, 2.3], respect: [.85, 1.75], sentry: [1.05, 2.1], spin: [1.05, 2.1], flare: [1.4, 2], victory: [1.45, 1.7], regroup: [1.45, 1.6] } as Record<string, [number, number]>)[id] ?? [1.36, 1.35];
+      const [y, h] = e.frame ?? ({ jump: [1.45, 2.3], respect: [.85, 1.75], sentry: [1.05, 2.1], spin: [1.05, 2.1], flare: [1.4, 2], victory: [1.45, 1.7], regroup: [1.45, 1.6] } as Record<string, [number, number]>)[id] ?? [1.36, 1.35];
       const side = Math.min(c.width, c.height), d = distance(h * c.height / side), back = scene.background, fog = scene.fog;
       scene.background = new THREE.Color(0x8d8a62); scene.fog = null; set.visible = false;
       cam.position.set(0, y + d * .08, d); cam.lookAt(0, y, 0); renderer.render(scene, cam);

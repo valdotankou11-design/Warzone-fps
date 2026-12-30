@@ -4,7 +4,7 @@ import { tagText, Tag } from './progression';
 import { TIERS } from './titles';
 import { emblem } from './badges';
 
-const W = 320, H = 72, badges = new Map<string, HTMLImageElement>();
+const W = 400, H = 72, badges = new Map<string, HTMLImageElement>();
 function badge(tag: Tag) {
   const svg = emblem(tag, 96);
   let img = badges.get(svg);
@@ -29,7 +29,7 @@ export function drawTag(canvas: HTMLCanvasElement, tag: Tag, name: string, onLoa
 export function createNametag(scene: THREE.Scene) {
   const canvas = document.createElement('canvas'), tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-  sprite.raycast = () => {}; sprite.visible = false; scene.add(sprite);
+  sprite.raycast = () => {}; sprite.visible = false; sprite.center.set(.5, 0); scene.add(sprite); // ancré par le bas : ne recouvre jamais le repère
   let key = '';
   return {
     sprite,

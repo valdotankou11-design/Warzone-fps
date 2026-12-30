@@ -9,6 +9,8 @@ assert.ok(EMOTES.filter(e => unlocked(e, 1, none)).length >= 2, 'des émotes dè
 const bro = getEmote('brothers')!;
 assert.ok(!unlocked(bro, 60, none) && unlocked(bro, 10, all), 'condition de camaraderie');
 assert.equal(getEmote('__proto__'), undefined);
+assert.ok(EMOTES.length >= 35 && EMOTES.filter(e => e.fx).length >= 20, 'large choix d’émotes à effets');
+assert.ok(EMOTES.filter(e => unlocked(e, 6, none)).length >= 10, 'un vrai choix dès les premiers niveaux');
 for (const e of EMOTES) {
   // départ et fin en posture de repos, valeurs finies, mains à portée de bras
   for (const t of [0, e.duration]) { const p = poseAt(e, t); assert.deepEqual(p.r, REST.r, e.id); assert.ok(Math.abs(p.y) < 1e-9 && Math.abs(Math.sin(p.yaw / 2)) < 1e-6, `${e.id} revient face à son orientation`); }
@@ -29,4 +31,11 @@ assert.equal(assign(s, 9, 'salute', can), null);
 s = assign(s, 4, 'salute', can)!; assert.equal(s[4], 'salute'); assert.equal(s[0], null, 'déplacée, pas dupliquée');
 saveSlots(store, s); assert.deepEqual(loadSlots(store, can), s, 'configuration conservée');
 mem.set('wz-emotes', '{oups'); assert.equal(loadSlots(store, can).length, SLOTS);
+// trousses des alliés IA
+import { botShouldHeal } from './squad';
+assert.ok(!botShouldHeal(.9, false, 9, 0), 'en bonne santé, il garde sa trousse');
+assert.ok(botShouldHeal(.5, false, 2, 0), 'blessé et au calme');
+assert.ok(!botShouldHeal(.5, true, .2, .5), 'au contact, il cherche d’abord un abri');
+assert.ok(botShouldHeal(.5, true, .2, 2.5), 'coincé au contact, il n’attend pas indéfiniment');
+assert.ok(botShouldHeal(.2, true, 0, 0), 'au plus mal, immédiatement');
 console.log('Émotes : OK');

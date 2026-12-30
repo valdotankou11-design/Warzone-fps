@@ -25,11 +25,18 @@ export function createWardrobe(renderer: THREE.WebGLRenderer, sfx: (name: 'buy' 
   let slots: Slots = loadSlots(store, can), chosen = 'salute';
   const pictures = new Map<string, string>();
   // illustration mise en cache par tenue : la roue et le menu montrent le soldat du joueur
+  const pictureKey = (id: string) => id + JSON.stringify(bank.wallet.outfit);
   const picture = (id: string) => {
-    const key = id + JSON.stringify(bank.wallet.outfit);
-    let url = pictures.get(key);
+    const key = pictureKey(id); let url = pictures.get(key);
     if (!url) pictures.set(key, url = stage.emoteThumb(renderer, bank.wallet.outfit, id));
     return url;
+  };
+  // la liste complète se remplit image par image, sans figer l'écran
+  const waiting: [HTMLImageElement, string][] = [];
+  const fill = () => { const next = waiting.shift(); if (!next) return; if (next[0].isConnected) next[0].src = picture(next[1]); setTimeout(fill, 16); };
+  const show = (img: HTMLImageElement, id: string) => {
+    const ready = pictures.get(pictureKey(id)); if (ready) return void (img.src = ready);
+    waiting.push([img, id]); if (waiting.length === 1) setTimeout(fill, 60);
   };
   function place(slot: number, id: string | null) {
     const next = assign(slots, slot, id, can);
@@ -182,7 +189,7 @@ export function createWardrobe(renderer: THREE.WebGLRenderer, sfx: (name: 'buy' 
     for (const e of EMOTES) {
       const open = can(e), n = slots.indexOf(e.id);
       const c = el('button', `item ${open ? 'owned' : 'locked'}${chosen === e.id ? ' sel' : ''}`); c.type = 'button'; c.dataset.emote = e.id;
-      const img = el('img'); img.alt = `Illustration : ${e.name}`; img.src = picture(e.id); img.draggable = false;
+      const img = el('img'); img.alt = `Illustration : ${e.name}`; show(img, e.id); img.draggable = false;
       const body = el('span', 'body'); body.append(el('b', '', e.name), el('small', 'cat', e.family), el('small', '', open ? e.desc : condition(e)));
       const side = el('span', 'side'); side.append(n >= 0 ? chip(`Roue ${n + 1}`, 'ok', 'check') : open ? chip('Disponible') : chip(`Niveau ${e.level}`, 'bad', 'lock'));
       c.append(img, body, side); c.onclick = () => { chosen = e.id; stage.emote(e.id); stage.view('full', .25); draw(); };

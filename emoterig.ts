@@ -2,7 +2,8 @@
 // Purement décoratif : rien ici n'arrête les balles ni ne change les règles du combat.
 import * as THREE from 'three';
 import { merge, solid, Part } from './parts';
-import { Emote, Pose, V3, poseAt } from './emotes';
+import { Emote, Pose, V3, poseAt, smooth } from './emotes';
+import { createEmoteFx } from './emotefx';
 
 const L1 = .29, L2 = .3, SHOULDER = .31;
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -42,6 +43,8 @@ export function createEmoteRig(rig: Rig, mesh: (g: THREE.BufferGeometry, p: THRE
   // étincelles : quelques éclats, petits pour ne pas masquer la scène
   const sparks = Array.from({ length: 12 }, (_, i) => deco(gem, [0xffd35a, 0xff8a3d, 0x8fd6ff][i % 3], holder));
   holder.visible = false;
+  // effets spéciaux attachés au soldat et non à son buste : une table ou des ailes ne suivent pas chaque geste
+  const effects = createEmoteFx(rig.root);
   let on = false;
   const v = (a: V3) => new THREE.Vector3(a[0], a[1], a[2]);
   function solve(arm: typeof arms[number], target: V3, pole: V3) {
@@ -54,12 +57,14 @@ export function createEmoteRig(rig: Rig, mesh: (g: THREE.BufferGeometry, p: THRE
     return hand;
   }
   const pivot = (o: THREE.Object3D, y: number) => o.position.set(0, y, 0).sub(new THREE.Vector3(0, y, 0).applyEuler(o.rotation));
-  function apply(p: Pose, t: number) {
+  function apply(p: Pose, t: number, e: Emote) {
     rig.root.rotation.y = p.yaw; rig.root.position.y = p.y;
     for (const [i, leg] of [p.legR, p.legL].entries()) { rig.legs[i].rotation.set(leg[0], 0, leg[1]); rig.knees[i].rotation.set(leg[2], 0, 0); }
     rig.up.rotation.set(...p.up); pivot(rig.up, .9);
     rig.head.rotation.set(...p.head); pivot(rig.head, 1.52);
-    const hand = solve(arms[0], p.r, p.er); solve(arms[1], p.l, p.el);
+    const hand = solve(arms[0], p.r, p.er), other = solve(arms[1], p.l, p.el);
+    const body = (v3: THREE.Vector3) => v3.clone().applyEuler(rig.up.rotation).add(rig.up.position);
+    effects.show(e.fx, { t, k: smooth(t / .45) * smooth((e.duration - t) / .45), r: body(hand), l: body(other), y: p.y });
     tags.visible = p.prop === 'tags'; flare.visible = p.prop === 'flare';
     tags.position.copy(hand); flare.position.copy(hand);
     shine.scale.setScalar(.012 + p.glint * (.022 + Math.abs(Math.sin(t * 7)) * .018)); shine.visible = p.glint > .05; shine.rotation.z = t * 3;
@@ -79,11 +84,11 @@ export function createEmoteRig(rig: Rig, mesh: (g: THREE.BufferGeometry, p: THRE
       const g = armGeometry(colors);
       for (const a of arms) { a.upper.geometry = g[0]; a.fore.geometry = g[a.side < 0 ? 1 : 2]; a.band.visible = bands; }
       on = holder.visible = true; rig.aim.visible = false;
-      apply(poseAt(e, t), t);
+      apply(poseAt(e, t), t, e);
     },
     stop() {
       if (!on) return;
-      on = holder.visible = false; rig.aim.visible = true;
+      on = holder.visible = false; rig.aim.visible = true; effects.stop();
       rig.root.rotation.y = 0; rig.root.position.y = 0; rig.up.position.set(0, 0, 0); rig.up.rotation.set(0, 0, 0);
       rig.head.position.set(0, 0, 0); rig.head.rotation.set(0, 0, 0);
       for (const l of [...rig.legs, ...rig.knees]) l.rotation.set(0, 0, 0);

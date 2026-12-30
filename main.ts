@@ -33,6 +33,7 @@ import { createWeaponPick } from './weaponpick';
 import { weapons } from './config';
 import { career } from './career';
 import { createNametag } from './nametag';
+import { labelY } from './enemy';
 import { matchXp, RANKS, rankIndex } from './progression';
 import { Exploits, endingAdds, Adds, Ending } from './exploits';
 import { TIERS } from './titles';
@@ -91,6 +92,18 @@ resize();
 const view = createViewmodel(cam);
 const tps = createThirdPerson(); let third = false;
 const myTag = createNametag(scene);
+// grade et pseudo au-dessus des soldats IA, alliés comme adversaires (cachés par les murs, comme les soldats)
+const botLabels = new Map<Enemy, ReturnType<typeof createNametag>>();
+function labelBots(eye: THREE.Vector3, show: boolean) {
+  for (const e of enemies) {
+    let label = botLabels.get(e);
+    if (!show || !e.active || e.dead || !e.g.visible) { label?.hide(); continue; }
+    if (!label) botLabels.set(e, label = createNametag(scene));
+    const rank = e.commander ? RANKS.findIndex(r => r[0] === 'Commandant') : 1 + e.type % 4;
+    label.set(arena.match ? arena.tagOf(e) : { rank, title: 'rank', tier: 0 }, arena.match ? arena.nameOf(e) : e.commander ? 'Chef adverse' : e.kind);
+    label.place(e.g.position.x, e.g.position.y + labelY(e.g, e.crouching), e.g.position.z, eye, 40, .72);
+  }
+}
 // en ligne, la vue extérieure dépend du réglage choisi par l'hôte
 const thirdAllowed = () => !online.active || online.allowThird;
 function toggleView() {
@@ -525,7 +538,7 @@ function give(id: string, kind: GiveKind, n: number) {
 const squadUI = createSquadUI(give, touch);
 // ───── Émotes : décoratives, le soldat reste vulnérable ; tout déplacement les interrompt ─────
 const orbit = { yaw: 0, pitch: 0 };
-let emoting: { id: string; t: number; length: number } | null = null, emoteReady = 0;
+let emoting: { id: string; t: number; length: number } | null = null, emoteReady = 0, quiet = () => {};
 const wheel = createWheel({ touch, slots: () => wardrobe.wheel(), picture: id => wardrobe.picture(id), pick: playEmote });
 const openWheel = { get open() { return wheel.open; }, get selected() { return wheel.selected; }, show(x?: number, y?: number) { if (state.canAct && !over && !reading && !campaign.busy) wheel.show(x, y); }, move: wheel.move, release: wheel.release, confirm: wheel.confirm, close: wheel.close, choose: wheel.choose };
 function playEmote(id: string) {
@@ -540,11 +553,11 @@ function playEmote(id: string) {
   input.aiming = input.firing = false; input.keys.KeyC = input.keys.Space = false; weaponPick.close(); squadUI.hide();
   emoting = { id, t: 0, length: e.duration }; document.body.classList.add('emoting');
   if (online.active) online.emote(id);
-  audio.jingle(e.tones);
+  quiet(); quiet = audio.jingle(e.tones);
 }
 function stopEmote() {
   if (!emoting) return;
-  emoting = null; document.body.classList.remove('emoting');
+  emoting = null; document.body.classList.remove('emoting'); quiet();
   if (online.active) online.emote('');
 }
 addEventListener('keydown', e => { if (!input.playing || e.repeat) return; if (e.code === 'KeyT') squadUI.toggle(); if (e.code === 'KeyB') squadUI.key('med', e.shiftKey); if (e.code === 'KeyN') squadUI.key('ammo', e.shiftKey); });
@@ -687,7 +700,7 @@ function hud(dt: number) {
 }
 function update(dt: number) {
   // pendant une cinématique ou une lecture, le monde de jeu est figé
-  if (campaign.busy) { stopEmote(); wheel.close(); campaign.update(dt); cam.children.forEach(c => c.visible = false); tps.hide(); myTag.hide(); third = false; $('scope').style.display = 'none'; return; }
+  if (campaign.busy) { stopEmote(); wheel.close(); campaign.update(dt); cam.children.forEach(c => c.visible = false); tps.hide(); myTag.hide(); labelBots(cam.position, false); third = false; $('scope').style.display = 'none'; return; }
   time += dt; guns.tick(dt); state.tick(dt); respawner.tick(dt); healing.tick(dt);
   if (supplies.tick(dt, pos.x, pos.z, state.canAct ? owner : undefined)) { feed(`Grenades ramassées (${nades}/4)`); sound(700, .2); }
   // trousses : ramassage automatique tant que le sac n'est pas plein
@@ -736,7 +749,7 @@ function update(dt: number) {
     const pace = moving ? (crouch ? 2.5 : sprint ? 8 : 5) / Math.max(1, Math.hypot(f, r)) : 0;
     tps.update(dt, { x: pos.x, y, z: pos.z, alive, crouch: !!crouch, aiming: input.aiming, fwd: f * pace, side: -r * pace, reload: kits.healing ? kits.progress * 3 % 1 : guns.reloading > 0 ? 1 - guns.reloading / guns.w.rel : -1, weapon: guns.i }, cam, emoting ? { id: emoting.id, t: emoting.t, yaw: orbit.yaw, pitch: orbit.pitch } : undefined);
   } else tps.hide();
-  if (third && state.canAct) { myTag.set(career.tag, (online.active && online.myName) || playerName()); myTag.place(pos.x, y + 2.3, pos.z, tps.cam.position, 30, .8); } else myTag.hide();
+  if (third && state.canAct) { myTag.set(career.tag, (online.active && online.myName) || playerName()); myTag.place(pos.x, y + 2.05, pos.z, tps.cam.position, 30, .8); } else myTag.hide();
   stock.tick(dt);
   const gunNear = state.canAct && !online.active ? stock.near(pos.x, y, pos.z) : undefined;
   if (weaponPick.item && (!state.canAct || !weaponPick.item.active || Math.hypot(weaponPick.item.x - pos.x, weaponPick.item.z - pos.z) > 3)) weaponPick.close();
@@ -751,6 +764,7 @@ function update(dt: number) {
       const from = new THREE.Vector3(e.x, 1.35, e.z), to = cam.position.clone(); if (!d) { to.x += Math.random() * 3 - 1.5; to.y -= Math.random(); to.z += Math.random() * 3 - 1.5; } fx.tracer(from, to);
       if (d) hurt({ name: e.name }, d, 'bullet', { x: e.x, y: 1.3, z: e.z }); });
   for (const e of field.active) e.lod(cam.position);
+  labelBots((third ? tps.cam : cam).position, !online.active);
   if (campaign.active && !over) { campaign.update(dt); if (campaign.active) { const v = campaign.view().target; field.mark(v, 1.2); } if (campaign.busy) return; }
   sites.update(time, arena.match?.cfg.mode === 'dom' ? arena.match.zones : undefined, mission?.mission.id === 'ironshield' ? mission.index : undefined);
   for (const e of field.active) if (!e.dead && e.spotted()) events.emit('enemy-detected', { x: e.x, z: e.z });
@@ -821,7 +835,7 @@ renderer.setAnimationLoop((now: number) => {
   if (hd !== settings.hd) { hd = settings.hd; renderer.setPixelRatio(hd ? Math.min(devicePixelRatio, touch ? 1.35 : 1.75) : 1); resize(); }
   // décor du menu tant qu'aucune partie n'est en cours ; en pause, on garde la vue du joueur
   const idle = !input.playing && (!started || over);
-  stage.show(idle); cam.visible = !idle; if (idle) { tps.hide(); myTag.hide(); }
+  stage.show(idle); cam.visible = !idle; if (idle) { tps.hide(); myTag.hide(); labelBots(cam.position, false); }
   soundscape();
   updateUI({ playing: input.playing, started, over, canAct: state.canAct, respawning: state.state === 'RESPAWNING' });
   const ui = document.body.dataset.ui ?? '';
