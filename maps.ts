@@ -5,6 +5,9 @@ import { scene, box, shape, G, collider, solids, boxes, baseMap } from './world'
 import { resetWorld } from './enemy';
 import { SPAWNS, MEDKITS, PICKUPS } from './config';
 import { WEAPON_SPOTS } from './weaponstock';
+import { detailBuilding, ROLES, Role } from './details';
+import { model, pickupTruck } from './vehicles';
+import { lampMaterial } from './surface';
 
 export const MAP_NAMES = ['Base frontalière', 'Désert', 'Zone industrielle', 'Forêt'];
 type Map3 = { g: THREE.Group; solids: THREE.Mesh[]; boxes: THREE.Box3[]; bg: any; fog: THREE.Fog };
@@ -28,7 +31,7 @@ const deco = (x: number, z: number, w: number, h: number, d: number, c: number, 
 const put = (geo: THREE.BufferGeometry, c: number, x: number, y: number, z: number, w: number, h: number, d: number) => shape(geo, c, x, y, z, w, h, d, g);
 const block = (x: number, z: number, w: number, h: number, d: number) => { const m = box(x, z, w, h, d, 0, 0, true, g); m.userData.hidden = true; };
 // bâtiment praticable : une porte de 3,6 m sur les faces avant et arrière, fenêtres, toit
-function building(x: number, z: number, w: number, d: number, h: number, wall: number, roof: number) {
+function building(x: number, z: number, w: number, d: number, h: number, wall: number, roof: number, role: Role) {
   placed.push([x, z, w, d]);
   const part = (a: number, b: number, c: number, e: number) => { if (clear(a, b, c, e, .7)) solid(a, b, c, h, e, wall); };
   const s = (w - 3.6) / 2;
@@ -39,7 +42,10 @@ function building(x: number, z: number, w: number, d: number, h: number, wall: n
     deco(x, z + k * d / 2, 3.6, h - 2.7, .5, wall, 2.7);
   }
   deco(x, z, w + .8, .4, d + .8, roof, h); deco(x + w / 4, z, 1.8, .8, 1.4, 0x6b7074, h + .4);
+  detailBuilding(role, x, z, w, d, h, wall, roof, g, block);
 }
+// épave ou pick-up abandonné, avec collision
+const wrecks = (n: number, paints: number[], wrecked: boolean) => many(n, 4.8, 4.8, (x, z, i) => { const turn = i % 2 ? Math.PI / 2 : 0; block(x, z, turn ? 4.5 : 2.2, 1.7, turn ? 2.2 : 4.5); model(pickupTruck(paints[i % paints.length], wrecked), x, z, turn, g); });
 function ground(c: number, road: number, wall: number) {
   solid(0, 0, 80, 1, 80, c, -1);
   deco(0, 0, 8, .02, 80, road); deco(0, 0, 80, .015, 6, road);
@@ -58,7 +64,8 @@ type Spec = { sky: number; fog: readonly number[]; make(parent: THREE.Group): vo
 const BUILD: (Spec | null)[] = [null, {
   sky: 0xe9b77e, fog: [55, 180], make() {
     ground(0xc9a66b, 0xa8875a, 0xb08e5e);
-    HOMES.forEach(([x, z], i) => building(x, z, 11, i % 2 ? 8 : 10, 3.6, 0xc8a878, 0x8a6a46));
+    HOMES.forEach(([x, z], i) => building(x, z, 11, i % 2 ? 8 : 10, 3.6, 0xc8a878, 0x8a6a46, ROLES[i]));
+    wrecks(3, [0xb08a58, 0x8a5a3c], true);
     many(12, 5, 4, (x, z) => { block(x, z, 4, 2.4, 3); for (let k = 0; k < 4; k++) put(G.rock, k % 2 ? 0xa9724a : 0xbc8657, x + r(-1.2, 1.2), r(.5, 1.3), z + r(-.6, .6), r(1, 1.8), r(.8, 1.6), r(.9, 1.4)).rotation.y = r(0, 6); });
     many(8, 4, 2, sandbags); many(6, 3, 2, crates);
     many(14, 1, 1, (x, z) => { block(x, z, .6, 2.4, .6); put(G.cyl, 0x5f7a45, x, 1.3, z, .28, 2.6, .28); for (const s of [-1, 1]) { put(G.cyl, 0x5f7a45, x + s * .5, 1.4 + s * .2, z, .16, .9, .16); deco(x + s * .25, z, .5, .25, .25, 0x5f7a45, 1 + s * .2); } });
@@ -68,7 +75,8 @@ const BUILD: (Spec | null)[] = [null, {
 }, {
   sky: 0x9aa7b0, fog: [45, 160], make() {
     ground(0x8b8983, 0x57575a, 0x6c6f73);
-    HOMES.forEach(([x, z], i) => building(x, z, 13, 10, 5, i % 2 ? 0x8c5a45 : 0x7d8790, 0x454c54));
+    HOMES.forEach(([x, z], i) => building(x, z, 13, 10, 5, i % 2 ? 0x8c5a45 : 0x7d8790, 0x454c54, ROLES[(i + 2) % 4]));
+    wrecks(3, [0xc9a227, 0x3a5f8a, 0x9aa0a4], false);
     many(10, 6.4, 3, (x, z, i) => { const c = [0x2f62a8, 0x9a4034, 0x3f7a55, 0xb0872f][i % 4]; solid(x, z, 6, 2.6, 2.6, c); for (let k = -2.6; k <= 2.6; k += .65) deco(x + k, z, .12, 2.4, 2.7, c, .1); if (i % 3 === 0) solid(x + 1, z, 4, 2.4, 2.4, 0x9a4034, 2.6); });
     many(5, 3.6, 3.6, (x, z) => { block(x, z, 3, 3.6, 3); put(G.cyl, 0xc3c7c4, x, 1.8, z, 1.7, 3.6, 1.7); for (const y of [.8, 2.8]) put(G.cyl, 0x5d6468, x, y, z, 1.75, .15, 1.75); });
     many(6, 2, 2, (x, z) => { solid(x, z, 1.6, 1.3, 1.6, 0x4b6a72); deco(x, z, .9, .7, .9, 0xc9a227, 1.3); });
@@ -79,7 +87,8 @@ const BUILD: (Spec | null)[] = [null, {
 }, {
   sky: 0x9fc0b4, fog: [32, 135], make() {
     ground(0x5f7238, 0x7a6244, 0x5a4a32);
-    HOMES.slice(1, 3).forEach(([x, z]) => building(x, z, 9, 8, 3.2, 0x6d5138, 0x3f4a2e));
+    HOMES.slice(1, 3).forEach(([x, z], i) => building(x, z, 9, 8, 3.2, 0x6d5138, 0x3f4a2e, i ? 'bunker' : 'comms'));
+    wrecks(2, [0x4d5a3a, 0x6b4a32], true);
     const tree = (x: number, z: number, s: number) => { put(G.cyl, 0x4e3624, x, s * 1.6, z, .3, s * 3.2, .3); for (let i = 0; i < 3; i++) put(G.cone, [0x274a2c, 0x30592f, 0x3d6a37][i], x, s * (3 + i * .9), z, (1.9 - i * .45) * s, 1.9 * s, (1.9 - i * .45) * s); };
     many(70, 1.2, 1.2, (x, z) => { block(x, z, .6, 3, .6); tree(x, z, r(.9, 1.5)); });
     many(10, 4.4, 1, (x, z) => { block(x, z, 4, .9, .8); put(G.cyl, 0x5b3d26, x, .45, z, .45, 4, .45).rotation.z = Math.PI / 2; });
@@ -97,6 +106,7 @@ let current = 0;
 export const maps = {
   choice: -1, // -1 : au hasard
   get current() { return current; },
+  group(i: number) { return made[i]?.g; },
   // à appeler juste après bake() : mémorise la base d'origine
   init() { made[0] = { g: baseMap, solids: [...solids], boxes: [...boxes], bg: scene.background, fog: scene.fog as THREE.Fog }; },
   pick() { if (this.choice >= 0) return this.choice; let i; do i = Math.floor(Math.random() * 4); while (i === current); return i; },
@@ -111,6 +121,7 @@ export const maps = {
       const spec = BUILD[i]!, s0 = solids.length, b0 = boxes.length; g = new THREE.Group(); scene.add(g); placed = []; seed = 99 + i; spec.make(g);
       const lots = new Map<THREE.Material, THREE.BufferGeometry[]>();
       for (const o of g.children as THREE.Mesh[]) {
+        if (o.userData.keep || (o.geometry.attributes.color) || o.geometry.type === 'PlaneGeometry' || o.material === lampMaterial) continue;
         if (!o.userData.hidden) { o.updateMatrix(); const geo = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrix), m = o.material as THREE.Material; if (!lots.has(m)) lots.set(m, []); lots.get(m)!.push(geo); }
         o.visible = false;
       }

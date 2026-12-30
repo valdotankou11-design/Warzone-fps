@@ -86,7 +86,7 @@ export function buildShell() {
 export function menuScene(scene: THREE.Scene) {
   const soldier = new Enemy(0), cam = new THREE.PerspectiveCamera(45, 1, .1, 200);
   let x = 0, z = 24; for (let r = 0; r < 12 && !free(x, z, 0, 1.5); r++) z += r % 2 ? r : -r;
-  soldier.lower(.38);
+  soldier.lower(.38); soldier.untag();
   return {
     show(on: boolean) { soldier.g.visible = on; },
     wear(outfit: Outfit) { soldier.wear(outfit, false); },

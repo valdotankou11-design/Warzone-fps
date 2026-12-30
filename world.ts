@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { weathered } from './surface';
 export const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x7fb4ea); scene.fog = new THREE.Fog(0xbdd6ea, 45, 170);
 scene.add(new THREE.HemisphereLight(0xdcefff, 0x8a7550, 1.6));
@@ -6,7 +7,7 @@ const sun = new THREE.DirectionalLight(0xffe2b0, 2); sun.position.set(20, 40, 10
 Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .06; scene.add(sun);
 export const solids: THREE.Mesh[] = [], boxes: THREE.Box3[] = [];
 const geo = new THREE.BoxGeometry(1, 1, 1), mats = new Map<number, THREE.Material>();
-export const mat = (c: number) => mats.get(c) ?? mats.set(c, new THREE.MeshLambertMaterial({ color: c, flatShading: true })).get(c)!;
+export const mat = (c: number) => mats.get(c) ?? mats.set(c, weathered(new THREE.MeshLambertMaterial({ color: c, flatShading: true }))).get(c)!;
 export const statics = new THREE.Group(); scene.add(statics);
 export const baseMap = new THREE.Group(); scene.add(baseMap); // décor propre à la base d'origine
 export const G = { box: geo, cyl: new THREE.CylinderGeometry(1, 1, 1, 10), cone: new THREE.ConeGeometry(1, 1, 7), rock: new THREE.DodecahedronGeometry(1), ball: new THREE.IcosahedronGeometry(1, 1) };

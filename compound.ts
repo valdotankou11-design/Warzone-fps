@@ -3,6 +3,10 @@
 import * as THREE from 'three';
 import { scene, box, shape, G, solids, boxes } from './world';
 import { maps } from './maps';
+import { buildHeli } from './vehicles';
+import { halo } from './loot';
+import { INTEL } from './story';
+import { atmosphere } from './atmosphere';
 import { resetWorld } from './enemy';
 import { buildSoldier } from './soldier';
 import { animate, newAnim } from './soldieranim';
@@ -93,7 +97,8 @@ export function createSet() {
   const mesh = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number, parent: THREE.Object3D = root) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(w, h, d); parent.add(o); return o; };
   // toits sans ombre portée : les salles restent lisibles
   const roof = lambert(0x3f4a2e);
-  for (const [x, y, z, w, d] of [[-20, 3.3, 28, 12.6, 10.6], [16, 2.9, 16, 6.6, 5.6], [0, 3.7, -30, 12.8, 10.6]]) mesh(G.box, roof, x, y, z, w, .2, d);
+  const roofGroup = new THREE.Group(); root.add(roofGroup); atmosphere.occluder(compoundMap(), roofGroup);
+  for (const [x, y, z, w, d] of [[-20, 3.3, 28, 12.6, 10.6], [16, 2.9, 16, 6.6, 5.6], [0, 3.7, -30, 12.8, 10.6]]) mesh(G.box, roof, x, y, z, w, .2, d, roofGroup);
   for (const [x, z] of [[-20, 28], [0, -30]]) { const l = new THREE.PointLight(0xfff1d0, 9, 13, 1.6); l.position.set(x, 2.8, z); root.add(l); }
   // portail coulissant
   const door = new THREE.Group(); root.add(door);
@@ -123,13 +128,10 @@ export function createSet() {
   const power = glow(0x39d98a); mesh(G.box, power, -23.2, 1.15, -11.22, .14, .14, .04);
   const screen = glow(0x1f4a4a); mesh(G.box, lambert(0x14171a), 0, 1.25, -34.3, 1.3, .8, .1); mesh(G.box, screen, 0, 1.25, -34.23, 1.18, .68, .02);
   // hélicoptère d'extraction
-  const heli = new THREE.Group(); root.add(heli); heli.visible = false;
-  const olive = lambert(0x47513a), black = lambert(0x14160f);
-  mesh(G.box, olive, 0, 1.5, 0, 2, 1.6, 3.4, heli); mesh(G.box, lambert(0x25404a), 0, 1.7, 1.85, 1.6, .9, .4, heli); mesh(G.box, olive, 0, 1.8, -3, .45, .45, 3, heli); mesh(G.box, olive, 0, 2.5, -4.3, .14, 1.3, .6, heli);
-  for (const s of [-.9, .9]) { mesh(G.box, black, s, .35, 0, .14, .14, 3.4, heli); mesh(G.box, black, s, .65, .8, .1, .6, .1, heli); mesh(G.box, black, s, .65, -.8, .1, .6, .1, heli); }
-  const rotor = new THREE.Group(); rotor.position.y = 2.55; heli.add(rotor); mesh(G.box, black, 0, 0, 0, 8.4, .05, .28, rotor); mesh(G.box, black, 0, 0, 0, .28, .05, 8.4, rotor);
+  const chopper = buildHeli(), heli = chopper.group; root.add(heli); heli.visible = false;
 
   // personnages
+  const black = lambert(0x14160f);
   const npcs: Record<string, Npc> = {}, walkers: Npc[] = [];
   const person = (x: number, z: number, yaw: number, outfit: Outfit | null, seated = false, type = 0): Npc => {
     const g = new THREE.Group(), rig = buildSoldier(type, type, {}); g.add(rig.root); g.position.set(x, 0, z); g.rotation.y = yaw; root.add(g);
@@ -145,20 +147,30 @@ export function createSet() {
   // patrouille visible pendant l'introduction
   for (const [i, path] of ([[[-9, -10], [9, -10]], [[14, -20], [-4, -18]], [[-22, -26], [-10, -24]], [[20, -10], [20, -2]]] as [number, number][][]).entries()) { const n = person(path[0][0], path[0][1], 0, null, false, i % 4); n.path = path; n.leg = 1; walkers.push(n); }
 
+  // documents facultatifs posés sur une caissette, avec leur liseré
+  const papers = new Map(INTEL.map(n => {
+    const g = new THREE.Group(); g.position.set(n.x, 0, n.z); root.add(g);
+    mesh(G.box, lambert(0x596a3c), 0, .35, 0, .5, .7, .4, g); mesh(G.box, lambert(0xe6dfc4), 0, .71, 0, .26, .012, .34, g); mesh(G.box, lambert(0x2f62a8), 0, .72, -.1, .22, .006, .05, g);
+    const light = halo('key', 1, .7); g.add(light.group); return [n.id, { g, light }] as const;
+  }));
+  // liseré sur l'objet à utiliser maintenant (consigne, clavier, groupe, terminal, héliport)
+  const beacon = halo('key', 1.7, 1.2); beacon.group.visible = false; root.add(beacon.group);
   const set = {
     npcs, keys, doc, heli,
     get opened() { return opening || open >= 1; },
     show() { root.visible = true; block(open < 1 && !opening); },
     hide() { root.visible = false; block(false); },
-    reset() { open = 0; opening = false; door.position.x = 0; led.color.setHex(0xff3b30); doc.visible = marker.visible = true; power.color.setHex(0x39d98a); screen.color.setHex(0x1f4a4a); heli.visible = false; walkers.forEach(w => w.g.visible = false); if (root.visible) block(true); },
+    reset() { papers.forEach(p => p.g.visible = true); open = 0; opening = false; door.position.x = 0; led.color.setHex(0xff3b30); doc.visible = marker.visible = true; power.color.setHex(0x39d98a); screen.color.setHex(0x1f4a4a); heli.visible = false; walkers.forEach(w => w.g.visible = false); if (root.visible) block(true); },
     openDoor(instant = false) { opening = true; led.color.setHex(0x39d98a); block(false); if (instant) { open = 1; door.position.x = -3.9; } },
     takeDocument() { doc.visible = marker.visible = false; },
     cutPower() { power.color.setHex(0x3a1512); },
     terminal(state: 'idle' | 'busy' | 'done') { screen.color.setHex(state === 'busy' ? 0xffc414 : state === 'done' ? 0x39d98a : 0x1f4a4a); },
+    takeIntel(id: string) { const p = papers.get(id); if (p) p.g.visible = false; },
+    mark(at: { x: number; z: number } | null) { beacon.group.visible = !!at; if (at) beacon.group.position.set(at.x, 0, at.z); },
     patrol(on: boolean) { walkers.forEach(w => w.g.visible = on); },
     update(dt: number, t: number, px: number, pz: number) {
       if (opening && open < 1) { open = Math.min(1, open + dt / 1.5); door.position.x = -3.9 * open * open * (3 - 2 * open); }
-      marker.position.y = 1.5 + Math.sin(t * 4) * .06; marker.rotation.y = t * 2; rotor.rotation.y += dt * 22;
+      marker.position.y = 1.5 + Math.sin(t * 4) * .06; marker.rotation.y = t * 2; chopper.spin(t); papers.forEach(p => p.light.update(t, Math.hypot(px - p.g.position.x, pz - p.g.position.z) < 2.4)); beacon.update(t, Math.hypot(px - beacon.group.position.x, pz - beacon.group.position.z) < 2.8);
       for (const n of [...Object.values(npcs), ...walkers]) {
         if (!n.g.visible) continue;
         let speed = 0;

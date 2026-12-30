@@ -1,12 +1,13 @@
 // Sols texturés, routes, relief, enceinte
 import * as THREE from 'three';
 import { box, shape, G, scene } from './world';
+import { weathered } from './surface';
 function noise(base: string, rep: number) {
   const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!;
   x.fillStyle = base; x.fillRect(0, 0, 128, 128);
   for (let i = 0; i < 1400; i++) { x.fillStyle = Math.random() < .5 ? '#0000001c' : '#ffffff18'; x.fillRect(Math.random() * 128, Math.random() * 128, 3, 3); }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.MeshLambertMaterial({ map: t });
+  return weathered(new THREE.MeshLambertMaterial({ map: t }));
 }
 box(0, 0, 80, 1, 80, 0, -1).material = noise('#b39c6e', 22);
 const asphalt = noise('#5d5b57', 6);

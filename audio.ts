@@ -27,6 +27,8 @@ const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
 
 export class AudioManager {
   private ctx: AudioContext | null = null; private bus!: Record<'master' | 'music' | 'amb' | 'gun' | 'fx', GainNode>;
+  private sky: { key: string; bed: GainNode | null; stop: (() => void)[] } = { key: 'none', bed: null, stop: [] };
+  private chop: { pan: PannerNode; stop: () => void } | null = null;
   private noise!: AudioBuffer; private theme: Music = 'none'; private layer: GainNode | null = null; private step = 0; private next = 0;
   private place: Ambience = 'none'; private bed: GainNode | null = null; private bedStop: (() => void)[] = []; private event = 0; private spots: { gain: GainNode; pan: PannerNode }[] = [];
   private wantTheme: Music = 'menu'; private wantPlace: Ambience = 'menu';
@@ -100,6 +102,20 @@ export class AudioManager {
   }
   // ───── ambiances ─────
   ambience(a: Ambience) { this.wantPlace = a; }
+  // bruit continu de la météo (pluie, vent de poussière), indépendant de l'ambiance du lieu
+  weather(kind: 'none' | 'rain' | 'wind', muffled = false) {
+    const key = kind + (muffled ? '-in' : '');
+    if (!this.ready || key === this.sky.key) return;
+    const c = this.ctx!, t = c.currentTime, old = this.sky.bed, stop = this.sky.stop;
+    if (old) { old.gain.setTargetAtTime(0, t, .5); setTimeout(() => { stop.forEach(f => f()); old.disconnect(); }, 2500); }
+    this.sky = { key, bed: null, stop: [] };
+    if (kind === 'none') return;
+    const bed = this.sky.bed = c.createGain(); bed.gain.setValueAtTime(0, t); bed.gain.setTargetAtTime(muffled ? .35 : 1, t, .8); bed.connect(this.bus.amb);
+    for (const [type, f, level] of (kind === 'rain' ? [['highpass', 1800, .09], ['lowpass', 420, .14]] : [['bandpass', 480, .2], ['lowpass', 180, .18]]) as [BiquadFilterType, number, number][]) {
+      const s = c.createBufferSource(), flt = c.createBiquadFilter(), g = c.createGain();
+      s.buffer = this.noise; s.loop = true; flt.type = type; flt.frequency.value = muffled ? Math.min(f, 700) : f; g.gain.value = level; s.connect(flt).connect(g).connect(bed); s.start(); this.sky.stop.push(() => s.stop());
+    }
+  }
   private switchPlace() {
     const c = this.ctx!, t = c.currentTime, old = this.bed, stop = this.bedStop;
     if (old) { old.gain.setTargetAtTime(0, t, .4); setTimeout(() => { stop.forEach(f => f()); old.disconnect(); }, 2200); }
@@ -136,6 +152,21 @@ export class AudioManager {
     lfo.connect(depth).connect(gain.gain); o.connect(flt).connect(gain).connect(pan).connect(this.bus.amb); o.start(); lfo.start();
     const spot = { gain, pan }; this.spots.push(spot);
     return () => { if (!this.spots.includes(spot)) return; this.spots.splice(this.spots.indexOf(spot), 1); o.stop(); lfo.stop(); pan.disconnect(); };
+  }
+  // rotor d'hélicoptère : battement grave, orienté, qui suit l'appareil ; null = silence
+  rotor(at: { x: number; y: number; z: number } | null) {
+    if (!at) { this.chop?.stop(); this.chop = null; return; }
+    if (!this.ready) return;
+    const c = this.ctx!;
+    if (!this.chop) {
+      const s = c.createBufferSource(), flt = c.createBiquadFilter(), beat = c.createGain(), lfo = c.createOscillator(), depth = c.createGain(), pan = c.createPanner();
+      s.buffer = this.noise; s.loop = true; flt.type = 'lowpass'; flt.frequency.value = 230; beat.gain.value = .55; lfo.type = 'square'; lfo.frequency.value = 13; depth.gain.value = .5;
+      pan.panningModel = 'equalpower'; pan.distanceModel = 'linear'; pan.refDistance = 8; pan.maxDistance = 75;
+      lfo.connect(depth).connect(beat.gain); s.connect(flt).connect(beat).connect(pan).connect(this.bus.amb); s.start(); lfo.start();
+      this.chop = { pan, stop: () => { s.stop(); lfo.stop(); pan.disconnect(); } };
+    }
+    const p = this.chop.pan;
+    if (p.positionX) { p.positionX.value = at.x; p.positionY.value = at.y; p.positionZ.value = at.z; } else p.setPosition(at.x, at.y, at.z);
   }
   listener(x: number, y: number, z: number, yaw: number) {
     const l = this.ctx?.listener; if (!l) return; const fx = -Math.sin(yaw), fz = -Math.cos(yaw);

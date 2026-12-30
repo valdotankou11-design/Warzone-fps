@@ -42,6 +42,26 @@ export const TALK: Line[] = [
   { who: 'Ingénieure Lenz', text: 'Ils changent le code chaque matin et l’officier de garde le note. Sa fiche doit être au poste de garde, à l’est.' },
   { who: 'Ingénieure Lenz', text: 'Un dernier point : le groupe électrogène, à l’ouest. Coupez-le et leurs renforts mettront bien plus longtemps à vous trouver.' },
 ];
+// liaison radio pendant la mission 1
+export const RADIO: Record<'sortie' | 'code' | 'door' | 'power' | 'transfer' | 'halfway' | 'extract' | 'intel', Line[]> = {
+  sortie: [{ who: 'Commandant Sarr', text: 'Vigie à Rook. Deux hommes sur votre chemin. Évitez-les ou faites vite.' }],
+  code: [{ who: 'Lieutenant Mbarga', text: 'Code noté. Le portail est au nord, le clavier à droite des battants.' }],
+  door: [{ who: 'Commandant Sarr', text: 'Portail ouvert. L’orage arrive, profitez-en : ils vous verront moins bien.' }, { who: 'Ingénieure Lenz', text: 'La salle serveur est au fond, au nord. Ne tirez pas dans les baies.' }],
+  power: [{ who: 'Ingénieure Lenz', text: 'Le groupe est coupé. Leur système d’alerte tourne sur batteries, les renforts seront lents.' }],
+  transfer: [{ who: 'Lieutenant Mbarga', text: 'Transfert en cours. Restez près du terminal, ils ont détecté l’accès.' }],
+  halfway: [{ who: 'Commandant Sarr', text: 'Moitié faite. L’hélicoptère vient de décoller. Tenez bon.' }],
+  extract: [{ who: 'Lieutenant Mbarga', text: 'Tout est là. Héliport à l’est de l’enceinte, on vous y attend.' }],
+  intel: [{ who: 'Lieutenant Mbarga', text: 'Trois documents au dossier. Rook, leur client n’est pas celui qu’on croyait.' }],
+};
+// documents facultatifs à examiner dans la station
+export const INTEL = [
+  { id: 'contrat', x: 17.9, z: 17.3, header: 'CONSORTIUM OCRE · CONTRATS', title: 'Bon de commande 114',
+    paragraphs: ['Prestation : interruption totale du réseau de la vallée de Kessar, durée minimale soixante-douze heures.', 'Règlement en trois versements. Le donneur d’ordre est désigné par le seul mot « Héron ».'] },
+  { id: 'ronde', x: -10, z: -8.2, header: 'SECTION DE GARDE · MAIN COURANTE', title: 'Registre des rondes',
+    paragraphs: ['Les relais des villages de Tarn et de l’Oued ont été visités de nuit par une équipe sans insigne.', 'Consigne du chef des opérations : aucune question sur les caisses livrées au Col de Fer.'] },
+  { id: 'lenz', x: -3.6, z: -33.6, header: 'STATION KESSAR · MAINTENANCE', title: 'Note de l’ingénieure Lenz',
+    paragraphs: ['Le réseau ne peut pas être coupé d’un seul endroit : il faut sept points, synchronisés depuis cette salle.', 'J’ai refusé d’écrire la séquence. S’ils y arrivent sans moi, c’est que quelqu’un d’autre connaît mes plans.'] },
+];
 export const ENDING: Line[] = [
   { who: 'Lieutenant Mbarga', text: 'Données reçues. Rook, ce ne sont pas deux coupures qu’ils préparent. Il y en a sept.' },
   { who: 'Commandant Sarr', text: 'Alors nous avons sept raisons de revenir. Rentrez à la maison.' },

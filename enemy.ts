@@ -58,6 +58,7 @@ export class Enemy implements Damageable {
   paint(c: number) { this.tagMesh.material = new THREE.MeshBasicMaterial({ color: c }); this.body.team(c); }
   private aimFlash() { const m = this.body.muzzle(); this.flash.position.set(m.x, m.y, m.z); }
   // détails masqués au loin (optimisation)
+  untag() { this.tagMesh.visible = false; }
   lod(eye: { x: number; z: number }) { this.body.extra.visible = Math.hypot(this.g.position.x - eye.x, this.g.position.z - eye.z) < 28; }
   sees(p: Vec) { return Math.hypot(p.x - this.x, p.z - this.z) < 40 && getWorld().los(this.brain, p, 1.5); }
   get alert() { return this.brain.state === 'patrouille' ? 0 : 1; }

@@ -1,7 +1,7 @@
 // Boucle de jeu, joueur, tir et HUD
 import './style.css';
 import * as THREE from 'three';
-import { shape, G, scene, solids, boxes, box } from './world';
+import { shape, G, scene, solids, boxes, box, baseMap } from './world';
 import './terrain';
 import './buildings';
 import './vehicles';
@@ -16,6 +16,11 @@ import { ScoreManager } from './score';
 import { RewardManager } from './rewards';
 import { SupplyManager, LABELS, Owner } from './supplies';
 import { createPickups } from './pickups';
+import { atmosphere } from './atmosphere';
+import { heli } from './vehicles';
+import { detailBase } from './details';
+import { KIND_NAME, clockText } from './weather';
+import { visibility } from './brain';
 import { ObjectiveHUD } from './objectivehud';
 import { PlayerManager, LocalPlayer, NetworkManager, NET } from './net';
 import { buildShell, menuScene, record, openPage } from './shell';
@@ -117,6 +122,7 @@ function spreadDir(base: THREE.Vector3, x: number, y: number) {
   return base.clone().addScaledVector(right, x * t * cam.aspect).addScaledVector(up, y * t).normalize();
 }
 bake();
+detailBase(baseMap);
 maps.init();
 const supplies = new SupplyManager();
 for (const [x, z] of [[-3, 30], [-18, -12]]) { box(x, z, 1.4, .8, 1, 0x3f5a2c); box(x, z, 1.42, .15, 1.02, 0xffc414, .35, false); supplies.add('station', x, z, 1, 45); }
@@ -125,6 +131,7 @@ const updatePickups = createPickups(supplies);
 const stock = new WeaponStock(), updateWeapons = createWeaponProps(stock);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
 renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
+atmosphere.init(renderer);
 
 const events = new EventManager(), field = new Battlefield(events), enemies = field.enemies, guns = new Arsenal();
 const store = (() => { try { return localStorage; } catch { return undefined; } })();
@@ -205,6 +212,8 @@ const campaign = createCampaign({
     if (on) document.exitPointerLock(); else if (input.playing) renderer.domElement.requestPointerLock()?.catch?.(() => setPlaying(false));
   },
   feed, toast: t => toast(t, 'info'), end: won => end(won ? 'VICTOIRE !' : 'DÉFAITE'),
+  // la campagne impose son heure et son temps, quels que soient les réglages
+  weather(kind, hour) { if (hour === undefined) atmosphere.change(kind); else atmosphere.start(0, 0, { kind, hour, rate: 1 / 240 }); },
 });
 // accès des objectifs au terrain
 const arena = new Arena(enemies, () => ({ x: pos.x, z: pos.z, alive: state.canAct }), (d, e) => hurt({ name: arena.nameOf(e) }, d, 'bullet', { x: e.x, y: 1.3, z: e.z }));
@@ -226,7 +235,7 @@ function syncPlayers(dt: number) {
 }
 const online = new Online(net, enemies, {
   start() {
-    gameId = `net-${Date.now()}`; closeResults(); closeBoard(); maps.use(0); arena.cfg = null; arena.stop(); sites.show(''); mission = null; over = false; started = true; running = selected; entered = false;
+    gameId = `net-${Date.now()}`; closeResults(); closeBoard(); maps.use(0); atmosphere.start(2, 1); visibility.k = 1; arena.cfg = null; arena.stop(); sites.show(''); mission = null; over = false; started = true; running = selected; entered = false;
     state.reset(); respawner.reset(); death.reset(); death.maxDeaths = Infinity; field.load([]); document.body.classList.remove('pause-sub'); openPage(''); $('msg').textContent = '';
     exploits.reset(); mastery.discard(); stock.load(null); toast('La partie commence : entrez dans la partie.', 'ok');
   },
@@ -306,6 +315,7 @@ function reset() {
   death.maxDeaths = m?.maxDeaths ?? PLAYER.maxDeaths;
   place(m?.start ?? SPAWNS[0]);
   stock.load(maps.current);
+  if (!story) { const sky = atmosphere.start(settings.time, settings.weather); feed(`${clockText(sky.hour)} · ${KIND_NAME[sky.kind]}`); }
   if (arena.cfg) { death.maxDeaths = arena.cfg.mode === 'surv' ? 1 : Infinity; return place(arena.load()); }
   if (story) { death.maxDeaths = 3; return campaign.start(resumeStory); }
   if (!m) return enemies.slice(0, 7).forEach(e => e.spawn(pos));
@@ -754,7 +764,7 @@ function update(dt: number) {
   const gunNear = state.canAct && !online.active ? stock.near(pos.x, y, pos.z) : undefined;
   if (weaponPick.item && (!state.canAct || !weaponPick.item.active || Math.hypot(weaponPick.item.x - pos.x, weaponPick.item.z - pos.z) > 3)) weaponPick.close();
   updateWeapons.update(time, gunNear);
-  animateProps(time); updateMedkits(time); updatePickups(time); if (moving && sprint && y < .1 && (stepDust -= dt) <= 0) { stepDust = .22; fx.dust(pos.x, pos.z); }
+  animateProps(time); updateMedkits(time, pos); updatePickups(time, pos); if (moving && sprint && y < .1 && (stepDust -= dt) <= 0) { stepDust = .22; fx.dust(pos.x, pos.z); }
   fx.update(dt, third ? tps.cam : cam, renderer.domElement.height, health.hp);
   cam.updateMatrixWorld();
   memory.tick(dt);
@@ -810,6 +820,8 @@ const wardrobe = createWardrobe(renderer, name => audio.play(name));
 const AMBIENCE: Ambience[] = ['base', 'desert', 'industry', 'forest', 'desert'], GROUND: Surface[] = ['concrete', 'sand', 'concrete', 'grass', 'sand'];
 let fought = 99, stride = 0, finale: 'victory' | 'defeat' | null = null;
 function soundscape() {
+  const wx = !started || over || online.active ? 'none' : atmosphere.kind === 'pluie' ? 'rain' : atmosphere.kind === 'poussiere' ? 'wind' : 'none';
+  audio.weather(wx, campaign.active && campaign.ambience() === 'indoor');
   if (!started || over) { audio.music(over && finale ? finale : 'menu'); audio.ambience('menu'); return; }
   if (campaign.active) { audio.ambience(campaign.ambience()); audio.music(!state.canAct ? 'tension' : campaign.music(fought)!); return; }
   audio.ambience(AMBIENCE[maps.current]); audio.music(!state.canAct || health.hp < 30 ? 'tension' : fought < 6 ? 'combat' : 'explore');
@@ -836,6 +848,11 @@ renderer.setAnimationLoop((now: number) => {
   // décor du menu tant qu'aucune partie n'est en cours ; en pause, on garde la vue du joueur
   const idle = !input.playing && (!started || over);
   stage.show(idle); cam.visible = !idle; if (idle) { tps.hide(); myTag.hide(); labelBots(cam.position, false); }
+  // le ciel avance avec la partie (figé en pause) ; la nuit et le mauvais temps réduisent la vue des soldats en solo
+  atmosphere.update(input.playing ? dt : 0, idle ? stage.camera(now / 1000) : campaign.busy ? campaign.cinema.cam : third ? tps.cam : cam, idle);
+  visibility.k = online.active ? 1 : atmosphere.sight;
+  heli.visible = !campaign.active; // la campagne a son propre appareil
+  audio.rotor(started && !over && input.playing && heli.visible ? heli.position : campaign.active && input.playing && campaign.choppers ? campaign.choppers : null);
   soundscape();
   updateUI({ playing: input.playing, started, over, canAct: state.canAct, respawning: state.state === 'RESPAWNING' });
   const ui = document.body.dataset.ui ?? '';

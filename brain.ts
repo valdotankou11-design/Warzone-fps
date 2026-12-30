@@ -41,6 +41,8 @@ export function findPath(w: World, from: Vec, to: Vec, risk?: (p: Vec) => number
   const path: Vec[] = []; for (let c = best; c !== s; c = prev[c]) path.unshift({ x: c % N - 39, z: ((c / N) | 0) - 39 });
   return path;
 }
+// portée de vue réduite par la nuit et le mauvais temps (réglée par la partie)
+export const visibility = { k: 1 };
 export class Brain {
   x = 0; z = 0; heading = 0; readonly health = new Health(); ammo = 0; spare = Infinity; dry = false; healing = false; sinceHit = 99; waited = 0; state: State = 'patrouille'; home: Vec = { x: 0, z: 0 };
   order: Order | null = null; bonus = 0; // consigne liée à l'objectif, difficulté de vague
@@ -132,7 +134,7 @@ export class Brain {
     if ((this.think -= dt) <= 0) {
       this.think = .15; const d = dist(this, player);
       let a = Math.atan2(player.x - this.x, player.z - this.z) - this.heading; a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
-      const fov = this.state === 'patrouille' ? M?.watchRear ? 1.9 : 1.05 : M?.watchRear ? 3.15 : 2.2, range = L.sight * (this.kind === 2 ? 1.3 : 1);
+      const fov = this.state === 'patrouille' ? M?.watchRear ? 1.9 : 1.05 : M?.watchRear ? 3.15 : 2.2, range = L.sight * (this.kind === 2 ? 1.3 : 1) * visibility.k;
       const view = player.alive && d < range && (a < fov || d < 4) && w.los(this, player, 1.5);
       this.aware = view ? Math.min(1, this.aware + .15 / (L.react * (d < 8 ? .4 : 1))) : Math.max(0, this.aware - .08);
       this.sees = view && this.aware >= 1;

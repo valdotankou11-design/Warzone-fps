@@ -26,3 +26,9 @@ body.cine :is(#top,#obj,#map,#vit,#ammo,#cross,#hint,#feed,#notice,#touch,#mapbt
 /* lecture ou saisie en cours : les commandes de jeu s'effacent */
 body.reading :is(#touch,#cross,#hint,#pausebtn,#mapbtn){display:none!important}
 /* dossier de campagne (page Jouer) */
+
+/* liaison radio pendant le jeu : au-dessus des commandes, sans capter les touchers */
+#radio { position: fixed; left: 50%; transform: translateX(-50%); top: 64px; z-index: 3; width: min(520px, 46vw); pointer-events: none; text-align: center; color: #fff; padding: 5px 14px 6px; line-height: 1.3; background: #0c100cc9; border-left: 3px solid #e8c766; font: 500 13px Barlow, sans-serif; }
+#radio b { display: block; font: 700 11px "Saira Condensed", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #e8c766; }
+body.reading #radio, body:not([data-ui="play"]) #radio { display: none; }
+@media (max-height: 500px) { #radio { top: 46px; width: min(360px, 42vw); font-size: 11.5px; } }

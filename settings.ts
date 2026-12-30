@@ -1,5 +1,6 @@
 // SettingsManager : réglages par catégorie, aperçu immédiat, « Appliquer » pour enregistrer sur l'appareil
 import { el, button, toast, confirmBox } from './kit';
+import { TIMES, WEATHERS } from './weather';
 
 type Def = { key: string; label: string; cat: string; def: number; min?: number; max?: number; step?: number; show?: (v: number) => string };
 const pct = (v: number) => `${Math.round(v * 100)} %`, times = (v: number) => `× ${v.toFixed(2)}`;
@@ -19,6 +20,8 @@ const defs: Def[] = [ // sans min/max : case à cocher
   { key: 'size', label: 'Taille des boutons tactiles', cat: 'Commandes', def: 1, min: .8, max: 1.2, step: .05, show: pct },
   { key: 'opacity', label: 'Opacité des boutons tactiles', cat: 'Commandes', def: .9, min: .3, max: 1, step: .05, show: pct },
   { key: 'swap', label: 'Commandes tactiles en miroir', cat: 'Commandes', def: 0 },
+  { key: 'time', label: 'Heure de la partie (solo)', cat: 'Monde', def: 0, min: 0, max: 4, step: 1, show: v => TIMES[v] },
+  { key: 'weather', label: 'Météo (solo)', cat: 'Monde', def: 0, min: 0, max: 6, step: 1, show: v => WEATHERS[v] },
   { key: 'hud', label: 'Taille du HUD', cat: 'Interface', def: 1, min: .8, max: 1.2, step: .05, show: pct },
   { key: 'showmap', label: 'Afficher la minicarte', cat: 'Interface', def: 1 },
   { key: 'showfeed', label: 'Afficher le journal des éliminations', cat: 'Interface', def: 1 },
@@ -27,6 +30,7 @@ const defs: Def[] = [ // sans min/max : case à cocher
   { key: 'diff', label: 'Difficulté des bots', cat: 'Gameplay', def: 2, min: 1, max: 3, step: 1, show: v => ['Facile', 'Normale', 'Difficile'][v - 1] },
 ];
 const NOTES: Record<string, string> = {
+  Monde: '« Cycle » : la journée avance pendant la partie jusqu’au soir puis à la nuit. « Variable » : la météo est tirée selon la map. La nuit, la pluie, le brouillard et la poussière réduisent aussi la vue des soldats. En ligne : toujours de jour et dégagé, pour que tout le monde voie pareil.',
   Audio: 'La musique démarre au premier contact avec l’écran (règle des navigateurs). La voix utilise la synthèse vocale de l’appareil.',
   Commandes: 'PC : ZQSD/WASD bouger · Maj sprint · C accroupi · Espace saut · Clic tirer · Clic droit viser · R recharger · 1-4 armes · G grenade · E interagir · V changer de vue · M carte · Tab scores · Échap pause. La réassignation des touches est indisponible.',
 };

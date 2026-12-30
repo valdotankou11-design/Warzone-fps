@@ -4,11 +4,12 @@ import './campaign.css';
 import { compoundMap, createSet, within, SPOTS } from './compound';
 import { createCinematic, Shot } from './cinematic';
 import { Interactions } from './interact';
-import { INTRO, BRIEFING, TALK, ENDING, CHAPTERS, UNIVERSE, FACTIONS, CHARACTERS, Line } from './story';
+import { INTRO, BRIEFING, TALK, ENDING, CHAPTERS, RADIO, INTEL, Line } from './story';
 import { audio, Music, Ambience } from './audio';
-import { el, button } from './kit';
+import { createStoryUi } from './storyui';
 import { touch } from './controls';
 import type { Battlefield } from './battlefield';
+import type { Kind } from './weather';
 import type { EventManager } from './events';
 import type { Unit } from './objectives';
 
@@ -19,7 +20,7 @@ export type Stage = 'intro' | 'briefing' | 'talk' | 'document' | 'code' | 'infil
 export const GOALS: [Stage, string][] = [['talk', 'Parler à l’ingénieure Lenz'], ['document', 'Trouver le plan d’accès'], ['code', 'Ouvrir la porte sécurisée'], ['infiltrate', 'Atteindre la salle serveur'], ['download', 'Récupérer les données'], ['extract', 'Rejoindre l’extraction']];
 export const BONUS = [['power', 'Couper le groupe électrogène'], ['officer', 'Neutraliser l’officier'], ['alive', 'Ne pas mourir']] as const;
 const CHECKPOINTS = ['talk', 'document', 'infiltrate', 'extract'] as const;
-type Save = { done: string[]; checkpoint: typeof CHECKPOINTS[number] | null; code: string; power: boolean; officer: boolean; deaths: number; time: number };
+type Save = { done: string[]; checkpoint: typeof CHECKPOINTS[number] | null; code: string; power: boolean; officer: boolean; deaths: number; time: number; intel: string[] };
 
 export type Host = {
   field: Battlefield; events: EventManager;
@@ -28,6 +29,7 @@ export type Host = {
   modal(open: boolean): void;   // libère la souris et fige la partie pendant une lecture ou une saisie
   feed(text: string): void; toast(text: string): void;
   end(won: boolean): void;
+  weather(kind: Kind, hour?: number): void;
 };
 
 const unit = (kind: number, x: number, z: number, r = 5, tag?: string, commander = false): Unit => ({ kind, x, z, tag, commander, order: { type: 'hold', x, z, r } });
@@ -35,15 +37,18 @@ const rush = (kind: number, x: number, z: number): Unit => ({ kind, x, z, order:
 const OUTSIDE = [unit(0, 11, 9, 4), unit(1, 23, 17, 4)];
 const INSIDE = [unit(0, -8, -8, 6), unit(0, 8, -10, 5), unit(3, -20, -14, 5), unit(2, 16, -22, 4), unit(1, -4, -21, 5), unit(3, 3, -22, 5, 'officer', true), unit(0, 24, -16, 5)];
 
+// où agir à chaque étape (repère du HUD et liseré au sol)
+const TARGETS: Partial<Record<Stage, { x: number; z: number }>> = { talk: SPOTS.lenz, document: SPOTS.document, code: SPOTS.keypad, infiltrate: SPOTS.terminal, download: SPOTS.terminal, extract: SPOTS.pad };
+
 export function createCampaign(host: Host) {
   const set = createSet(), cinema = createCinematic(), use = new Interactions();
   const store = typeof localStorage !== 'undefined' ? localStorage : null;
-  let save: Save = { done: [], checkpoint: null, code: '', power: false, officer: false, deaths: 0, time: 0 };
+  let save: Save = { done: [], checkpoint: null, code: '', power: false, officer: false, deaths: 0, time: 0, intel: [] };
   try { save = { ...save, ...JSON.parse(store?.getItem(KEY) ?? '{}') }; } catch { /* sauvegarde illisible */ }
   const persist = () => { try { store?.setItem(KEY, JSON.stringify(save)); } catch { host.toast('Progression non enregistrée : stockage indisponible.'); } };
 
   let stage: Stage = 'intro', active = false, download = 0, pending: Unit[] = [], clock = 0, discovery = 0, hasCode = false, emitter: (() => void) | null = null, landing = 0;
-  let overlay: HTMLElement | null = null;
+  let halfway = false;
 
   function goal(next: Stage) {
     const i = GOALS.findIndex(g => g[0] === stage), j = GOALS.findIndex(g => g[0] === next);
@@ -55,52 +60,18 @@ export function createCampaign(host: Host) {
   const bonus = (id: 'power' | 'officer') => { if (save[id]) return; save[id] = true; persist(); host.events.emit('secondary-completed', { title: BONUS.find(b => b[0] === id)![1], key: `${CAMPAIGN_ID}:${id}` }); };
   const spawn = (list: Unit[]) => { pending.push(...list); };
 
-  // ───── fenêtres : lecture du document et clavier à code ─────
-  function close() { if (!overlay) return; overlay.remove(); overlay = null; removeEventListener('keydown', keys, true); host.modal(false); }
-  let typed: (k: string) => void = () => {};
-  function keys(e: KeyboardEvent) {
-    const digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1];
-    const k = digit ?? (e.code === 'Backspace' ? '⌫' : e.code === 'Enter' || e.code === 'NumpadEnter' ? 'OK' : e.code === 'Escape' || e.code === 'KeyE' ? 'close' : '');
-    if (!k) return; e.preventDefault(); e.stopPropagation(); typed(k);
-  }
-  function open(box: HTMLElement, onKey: (k: string) => void) {
-    close(); overlay = el('div'); overlay.id = 'story'; overlay.append(box); document.body.append(overlay); typed = onKey;
-    host.modal(true); setTimeout(() => addEventListener('keydown', keys, true));
-  }
-  function readDocument() {
-    const sheet = el('article', 'sheet'), codes = el('p', 'code', save.code.split('').join(' '));
-    sheet.append(el('small', '', 'CONSORTIUM OCRE · DIFFUSION RESTREINTE'), el('h3', '', 'Consigne du poste de garde'),
-      el('p', '', 'Portail nord : le code du jour remplace celui d’hier à 06:00. Ne le communiquez à personne hors de la section de garde.'), codes,
-      el('p', '', 'Rappel : les données de déploiement restent en salle serveur. Toute copie doit être signalée à l’officier.'));
-    const ok = button('Mémoriser le code', close, 'primary'); sheet.append(ok);
-    open(sheet, k => { if (k === 'close' || k === 'OK') close(); });
-    audio.play('paper');
-  }
-  function keypad() {
-    const pad = el('div', 'keypad'), screen = el('output', '', '____'), grid = el('div', 'digits'), note = el('p', 'hint', hasCode ? 'Saisissez le code du jour.' : 'Code inconnu : trouvez la consigne du poste de garde.');
-    let value = '', locked = false;
-    const show = () => screen.textContent = value.padEnd(4, '_');
-    const press = (k: string) => {
-      if (k === 'close') return close(); if (locked) return;
-      if (k === '⌫') value = value.slice(0, -1);
-      else if (k === 'OK') {
-        if (value.length < 4) return audio.play('deny');
-        locked = true;
-        if (value === save.code) {
-          pad.classList.add('ok'); note.textContent = 'ACCÈS AUTORISÉ'; audio.play('granted');
-          setTimeout(() => { close(); set.openDoor(); audio.play('door'); spawn(INSIDE); goal('infiltrate'); checkpoint('infiltrate'); }, 700);
-        } else {
-          pad.classList.add('bad'); note.textContent = 'CODE REFUSÉ'; audio.play('deny');
-          setTimeout(() => { pad.classList.remove('bad'); value = ''; locked = false; note.textContent = 'La porte reste verrouillée.'; show(); }, 900);
-        }
-        return;
-      } else if (value.length < 4) value += k;
-      audio.play('key'); show();
-    };
-    for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', 'OK']) { const b = button(k, () => press(k)); grid.append(b); }
-    pad.append(el('small', '', 'PORTAIL NORD'), screen, grid, note, button('Fermer', close, 'small'));
-    open(pad, press);
-  }
+  // ───── fenêtres : lecture de documents et clavier à code (briques communes dans storyui.ts) ─────
+  const ui = createStoryUi(open => host.modal(open));
+  const readDocument = () => ui.read({ header: 'CONSORTIUM OCRE · DIFFUSION RESTREINTE', title: 'Consigne du poste de garde', code: save.code, action: 'Mémoriser le code',
+    paragraphs: ['Portail nord : le code du jour remplace celui d’hier à 06:00. Ne le communiquez à personne hors de la section de garde.', 'Rappel : les données de déploiement restent en salle serveur. Toute copie doit être signalée à l’officier.'] });
+  const keypad = () => ui.keypad('PORTAIL NORD', save.code, hasCode ? 'Saisissez le code du jour.' : 'Code inconnu : trouvez la consigne du poste de garde.', () => {
+    set.openDoor(); audio.play('door'); spawn(INSIDE); goal('infiltrate'); checkpoint('infiltrate'); host.weather('pluie'); host.feed('L’orage éclate : les gardes y voient moins loin'); ui.radio(RADIO.door);
+  });
+  // renseignements facultatifs : trois documents qui éclairent le protocole, mémorisés d'une partie à l'autre
+  for (const n of INTEL) use.add({ id: n.id, x: n.x, z: n.z, reach: 2.4, label: () => stage !== 'intro' && stage !== 'briefing' && stage !== 'ending' && !save.intel.includes(n.id) ? 'Examiner le document' : null, act: () => {
+    save.intel.push(n.id); persist(); set.takeIntel(n.id); ui.read({ header: n.header, title: n.title, paragraphs: n.paragraphs, action: 'Ajouter au dossier' }); host.feed(`Renseignement ${save.intel.length}/${INTEL.length} ajouté au dossier`);
+    if (save.intel.length === INTEL.length) ui.radio(RADIO.intel);
+  } });
 
   // ───── cinématiques ─────
   const talkShots = (lines: Line[], views: [[number, number, number], [number, number, number]][], time = 6): Shot[] => lines.map((l, i) => { const [from, look] = views[i % views.length]; return { time, from, to: [from[0] + .15, from[1], from[2] - .1], look, who: l.who, text: l.text }; });
@@ -120,10 +91,10 @@ export function createCampaign(host: Host) {
   }
   function talk() {
     const p = host.player();
-    cinema.play(talkShots(TALK, [[[-19.7, 1.5, 28.6], [-21.2, 1.1, 30]], [[-22.6, 1.45, 28.9], [-21.2, 1.15, 30]]], 6.5), () => { host.place(p.x, p.z, p.yaw); goal('document'); checkpoint('document'); spawn(OUTSIDE); });
+    cinema.play(talkShots(TALK, [[[-19.7, 1.5, 28.6], [-21.2, 1.1, 30]], [[-22.6, 1.45, 28.9], [-21.2, 1.15, 30]]], 6.5), () => { host.place(p.x, p.z, p.yaw); goal('document'); checkpoint('document'); spawn(OUTSIDE); ui.radio(RADIO.sortie); });
   }
   function extraction() {
-    stage = 'ending'; set.heli.visible = true; host.field.load([]); pending = []; landing = 0;
+    ui.reset(); set.mark(null); stage = 'ending'; set.heli.visible = true; host.field.load([]); pending = []; landing = 0;
     const P = SPOTS.pad;
     const lines = talkShots(ENDING, [[[P.x - 11, 3, P.z - 8], [P.x, 3, P.z]], [[P.x - 9, 6.5, P.z + 5], [P.x, 4, P.z]]], 6);
     const descend: Shot = { time: 5, from: [P.x - 11, 2.2, P.z - 5], look: [P.x, 7, P.z], lookTo: [P.x, 1.5, P.z], tick: k => set.heli.position.set(P.x, 18 * (1 - k) * (1 - k), P.z) };
@@ -134,12 +105,12 @@ export function createCampaign(host: Host) {
   // ───── interactions ─────
   use.add({ id: 'lenz', ...SPOTS.lenz, reach: 2.6, label: () => stage === 'talk' ? 'Parler à l’ingénieure Lenz' : null, act: talk });
   use.add({ id: 'document', ...SPOTS.document, reach: 2.4, label: () => stage === 'document' ? 'Prendre la consigne' : hasCode && stage === 'code' ? 'Relire la consigne' : null, act: () => {
-    const first = stage === 'document'; hasCode = true; set.takeDocument(); discovery = 8; audio.play('pickup'); if (first) goal('code'); readDocument();
+    const first = stage === 'document'; hasCode = true; set.takeDocument(); discovery = 8; audio.play('pickup'); if (first) { goal('code'); ui.radio(RADIO.code); } readDocument();
   } });
   use.add({ id: 'keypad', ...SPOTS.keypad, reach: 2.2, label: () => stage === 'document' || stage === 'code' ? 'Utiliser le clavier' : null, act: keypad });
-  use.add({ id: 'generator', ...SPOTS.generator, reach: 2.8, label: () => !save.power && (stage === 'infiltrate' || stage === 'download') ? 'Couper le groupe électrogène' : null, act: () => { set.cutPower(); emitter?.(); emitter = null; audio.play('door'); bonus('power'); host.feed('Groupe électrogène coupé : les renforts sont ralentis'); } });
+  use.add({ id: 'generator', ...SPOTS.generator, reach: 2.8, label: () => !save.power && (stage === 'infiltrate' || stage === 'download') ? 'Couper le groupe électrogène' : null, act: () => { set.cutPower(); emitter?.(); emitter = null; audio.play('door'); bonus('power'); host.feed('Groupe électrogène coupé : les renforts sont ralentis'); ui.radio(RADIO.power); } });
   use.add({ id: 'terminal', ...SPOTS.terminal, reach: 2.6, label: () => stage === 'infiltrate' ? 'Lancer le transfert des données' : null, act: () => {
-    goal('download'); download = 0; set.terminal('busy'); audio.play('terminal');
+    goal('download'); download = 0; halfway = false; set.terminal('busy'); audio.play('terminal'); ui.radio(RADIO.transfer);
     spawn(save.power ? [rush(0, -34, -34), rush(1, 34, -34)] : [rush(0, -34, -34), rush(1, 34, -34), rush(0, -34, -3), rush(2, 30, -3), rush(1, 0, -38)]);
     host.feed('Transfert lancé : restez dans la salle serveur');
   } });
@@ -148,21 +119,25 @@ export function createCampaign(host: Host) {
     cinema,
     get active() { return active; },
     get busy() { return active && cinema.active; },
+    get choppers() { return set.heli.visible ? set.heli.position : null; },
     get stage() { return stage; },
     get code() { return save.code; },
     get saved() { return save.checkpoint; },
     get done() { return [...save.done]; },
+    get intel() { return save.intel.length; },
     get completed() { return save.done.includes(CAMPAIGN_ID); },
     get stats() { return { power: save.power, officer: save.officer, alive: !save.deaths, time: save.time, index: stage === 'ending' || !active && save.done.length ? GOALS.length : Math.max(0, GOALS.findIndex(g => g[0] === stage)) }; },
     map: compoundMap,
     // à appeler après le chargement de la map ; resume : reprendre au dernier point de passage
     start(resume: boolean) {
-      close(); active = true; pending = []; download = 0; clock = 0; discovery = 0; use.nearest(0, 0, 0);
+      ui.reset(); halfway = false; active = true; pending = []; download = 0; clock = 0; discovery = 0; use.nearest(0, 0, 0);
       const at = resume ? save.checkpoint : null;
-      if (!at) save = { ...save, checkpoint: null, code: `${1000 + Math.floor(Math.random() * 9000)}`, power: false, officer: false, deaths: 0, time: 0 };
-      set.reset(); set.show(); hasCode = false; persist();
+      if (!at) save = { ...save, intel: save.intel, checkpoint: null, code: `${1000 + Math.floor(Math.random() * 9000)}`, power: false, officer: false, deaths: 0, time: 0 };
+      set.reset(); set.show(); hasCode = false; persist(); save.intel.forEach(id => set.takeIntel(id));
       emitter?.(); audio.unlock(); emitter = save.power ? null : audio.emitter(SPOTS.generator.x, 1, SPOTS.generator.z);
       if (save.power) set.cutPower();
+      // arrivée sous un ciel bas en fin de journée, l'orage dans l'enceinte, la nuit à l'extraction
+      if (!at || at === 'talk' || at === 'document') host.weather('couvert', 18.1); else host.weather('pluie', at === 'extract' ? 20.2 : 19);
       if (!at) return intro();
       if (at === 'talk') { const s = SPOTS.start; host.place(s.x, s.z, s.yaw); stage = 'briefing'; goal('talk'); }
       else if (at === 'document') { const s = SPOTS.field; host.place(s.x, s.z, s.yaw); stage = 'talk'; goal('document'); spawn(OUTSIDE); }
@@ -170,7 +145,7 @@ export function createCampaign(host: Host) {
       else { const s = SPOTS.server; host.place(s.x, s.z, Math.PI); set.takeDocument(); set.openDoor(true); set.terminal('done'); stage = 'download'; goal('extract'); }
     },
     // abandon ou retour au menu : le décor et les fenêtres disparaissent
-    stop() { active = false; cinema.stop(); close(); set.hide(); emitter?.(); emitter = null; pending = []; },
+    stop() { active = false; cinema.stop(); ui.reset(); set.hide(); emitter?.(); emitter = null; pending = []; },
     respawnPoint() {
       const c = save.checkpoint;
       return c === 'infiltrate' ? SPOTS.inside : c === 'extract' ? { ...SPOTS.server, yaw: Math.PI } : c === 'document' ? SPOTS.field : SPOTS.start;
@@ -182,23 +157,23 @@ export function createCampaign(host: Host) {
     update(dt: number) {
       clock += dt; const p = host.player();
       set.update(dt, clock, p.x, p.z);
-      if (cinema.active) return cinema.update(dt);
-      save.time += dt; discovery -= dt;
+      if (cinema.active) { set.mark(null); return cinema.update(dt); }
+      save.time += dt; discovery -= dt; ui.tick(dt); set.mark(TARGETS[stage] ?? null);
       pending = pending.filter(u => !host.field.spawn(u));
       if (stage === 'download') {
         if (p.alive && within('server', p.x, p.z)) download = Math.min(1, download + dt / 24);
-        if (download >= 1) { set.terminal('done'); audio.play('granted'); goal('extract'); checkpoint('extract'); host.feed('Données récupérées'); }
+        if (download >= .5 && !halfway) { halfway = true; ui.radio(RADIO.halfway); }
+        if (download >= 1) { set.terminal('done'); audio.play('granted'); goal('extract'); checkpoint('extract'); host.feed('Données récupérées'); ui.radio(RADIO.extract); host.weather('pluie', 20.3); }
       } else if (stage === 'extract' && p.alive && Math.hypot(p.x - SPOTS.pad.x, p.z - SPOTS.pad.z) < 4.5) { goal('ending'); host.events.emit('objective-completed', { title: GOALS[5][1], key: `${CAMPAIGN_ID}:extract-done`, type: 'extract', team: 'alpha' }); extraction(); }
     },
     // ce que le HUD affiche
     view() {
       const i = GOALS.findIndex(g => g[0] === stage), p = host.player();
-      const at: Record<string, { x: number; z: number }> = { talk: SPOTS.lenz, document: SPOTS.document, code: SPOTS.keypad, infiltrate: SPOTS.terminal, download: SPOTS.terminal, extract: SPOTS.pad };
-      const target = at[stage], dist = target ? `${Math.round(Math.hypot(p.x - target.x, p.z - target.z))} m` : '';
+      const target = TARGETS[stage], dist = target ? `${Math.round(Math.hypot(p.x - target.x, p.z - target.z))} m` : '';
       return {
         name: `SILENT ENTRY · ${Math.max(1, i + 1)}/${GOALS.length}`, goal: i < 0 ? '' : GOALS[i][1],
         prog: stage === 'download' ? (within('server', p.x, p.z) ? `Transfert ${Math.floor(download * 100)} %` : `Revenez dans la salle serveur · ${dist}`) : dist,
-        sec: BONUS.map(([id, t]) => `${id === 'alive' ? (save.deaths ? 'Raté :' : '○') : save[id] ? 'Fait :' : '○'} ${t}`).join('\n'),
+        sec: BONUS.map(([id, t]) => `${id === 'alive' ? (save.deaths ? 'Raté :' : '○') : save[id] ? 'Fait :' : '○'} ${t}`).join('\n') + `\nRenseignements ${save.intel.length}/${INTEL.length}`,
         ratio: stage === 'download' ? download : Math.max(0, i) / GOALS.length, target,
       };
     },
