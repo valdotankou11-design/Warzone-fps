@@ -1,7 +1,8 @@
 // Stockage, couverts, végétation, nuages, incendie + fusion du décor fixe
+import { mesh, crateParts, barrelParts, containerParts, sandbagWall } from './crates';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { scene, statics, box, baseMap, shape, G, collider } from './world';
+import { scene, statics, box, baseMap, shape, G, collider, placed } from './world';
 import { animateHeli } from './vehicles';
 let seed = 7; const r = (a: number, b: number) => a + (seed = seed * 16807 % 2147483647) / 2147483647 * (b - a);
 function tree(x: number, z: number, s: number) {
@@ -12,14 +13,11 @@ for (let i = -44; i <= 44; i += 5.5) for (const s of [-44, 44]) { tree(s + r(-2,
 for (const [x, z] of [[-35, 9], [-31, 11], [-11, 34], [9, -35], [14, -33], [34, -9]]) { tree(x, z, r(.9, 1.3)); collider(x, z, .6, 3, .6); }
 for (let i = 0; i < 420; i++) { const x = r(-39, 39), z = r(-39, 39); if (Math.abs(x) > 5 && Math.abs(z) > 4) shape(G.cone, i % 2 ? 0x6d8a3a : 0x8a9a48, x, .15, z, .12, r(.2, .45), .12); }
 for (let i = 0; i < 45; i++) { const x = r(-39, 39), z = r(-39, 39); if (Math.abs(x) > 5 && Math.abs(z) > 4) shape(G.rock, 0x8b8578, x, .08, z, r(.1, .45), r(.08, .25), r(.1, .4)).rotation.y = r(0, 6); }
-// conteneurs nervurés
-for (const [x, z, c] of [[34, 20, 0x2f62a8], [34, 28, 0x9a4034], [-12, -17, 0x3f7a55], [11, 15, 0x9a4034]]) { box(x, z, 2.8, 2.8, 6.2, c); for (let d = -2.6; d <= 2.6; d += .65) box(x, z + d, 2.9, 2.6, .12, c, .1, false); }
-// caisses militaires et bois
-for (const [x, z] of [[-6, -9], [7, 5], [-9, 12], [-15, -27], [28, -27], [-28, -28], [15, 33]]) for (const [dx, dy, dz] of [[0, 0, 0], [1.5, 0, 0], [.7, 1, 0]]) { box(x + dx, z + dz, 1.4, 1, 1.2, dy ? 0x9b6b32 : 0x596a3c, dy); box(x + dx, z + dz, 1.44, .12, 1.24, 0x33291c, dy + .45, false); }
-// barils
-for (const [x, z] of [[-8, -7], [-8.9, -7.6], [9, 3], [-12, 24], [13, -15], [14, -15.4], [31, 23]]) { shape(G.cyl, seed % 2 ? 0x2d68ad : 0x9a4034, x, .65, z, .42, 1.3, .42); for (const y of [.35, .95]) shape(G.cyl, 0x222a33, x, y, z, .44, .08, .44); collider(x, z, .8, 1.3, .8); }
-// sacs de sable et barrières béton
-for (const [x, z] of [[-6, -14], [-7, 6], [10, 9], [-15, 4], [14, -5], [8, -20]]) { collider(x, z, 4, 1.1, .9); for (let row = 0; row < 3; row++) for (let i = 0; i < 5 - row % 2; i++) shape(G.rock, row % 2 ? 0xb29a68 : 0xc4ac78, x - 1.6 + i * .8 + row % 2 * .4, .2 + row * .36, z, .47, .24, .55); }
+// conteneurs, caisses, barils et sacs de sable : collisions d'origine, modèles détaillés
+for (const [x, z, c] of [[34, 20, 0x2f62a8], [34, 28, 0x9a4034], [-12, -17, 0x3f7a55], [11, 15, 0x9a4034]]) { collider(x, z, 2.8, 2.8, 6.2); mesh(containerParts(2.8, 2.8, 6.2, c), x, 0, z, baseMap); }
+for (const [x, z] of [[-6, -9], [7, 5], [-9, 12], [-15, -27], [28, -27], [-28, -28], [15, 33]]) for (const [dx, dy, dz] of [[0, 0, 0], [1.5, 0, 0], [.7, 1, 0]]) { collider(x + dx, z + dz, 1.4, 1, 1.2, dy); mesh(crateParts(1.4, 1, 1.2, !dy), x + dx, dy, z + dz, baseMap); }
+[[-8, -7], [-8.9, -7.6], [9, 3], [-12, 24], [13, -15], [14, -15.4], [31, 23]].forEach(([x, z], i) => { mesh(barrelParts(i % 2 ? 0x2d68ad : 0x9a4034), x, 0, z, baseMap, i * 1.7); collider(x, z, .8, 1.3, .8); });
+for (const [x, z] of [[-6, -14], [-7, 6], [10, 9], [-15, 4], [14, -5], [8, -20]]) { collider(x, z, 4, 1.1, .9); mesh(sandbagWall(4, 3), x, 0, z, baseMap); }
 for (const [x, z] of [[-3, 18], [3, 12], [-3, -20], [3, -10]]) { box(x, z, 2.6, .5, .8, 0xbdbab0); box(x, z, 2.6, .6, .4, 0xbdbab0, .5); for (let i = -1; i <= 1; i++) box(x + i * .8, z, .35, .5, .46, 0xc92f2f, .55, false); }
 // clôture du parking
 for (let z = 12; z <= 32; z += 2.5) { box(10, z, .14, 1.8, .14, 0x4b4f52, 0, false); if (z < 17 || z > 22) for (const y of [.8, 1.6]) box(10, z + 1.25, .06, .06, 2.5, 0x6b7074, y, false); }
@@ -29,7 +27,7 @@ export function bake() {
   const groups = new Map<THREE.Material, THREE.BufferGeometry[]>();
   for (const o of [...statics.children] as THREE.Mesh[]) {
     if (!o.userData.hidden) {
-      o.updateMatrix(); const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrix);
+      const g = placed(o);
       const m = o.material as THREE.Material; if (!groups.has(m)) groups.set(m, []); groups.get(m)!.push(g);
     }
     o.visible = false;

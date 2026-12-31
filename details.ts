@@ -151,7 +151,7 @@ export function detailBuilding(role: Role, x: number, z: number, w: number, d: n
       for (const t of [-d / 4, d / 4]) parts.push(['box', 0x1b1c1a, x + k * (w / 2 + .34), 1.75, z + t, .1, .22, 1.5]);
     }
     parts.push(['box', 0x7a776d, x, top + .15, z, w - .5, .4, d - .5], ['cyl', DARK, x - w / 4, top + .75, z, .28, .8, .28], ['cyl', METAL, x - w / 4, top + 1.2, z, .4, .12, .4]);
-    for (let i = 0; i < 9; i++) parts.push(['rock', i % 2 ? 0xa8915f : 0xbda474, x - w / 2 + 1 + i * (w - 2) / 8, top + .5, z + d / 2 - .5, .55, .25, .4]);
+    for (let i = 0; i < 9; i++) parts.push(['bag', i % 2 ? 0xa8915f : 0xbda474, x - w / 2 + 1 + i * (w - 2) / 8, top + .5, z + d / 2 - .5, .45, .2, .3]);
     parts.push(...bunk(left + .1, z), ['box', OLIVE, right, .45, z, .8, .9, 1.8], ['box', RED, right, .93, z + .5, .5, .06, .3]);
     block(left + .1, z, .8, 1.7, 2); block(right, z, .8, .9, 1.8);
   }

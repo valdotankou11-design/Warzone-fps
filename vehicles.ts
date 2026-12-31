@@ -5,9 +5,10 @@ import { merge, Part } from './parts';
 import { weathered } from './surface';
 
 // matériau des objets du décor : couleurs par sommet, pluie et neige comprises
-export const worldSolid = weathered(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+export const worldSolid = new THREE.MeshStandardMaterial({ vertexColors: true });
+worldSolid.userData.perVertex = true; weathered(worldSolid);
 export function model(parts: Part[], x = 0, z = 0, turn = 0, parent: THREE.Object3D = baseMap) {
-  const m = new THREE.Mesh(merge(parts), worldSolid); m.position.set(x, 0, z); m.rotation.y = turn; m.castShadow = m.receiveShadow = true; parent.add(m); return m;
+  const m = new THREE.Mesh(merge(parts, false), worldSolid); m.position.set(x, 0, z); m.rotation.y = turn; m.castShadow = m.receiveShadow = true; parent.add(m); return m;
 }
 const R = Math.PI / 2;
 const BLACK = 0x17181a, DARK = 0x2b2e22, GLASS = 0x6f93a8, STEEL = 0x5d6266, RUBBER = 0x141517, LAMP = 0xfff1c4, TAIL = 0xb3261c, MUD = 0x6b5a3c;

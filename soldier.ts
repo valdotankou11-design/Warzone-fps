@@ -1,6 +1,6 @@
 // Corps du soldat low-poly : tête, casque, gilet, poches, bras, mains, jambes articulées, variantes
 import * as THREE from 'three';
-import { merge, limb, solid, Part } from './parts';
+import { merge, limb, solid, trunk, face as features, Part } from './parts';
 import { gunGeometry, GUN_SPECS } from './gunmodels';
 import { weapons } from './config';
 import { outfitBody, paint } from './outfit';
@@ -29,10 +29,13 @@ function geometries(type: number, variant: number, side: number): Geos {
     ['box', vest, 0, 1.2, .155, .46, .4, .07], ['box', vest, 0, 1.22, -.155, .44, .42, .07],
     ['box', vest, -.16, 1.47, .02, .09, .06, .34], ['box', vest, .16, 1.47, .02, .09, .06, .34],
     ['cyl', face, 0, 1.51, 0, .075, .09, .075], ['box', shade(uni), 0, 1.485, 0, .24, .05, .24],
-    ['ball', uni, -.31, 1.39, 0, .12, .11, .14], ['ball', uni, .31, 1.39, 0, .12, .11, .14],
+    ['ball', uni, -.3, 1.385, 0, .076, .07, .092], ['ball', uni, .3, 1.385, 0, .076, .07, .092],
   ];
   // détails : poches, radio, sac, gourde (masqués de loin)
   const extra: Part[] = [];
+  for (const x of [-.16, .16]) extra.push(limb(STRAP, [x, 1.49, .1], [x, 1.36, .198], .05, .018), limb(STRAP, [x, 1.49, -.1], [x, 1.36, -.198], .05, .018), ['box', 0x8d8a70, x, 1.38, .2, .05, .032, .016]);
+  for (const x of [-.13, -.07, -.01, .05, .11]) extra.push(['box', STRAP, x, 1.255, .192, .045, .014, .006], ['box', STRAP, x, 1.215, .192, .045, .014, .006]);
+  extra.push(['cyl', 0x4d5a3a, .16, 1.0, .19, .035, .08, .035], ['cyl', STEEL, .16, 1.05, .19, .016, .03, .016]);
   for (const x of [-.14, 0, .14]) extra.push(['box', GEAR, x, 1.07, .215, .12, .14, .065], ['box', STRAP, x, 1.135, .252, .122, .024, .012]);
   extra.push(['box', GEAR, -.1, 1.31, .2, .14, .1, .035], ['box', GEAR, .15, 1.33, .2, .07, .13, .045], ['cyl', STRAP, .18, 1.47, .19, .007, .18, .007]);
   extra.push(['box', GEAR, -.265, .9, 0, .08, .16, .14], ['cyl', shade(uni), .27, .9, -.06, .055, .17, .055]);
@@ -40,9 +43,8 @@ function geometries(type: number, variant: number, side: number): Geos {
   else extra.push(['box', GEAR, -.1, 1.17, -.23, .17, .3, .09], ['cyl', STEEL, .11, 1.2, -.24, .055, .3, .055], ['cyl', STRAP, .11, 1.37, -.24, .025, .06, .025]);
 
   const head: Part[] = [
-    ['ball', face, 0, 1.64, 0, .15, .17, .15], ['box', face, 0, 1.585, .045, .19, .09, .17], ['box', face, 0, 1.63, .15, .035, .055, .04],
-    ['box', 0x1c1612, -.05, 1.665, .14, .035, .016, .012], ['box', 0x1c1612, .05, 1.665, .14, .035, .016, .012],
-    ['box', shade(face), 0, 1.585, .134, .07, .014, .012], ['box', face, -.152, 1.64, 0, .025, .06, .045], ['box', face, .152, 1.64, 0, .025, .06, .045],
+    ['ball', face, 0, 1.645, -.008, .145, .165, .148], ['ball', face, 0, 1.605, .022, .114, .082, .112], ...features(face, shade(face)),
+    ['ball', face, -.148, 1.64, -.005, .022, .036, .028], ['ball', face, .148, 1.64, -.005, .022, .036, .028],
     // casque : calotte, rebord, rails et jugulaire
     ['ball', helmet, 0, 1.745, -.012, .2, .15, .205], ['box', helmet, 0, 1.722, -.012, .37, .045, .36],
     ['box', STRAP, -.19, 1.73, 0, .016, .035, .19], ['box', STRAP, .19, 1.73, 0, .016, .035, .19],
@@ -61,18 +63,19 @@ function geometries(type: number, variant: number, side: number): Geos {
   if (side) head.push(['box', 0x9a7a52, 0, 1.565, .09, .24, .09, .14], ['box', 0x9a7a52, 0, 1.5, .11, .17, .09, .05]);
   else torso.push(['box', 0xb9c7d4, -.33, 1.47, 0, .12, .035, .16], ['box', 0xb9c7d4, .33, 1.47, 0, .12, .035, .16]);
 
-  const thigh: Part[] = [['box', uni, 0, -.2, 0, .2, .42, .23], ['box', shade(uni), .0, -.22, .12, .13, .15, .035], ['box', GEAR, 0, -.12, -.12, .15, .14, .04]];
+  const thigh: Part[] = [trunk(uni, 0, -.2, 0, .21, .44, .23), ['box', shade(uni), .1, -.22, 0, .06, .16, .14], ['box', STRAP, 0, -.1, 0, .215, .025, .235], ['box', shade(uni), .0, -.22, .12, .13, .15, .035], ['box', GEAR, 0, -.12, -.12, .15, .14, .04]];
   const shin: Part[] = [
-    ['box', uni, 0, -.17, 0, .17, .34, .19], ['box', STRAP, 0, -.03, .1, .16, .14, .06], ['box', shade(uni), 0, -.31, 0, .2, .07, .22],
+    trunk(uni, 0, -.17, 0, .175, .38, .19), ['box', STRAP, 0, -.03, .1, .16, .14, .06], ['ball', GEAR, 0, -.02, .125, .07, .062, .045], ...[0, 1, 2].map((i): Part => ['box', 0x3a342a, 0, -.34 - i * .028, .113, .09, .008, .012]), ['box', shade(uni), 0, -.31, 0, .2, .07, .22],
     ['box', BOOT, 0, -.385, .0, .2, .13, .22], ['box', BOOT, 0, -.42, .09, .19, .08, .2], ['box', 0x0c0b09, 0, -.453, .04, .21, .022, .31],
   ];
   // bras posés sur l'arme (repère : pivot des épaules)
-  const y = -RIFLE.pivot, hand = (x: number, yy: number, z: number): Part => ['box', GLOVE, x, yy + y, z, .085, .095, .1];
+  const y = -RIFLE.pivot, hand = (x: number, yy: number, z: number): Part[] => [['ball', GLOVE, x, yy + y, z, .042, .048, .052],
+    ...[0, 1, 2, 3].map((i): Part => limb(GLOVE, [x + .03, yy + y + .03 - i * .02, z + .005], [x - .04, yy + y + .024 - i * .02, z + .035], .02)), limb(GLOVE, [x + .02, yy + y + .03, z - .02], [x - .02, yy + y + .055, z + .02], .024)];
   const arms: Part[] = [
-    limb(uni, [.33, 1.39 + y, 0], [.34, 1.13 + y, .07], .14), limb(uni, [.34, 1.14 + y, .06], [.13, 1.16 + y, .3], .115), hand(.1, 1.14, .33), ['box', STRAP, .34, 1.14 + y, .06, .15, .1, .13],
+    limb(uni, [.31, 1.39 + y, 0], [.34, 1.13 + y, .07], .128), limb(uni, [.34, 1.14 + y, .06], [.13, 1.16 + y, .3], .105), ...hand(.1, 1.14, .33), ['ball', uni, .34, 1.14 + y, .06, .058, .058, .058], ['box', STRAP, .34, 1.14 + y, .06, .15, .1, .13],
   ];
   const armL: Part[] = [
-    limb(uni, [-.33, 1.39 + y, 0], [-.3, 1.14 + y, .26], .14), limb(uni, [-.3, 1.15 + y, .24], [.04, 1.17 + y, .62], .115), hand(.085, 1.18, .66),
+    limb(uni, [-.31, 1.39 + y, 0], [-.3, 1.14 + y, .26], .128), limb(uni, [-.3, 1.15 + y, .24], [.04, 1.17 + y, .62], .105), ...hand(.085, 1.18, .66), ['ball', uni, -.3, 1.15 + y, .25, .058, .058, .058],
     ['box', STRAP, -.3, 1.15 + y, .25, .15, .1, .13],
   ];
   // signe d'équipe : brassards et bande de casque, teintés à part

@@ -1,3 +1,4 @@
+import { lit } from './matter';
 // Atelier 3D : le soldat en tenue, animé, que l'on tourne et que l'on approche. Sert aussi aux vignettes.
 import * as THREE from 'three';
 import { buildSoldier } from './soldier';
@@ -13,7 +14,7 @@ export const FOCUS_OF: Record<Slot, Focus> = { uniform: 'torso', pants: 'legs', 
 
 export function createStage() {
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x10150f); scene.fog = new THREE.Fog(0x10150f, 6, 16);
-  scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x3a3325, 1.35));
+  scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x3a3325, 1)); lit(scene, .45);
   const light = (c: number, i: number, x: number, y: number, z: number) => { const l = new THREE.DirectionalLight(c, i); l.position.set(x, y, z); scene.add(l); };
   light(0xfff0d6, 2.3, 2.5, 3.5, 3); light(0x8fb4ff, 1.3, -3, 2.5, -2); light(0xfff0d6, .9, 2.2, 2, -2.5); light(0xffd9a0, .7, -2, 1, 3);
 

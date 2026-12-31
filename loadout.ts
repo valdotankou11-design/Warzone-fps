@@ -1,3 +1,4 @@
+import { lit } from './matter';
 // Écran d'équipement : les vraies armes 3D du jeu, rendues par le moteur, avec leurs statistiques
 import * as THREE from 'three';
 import { buildGun } from './gunmodels';
@@ -17,7 +18,7 @@ export const startWeapon = () => { try { const n = Number(localStorage.getItem(K
 
 export function buildLoadout(page: HTMLElement, renderer: THREE.WebGLRenderer, equip: (n: number) => void) {
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x2a3325);
-  scene.add(new THREE.HemisphereLight(0xeaf2ff, 0x6a6048, 2.8));
+  scene.add(new THREE.HemisphereLight(0xeaf2ff, 0x6a6048, 1.8)); lit(scene, 1);
   const sun = new THREE.DirectionalLight(0xffe2b0, 2.2); sun.position.set(2, 3, 2); scene.add(sun);
   const cam = new THREE.PerspectiveCamera(30, 2, .05, 20);
   const models = weapons.map((_, i) => { const g = buildGun(i).group, pivot = new THREE.Group(); const k = weapons[i].like; g.position.z = [.16, .065, .27, .18][k]; g.position.y = [.04, -.02, -.01, .0][k]; pivot.add(g); pivot.visible = false; scene.add(pivot); return pivot; });

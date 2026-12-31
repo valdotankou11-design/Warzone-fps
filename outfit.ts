@@ -1,7 +1,7 @@
 // Assemblage modulaire du soldat : chaque équipement ajoute ses pièces à l'articulation qui le porte
 // (tête, buste, bras, cuisses, tibias). Il suit donc les animations sans déformation.
 import * as THREE from 'three';
-import { merge, limb, Part } from './parts';
+import { merge, limb, trunk, face as features, Part } from './parts';
 import { getFinish, Outfit, SLOT_IDS } from './catalog';
 
 export const PIVOT = 1.38; // hauteur des épaules (identique à soldier.ts)
@@ -31,7 +31,7 @@ export function outfitParts(o: Outfit, skin = 0xa8754f): Sheet {
   b(torso, uni, 0, 1.27, 0, .54 + thick, .42, .3 + thick); b(torso, uni, 0, 1.0, 0, .44 + thick, .2, .26 + thick); b(torso, pants, 0, .87, 0, .46, .12, .28);
   b(torso, STRAP, 0, .92, 0, .49, .07, .31); b(torso, METAL, 0, .92, .16, .07, .05, .012);
   cyl(torso, skin, 0, 1.51, 0, .075, .09); b(torso, shade(uni), 0, 1.485, 0, .24, .05, .24);
-  for (const s of [-1, 1]) ball(torso, uni, s * .31, 1.39, 0, .12, .11, .14);
+  for (const s of [-1, 1]) ball(torso, uni, s * .295, 1.385, 0, .076, .07, .092);
   if (u === 'shirt') { b(extra, shade(uni), 0, 1.22, .153, .05, .36, .01); for (let i = 0; i < 4; i++) b(extra, METAL, 0, 1.34 - i * .09, .161, .018, .018, .008); }
   if (u === 'field') for (const s of [-1, 1]) { for (const [y, z] of [[1.32, .155], [1.02, .137]]) { b(extra, shade(uni, .86), s * .14, y, z, .15, .11, .015); b(extra, shade(uni), s * .14, y + .06, z + .006, .155, .035, .015); } b(torso, shade(uni), s * .08, 1.5, .1, .09, .07, .05, 0, 0, s * .4); }
   if (u === 'jacket') { b(extra, STRAP, 0, 1.2, .162, .022, .44, .01); ball(torso, shade(uni), 0, 1.47, -.17, .19, .1, .11); for (const s of [-1, 1]) { b(torso, shade(uni), s * .22, 1.485, 0, .14, .022, .09); b(extra, shade(uni, .86), s * .17, 1.14, .163, .13, .1, .015); } }
@@ -41,12 +41,12 @@ export function outfitParts(o: Outfit, skin = 0xa8754f): Sheet {
   const p = id('pants');
   thighs.forEach((t, i) => {
     const s = i ? 1 : -1;
-    b(t, pants, 0, -.2, 0, .2, .42, .23); b(t, shade(pants, .86), s * .101, -.2, 0, .006, .4, .05);
+    t.push(trunk(pants, 0, -.2, 0, .21, .44, .23)); b(t, shade(pants, .86), s * .101, -.2, 0, .006, .4, .05);
     if (p === 'cargo') { b(t, shade(pants, .86), s * .125, -.24, 0, .055, .17, .16); b(t, shade(pants), s * .132, -.155, 0, .062, .035, .17); }
     if (p === 'tactical') { b(t, shade(pants, .86), 0, -.21, .122, .14, .17, .02); b(t, shade(pants, .86), s * .118, -.2, 0, .04, .13, .13); b(t, STRAP, 0, -.13, .135, .15, .022, .012); }
     if (p === 'reinforced') { b(t, shade(pants, .7), 0, -.22, .122, .17, .26, .025); b(t, shade(pants, .7), 0, -.2, -.122, .17, .2, .02); b(t, STRAP, 0, -.1, 0, .215, .03, .245); b(t, STRAP, 0, -.3, 0, .212, .025, .242); }
   });
-  b(shin, pants, 0, -.17, 0, .17, .34, .19); b(shin, shade(pants), 0, -.3, 0, .2, .07, .22);
+  shin.push(trunk(pants, 0, -.17, 0, .175, .38, .19)); b(shin, shade(pants), 0, -.3, 0, .2, .07, .22);
   const k = id('knees'), kc = col('knees');
   if (k !== 'none') { b(shin, shade(kc), 0, -.03, .1, .16, .14, .05); b(shin, STRAP, 0, -.07, 0, .185, .025, .205); }
   if (k === 'hard' || k === 'greaves') { b(shin, kc, 0, -.025, .132, .13, .11, .035); ball(shin, kc, 0, -.02, .14, .06, .055, .035); b(shin, STRAP, 0, .025, 0, .18, .022, .2); }
@@ -66,7 +66,7 @@ export function outfitParts(o: Outfit, skin = 0xa8754f): Sheet {
   const left = { s: [-.33, 1.39 + y, 0], e: [-.3, 1.14 + y, .26], w: [.04, 1.17 + y, .62], h: [.085, 1.18 + y, .66] };
   const mix = (a: number[], c: number[], t: number) => a.map((v, i) => v + (c[i] - v) * t);
   for (const [list, r, sx] of [[arms, right, 1], [armL, left, -1]] as const) {
-    list.push(limb(uni, r.s, r.e, .14), limb(uni, mix(r.e, r.w, -.05), r.w, .115), limb(shade(uni), mix(r.e, r.w, .82), r.w, .125));
+    list.push(limb(uni, r.s, r.e, .128), limb(uni, mix(r.e, r.w, -.05), r.w, .105), limb(shade(uni), mix(r.e, r.w, .82), r.w, .11), ['ball', uni, r.e[0], r.e[1], r.e[2], .06, .06, .06]);
     const [hx, hy, hz] = r.h;
     if (g === 'none') b(list, skin, hx, hy, hz, .078, .088, .095);
     else if (g === 'fingerless') { b(list, gc, hx, hy, hz - .012, .085, .095, .07); b(list, skin, hx, hy, hz + .038, .07, .075, .034); }
@@ -105,18 +105,18 @@ export function outfitParts(o: Outfit, skin = 0xa8754f): Sheet {
   if (bl === 'grenades') for (const [x, z] of [[-.2, .17], [-.1, .185], [.27, .06]]) { ball(torso, 0x3b4a28, x, .87, z, .045, .058, .045); cyl(torso, STEEL, x, .935, z, .018, .03); b(torso, lc, x, .935, z - .025, .05, .04, .02); }
 
   // ───── tête ─────
-  ball(head, skin, 0, 1.64, 0, .15, .17, .15); b(head, skin, 0, 1.585, .045, .19, .09, .17); b(head, skin, 0, 1.63, .15, .035, .055, .04);
+  ball(head, skin, 0, 1.645, -.008, .145, .165, .148); ball(head, skin, 0, 1.605, .022, .114, .082, .112); head.push(...features(skin, shade(skin)));
   const face = id('face'), fc = col('face');
   if (face !== 'balaclava') ball(head, 0x3a2a1c, 0, 1.668, -.05, .149, .118, .116); // cheveux sur la nuque
   const eyes = (z: number) => { for (const s of [-1, 1]) b(head, DARK, s * .05, 1.665, z, .035, .016, .012); };
-  eyes(.14); b(head, shade(skin), 0, 1.585, .134, .07, .014, .012); for (const s of [-1, 1]) b(head, skin, s * .152, 1.64, 0, .025, .06, .045);
+  for (const k of [-1, 1]) ball(head, skin, k * .148, 1.64, -.005, .022, .036, .028);
   if (face === 'scarf') { b(head, fc, 0, 1.585, .105, .215, .09, .095); b(head, shade(fc, .85), 0, 1.505, .12, .15, .09, .055, -.25); cyl(head, shade(fc), 0, 1.525, 0, .105, .065); }
   if (face === 'balaclava') { ball(head, fc, 0, 1.64, -.004, .162, .18, .162); b(head, fc, 0, 1.58, .06, .2, .1, .17); b(head, skin, 0, 1.665, .156, .18, .05, .012); eyes(.165); cyl(head, fc, 0, 1.51, 0, .082, .08); }
   if (face === 'mask') { b(head, fc, 0, 1.58, .125, .19, .095, .065); b(head, shade(fc, .7), 0, 1.57, .165, .085, .055, .035); for (const s of [-1, 1]) { b(head, STRAP, s * .125, 1.6, .06, .08, .022, .15, 0, s * .5); for (let i = 0; i < 2; i++) b(head, DARK, s * .06, 1.6 - i * .03, .16, .03, .01, .008); } }
   if (face === 'gas') { b(head, fc, 0, 1.615, .12, .215, .17, .08); b(head, shade(fc), 0, 1.56, .165, .09, .07, .05); for (const s of [-1, 1]) { cyl(head, shade(fc, .6), s * .09, 1.555, .17, .048, .06, Math.PI / 2, s * .4); b(head, LENS, s * .052, 1.665, .163, .075, .055, .012); b(head, STRAP, s * .155, 1.66, .03, .02, .028, .17); } }
 
   const h = id('helmet'), hc = col('helmet'), covered = face === 'balaclava';
-  const chin = () => { for (const s of [-1, 1]) { b(head, STRAP, s * .19, 1.73, 0, .016, .035, .19); b(head, STRAP, s * (covered ? .164 : .158), 1.65, .02, .014, .12, .025); } b(head, STRAP, 0, covered ? 1.515 : 1.528, .1, .11, .02, .07); };
+  const chin = () => { for (const s of [-1, 1]) { b(head, STRAP, s * .19, 1.73, 0, .016, .035, .19); b(head, STRAP, s * (covered ? .164 : .158), 1.65, .02, .014, .12, .025); } b(head, STRAP, 0, covered ? 1.51 : 1.52, .07, .07, .008, .04); };
   if (h === 'none' && !covered) { ball(head, 0x241a12, 0, 1.705, -.022, .158, .122, .158); b(head, 0x241a12, 0, 1.775, .07, .23, .045, .12); }
   if (h === 'standard') { ball(head, hc, 0, 1.745, -.012, .2, .15, .205); b(head, hc, 0, 1.722, -.012, .37, .045, .36); chin(); }
   if (h === 'fast' || h === 'recon') { ball(head, hc, 0, 1.752, -.012, .19, .14, .2); b(head, hc, 0, 1.73, .15, .26, .035, .075); ball(head, hc, 0, 1.71, -.075, .178, .1, .14); for (const s of [-1, 1]) { b(head, STRAP, s * .188, 1.745, -.02, .022, .03, .2); b(head, METAL, s * .195, 1.745, .04, .012, .018, .018); } b(head, STRAP, 0, 1.79, .172, .07, .045, .025); chin(); }

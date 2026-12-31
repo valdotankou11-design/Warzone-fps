@@ -1,7 +1,7 @@
 // Corps du soldat pendant une émote : bras articulés (épaule, coude, main), jambes, buste, tête, objets et effets.
 // Purement décoratif : rien ici n'arrête les balles ni ne change les règles du combat.
 import * as THREE from 'three';
-import { merge, solid, Part } from './parts';
+import { merge, solid, Part, trunk } from './parts';
 import { Emote, Pose, V3, poseAt, smooth } from './emotes';
 import { createEmoteFx } from './emotefx';
 
@@ -13,9 +13,14 @@ type Rig = { root: THREE.Group; up: THREE.Group; aim: THREE.Group; head: THREE.O
 const cache = new Map<string, [THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry]>();
 function armGeometry(c: Colors) {
   const key = `${c.uniform}/${c.glove}`; let g = cache.get(key); if (g) return g;
-  const upper: Part[] = [['box', c.uniform, 0, -L1 / 2, 0, .13, L1 + .06, .14], ['ball', c.uniform, 0, 0, 0, .085, .085, .085]];
-  const fore = (thumb: number): Part[] => [['box', c.uniform, 0, -L2 / 2 + .03, 0, .11, L2 - .03, .115], ['box', 0x15170f, 0, -.02, 0, .135, .1, .13],
-    ['box', c.glove, 0, -L2, 0, .09, .1, .1], ['box', c.glove, thumb * .045, -L2 + .03, .045, .035, .07, .035]];
+  const upper: Part[] = [trunk(c.uniform, 0, -L1 / 2, 0, .128, L1 + .04, .138), ['ball', c.uniform, 0, 0, 0, .08, .08, .08], ['ball', c.uniform, 0, -L1, 0, .058, .058, .058]];
+  // main ouverte : paume, quatre doigts et pouce
+  const fore = (thumb: number): Part[] => {
+    const out: Part[] = [trunk(c.uniform, 0, -L2 / 2 + .02, 0, .105, L2 - .03, .11), ['box', 0x15170f, 0, -L2 + .06, 0, .09, .045, .092], ['box', c.glove, 0, -L2, 0, .082, .08, .05],
+      trunk(c.glove, thumb * .052, -L2 - .005, .022, .028, .062, .03)];
+    for (let i = 0; i < 4; i++) out.push(trunk(c.glove, -.03 + i * .02, -L2 - .062, .004, .022, i === 0 || i === 3 ? .056 : .068, .028));
+    return out;
+  };
   cache.set(key, g = [merge(upper), merge(fore(1)), merge(fore(-1))]); return g;
 }
 

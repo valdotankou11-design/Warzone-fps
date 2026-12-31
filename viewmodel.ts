@@ -19,15 +19,18 @@ function look(o: Outfit): Look {
 function armParts(side: 1 | -1, support: boolean, l: Look) {
   const elbow = support ? [-.17, -.19, .25] : [.13, -.19, .25], wrist = [side * .022, -.022, .052];
   const parts: Part[] = [
-    ['box', l.hand, side * .026, -.008, .018, .036, .082, .072],
+    ['ball', l.hand, side * .024, -.008, .022, .024, .048, .046],
     limb(shade(l.sleeve, .5), wrist, [wrist[0] + elbow[0] * .2, wrist[1] + elbow[1] * .2, wrist[2] + elbow[2] * .2], .062, .068),
     limb(l.sleeve, [wrist[0] + elbow[0] * .18, wrist[1] + elbow[1] * .18, wrist[2] + elbow[2] * .18], elbow, .085, .092),
     limb(shade(l.sleeve), elbow, [elbow[0] * 1.7, elbow[1] * 1.9, elbow[2] * 1.6], .105, .11),
     ['box', PAD, side * .046, .006, .018, .008, .045, .05],
   ];
   // doigts repliés autour de la prise
-  for (let i = 0; i < 4; i++) parts.push(['box', l.finger, side * .004, .026 - i * .022, -.028, .058, .019, .022], ['box', PAD, side * .03, .026 - i * .022, -.02, .012, .018, .016]);
-  parts.push(limb(l.finger, [-side * .024, .012, .03], [-side * .02, .044, -.028], .022));
+  for (let i = 0; i < 4; i++) { const y = .027 - i * .022, r = .0205 - (i === 3 ? .003 : 0);
+    parts.push(limb(l.finger, [side * .032, y, .012], [side * .03, y, -.026], r), limb(l.finger, [side * .03, y, -.026], [side * .002, y, -.042], r * .92), limb(l.finger, [side * .002, y, -.042], [-side * .024, y, -.03], r * .84), ['ball', PAD, side * .034, y, -.022, .009, .009, .009]); }
+  parts.push(limb(l.finger, [-side * .012, .004, .046], [-side * .028, .024, .012], .028), limb(l.finger, [-side * .028, .024, .012], [-side * .02, .046, -.028], .023));
+  // couture du gant et sangle du poignet
+  parts.push(['box', PAD, wrist[0] + elbow[0] * .06, wrist[1] + elbow[1] * .06, wrist[2] + elbow[2] * .06, .07, .072, .02, .6, side * -.3]);
   if (l.watch && support) parts.push(['box', 0x15170f, wrist[0] + elbow[0] * .1, wrist[1] + elbow[1] * .1 + .036, wrist[2] + elbow[2] * .1, .05, .014, .04]);
   return merge(parts);
 }

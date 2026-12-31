@@ -1,6 +1,7 @@
 // Matériaux du décor : grain, salissures, surfaces mouillées, flaques et neige, calculés par le matériau.
 // Aucune texture à télécharger ; le motif est calé sur le monde, donc jamais étiré.
 import * as THREE from 'three';
+import { MATTER_GLSL, injectMatter } from './matter';
 
 // réglés par la météo ; partagés par tous les matériaux du décor
 export const surfaceUniforms = {
@@ -32,9 +33,12 @@ export function weathered<T extends THREE.Material>(material: T): T {
   done.add(material);
   material.onBeforeCompile = s => {
     Object.assign(s.uniforms, surfaceUniforms);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld;')
+    s.uniforms.uKind = material.userData.kind ??= { value: 0 };
+    const per = !!material.userData.perVertex;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld;' + (per ? '\nattribute float matk; varying float vKind;' : ''))
+      .replace('#include <begin_vertex>', '#include <begin_vertex>' + (per ? '\nvKind = matk;' : ''))
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWorld = (modelMatrix * vec4(transformed, 1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld; uniform float uWet, uSnow, uTime, uRipple, uDay; uniform vec3 uSky;' + EXPOSED + NOISE)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld; uniform float uWet, uSnow, uTime, uRipple, uDay, uKind; uniform vec3 uSky;' + (per ? 'varying float vKind;' : '') + EXPOSED + NOISE + MATTER_GLSL)
       .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
   vec3 wn = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
   float flatness = smoothstep(.55, .85, wn.y), dist = length(vWorld - cameraPosition), near = 1. - smoothstep(18., 45., dist);
@@ -63,8 +67,9 @@ export function weathered<T extends THREE.Material>(material: T): T {
     outgoingLight += uSky * ring * puddle * .55;
   }
   #include <opaque_fragment>`);
+    injectMatter(s, 'vWorld', 'normalize(cross(dFdx(vWorld), dFdy(vWorld)))', per ? 'vKind' : 'uKind', 'if (mk == 5) diffuseColor.rgb *= 1. + (matter(vWorld * .13, vec3(0., 1., 0.), 5).r - .5) * .3;');
   };
-  material.customProgramCacheKey = () => 'weathered';
+  material.customProgramCacheKey = () => material.userData.perVertex ? 'weathered-v' : 'weathered';
   material.needsUpdate = true;
   return material;
 }

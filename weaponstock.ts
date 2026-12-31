@@ -13,6 +13,7 @@ export const WEAPON_SPOTS: Spot[][] = [
   [at(M4, -24, -23), at(SVD, 24, -25), at(M249, -25, 22), at(MP5, 23, 21), at(DEAGLE, 6, -30)],
   [at(SPAS, -24, -23), at(M4, 24, -25), at(MP5, -25, 22), at(M249, 23, 21), at(SVD, -6, 28)],
   [at(SVD, 24, -25), at(SPAS, -25, 22), at(M4, -18, -26), at(MP5, 18, 26), at(DEAGLE, -8, 8)],
+  [at(M4, -24, -23), at(SVD, 24, -25), at(MP5, -25, 22), at(M249, 23, 21), at(DEAGLE, 7, 26)],
   [at(SPAS, -23, 30), at(DEAGLE, 4, -32)],
 ];
 const fresh = (s: Spot): Ground => ({ ...s, ammo: weapons[s.id].mag, res: weapons[s.id].res, home: true, active: true, wait: 0 });

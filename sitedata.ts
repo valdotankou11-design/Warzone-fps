@@ -7,7 +7,7 @@ const make = (f: (s: Spec, block: (c: number, x: number, z: number, w: number, h
 };
 const bags = (s: Spec, x: number, z: number, along: boolean) => {
   s.walls.push([x, z, along ? 3.2 : .9, 1.1, along ? .9 : 3.2]);
-  for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) { const k = i * .8 - 1.2; s.parts.push(['rock', r % 2 ? 0xa8915f : 0xbda474, x + (along ? k : 0), .2 + r * .36, z + (along ? 0 : k), .47, .24, .47]); }
+  for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) { const k = i * .8 - 1.2; s.parts.push(['bag', r % 2 ? 0xa8915f : 0xbda474, x + (along ? k : 0), .18 + r * .3, z + (along ? 0 : k), .45, .19, .3, 0, along ? 0 : Math.PI / 2, 0]); }
 };
 
 export const SITES: Record<string, Spec> = {

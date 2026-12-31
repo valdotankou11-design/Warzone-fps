@@ -1,5 +1,6 @@
 // Station Kessar : décor de la campagne. La partie fixe est fusionnée comme les autres maps ;
 // porte, clavier, document, personnages et hélicoptère restent à part pour pouvoir bouger.
+import { mesh as model3d, crateParts, sandbagWall } from './crates';
 import * as THREE from 'three';
 import { scene, box, shape, G, solids, boxes } from './world';
 import { maps } from './maps';
@@ -59,9 +60,9 @@ function build(g: THREE.Group) {
   // intérieur : conteneurs, sacs, caisses
   const container = (x: number, z: number, w: number, d: number, c: number) => { wall(x, z, w, 2.6, d, c); for (let k = -w / 2 + .4; k < w / 2; k += .65) deco(x + k, z, .12, 2.4, d + .1, c, .1); };
   container(-10, -6, 6, 2.6, 0x3f7a55); container(11, -14, 6, 2.6, 0x9a4034); container(-15, -20, 6, 2.6, 0x2f62a8); container(12, -2.4, 4, 2.4, 0xb0872f);
-  const bags = (x: number, z: number) => { block(x, z, 3.6, 1.1, .9); for (let row = 0; row < 3; row++) for (let i = 0; i < 4; i++) put(G.rock, row % 2 ? 0xa8915f : 0xbda474, x - 1.35 + i * .9, .2 + row * .36, z, .5, .24, .55); };
+  const bags = (x: number, z: number) => { block(x, z, 3.6, 1.1, .9); model3d(sandbagWall(3.6, 3), x, 0, z, g); };
   for (const [x, z] of [[-3, -13], [6, -20], [-10, -29], [15, -29], [-6, 14], [8, 9], [2, 21], [23, 8]]) bags(x, z);
-  for (const [x, z] of [[-11, 12], [11, 24], [-20, -4], [4, -7], [-30, -22], [32, -26]]) { wall(x, z, 1.4, 1, 1.2, 0x596a3c); wall(x + 1.5, z, 1.4, 1, 1.2, 0x596a3c); wall(x + .7, z, 1.4, 1, 1.2, 0x8d6a38, 1); }
+  for (const [x, z] of [[-11, 12], [11, 24], [-20, -4], [4, -7], [-30, -22], [32, -26]]) { for (const [dx, y] of [[0, 0], [1.5, 0], [.7, 1]]) { wall(x + dx, z, 1.4, 1, 1.2, 0, y).userData.hidden = true; model3d(crateParts(1.4, 1, 1.2, !y), x + dx, y, z, g); } }
 
   // salle serveur
   const S = 0x808a90;
@@ -93,7 +94,7 @@ type Npc = { g: THREE.Group; rig: ReturnType<typeof buildSoldier>; seated: boole
 
 export function createSet() {
   const root = new THREE.Group(); root.visible = false; scene.add(root);
-  const lambert = (c: number) => new THREE.MeshLambertMaterial({ color: c, flatShading: true }), glow = (c: number) => new THREE.MeshBasicMaterial({ color: c });
+  const lambert = (c: number) => new THREE.MeshStandardMaterial({ color: c, roughness: .75 }), glow = (c: number) => new THREE.MeshBasicMaterial({ color: c });
   const mesh = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number, parent: THREE.Object3D = root) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(w, h, d); parent.add(o); return o; };
   // toits sans ombre portée : les salles restent lisibles
   const roof = lambert(0x3f4a2e);

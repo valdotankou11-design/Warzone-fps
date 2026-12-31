@@ -28,7 +28,7 @@ for (const s of [-1, 1]) for (let i = -2.8; i <= 2.8; i += 1) flat(i, s * 5.6, .
 // herbes et cailloux au pied de l'enceinte
 for (let i = 0; i < (lite ? 140 : 300); i++) {
   const t = r(-39, 39), e = (i % 2 ? 1 : -1) * r(38, 39.3), x = i % 4 < 2 ? t : e, z = i % 4 < 2 ? e : t; if (onRoad(x, z)) continue;
-  if (i % 7) shape(G.cone, [0x66803a, 0x83923f, 0x546f35][i % 3], x, .2, z, .2, r(.3, .7), .2);
+  if (i % 7) { const h = r(.3, .7); shape(G.tuft, [0x66803a, 0x83923f, 0x546f35][i % 3], x, h / 2, z, .24, h, .24).rotation.y = i; }
   else shape(G.rock, 0x827d70, x, .12, z, r(.2, .5), r(.15, .35), r(.2, .5));
 }
 // façades : fenêtres encadrées
@@ -65,17 +65,18 @@ for (let z = -45; z <= 45; z += 30) {
 // lisière au-delà de l'enceinte
 for (let i = 0; i < (lite ? 50 : 90); i++) {
   const a = r(0, 6.283), d = r(47, 56), x = Math.cos(a) * d, z = Math.sin(a) * d, s = r(1.2, 2.6);
-  shape(G.cone, [0x2c5232, 0x3a6538, 0x4d7240][i % 3], x, s * 2.4, z, s, s * 3.6, s);
+  shape(G.pine, [0x2c5232, 0x3a6538, 0x4d7240][i % 3], x, s * 2.6, z, s * 1.25, s * 4.2, s * 1.25).rotation.y = i;
+  shape(G.cyl, 0x4e3624, x, s * .45, z, s * .14, s * .9, s * .14);
 }
 // lumière de fin d'après-midi, ombres allégées sur mobile
 scene.fog = new THREE.Fog(0xc9d3d6, 50, 185);
 for (const o of scene.children) {
-  if (o instanceof THREE.HemisphereLight) o.intensity = 1.35;
+  if (o instanceof THREE.HemisphereLight) o.intensity = .85;
   if (o instanceof THREE.DirectionalLight) { o.color.set(0xffd49a); o.intensity = 2.5; o.position.set(30, 30, 16); if (lite) o.shadow.mapSize.set(1024, 1024); }
 }
 
 // aperçus des 4 maps : de vraies images rendues par le jeu ; toucher une carte la choisit pour les modes
-const ABOUT = ['Hangar, entrepôt, carrefour', 'Dunes, rochers, cactus', 'Conteneurs, cuves, usines', 'Forêt dense et troncs'];
+const ABOUT = ['Hangar, entrepôt, carrefour', 'Dunes, rochers, cactus', 'Conteneurs, cuves, usines', 'Forêt dense et troncs', 'Village enneigé, sapin, marché'];
 export const previews: string[] = []; // vues réelles des maps, pour le chargement et la préparation
 export function mapPreview(renderer: THREE.WebGLRenderer) {
   const cam = new THREE.PerspectiveCamera(48, renderer.domElement.width / renderer.domElement.height, .1, 300);

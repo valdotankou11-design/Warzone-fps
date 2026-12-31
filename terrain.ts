@@ -7,7 +7,7 @@ function noise(base: string, rep: number) {
   x.fillStyle = base; x.fillRect(0, 0, 128, 128);
   for (let i = 0; i < 1400; i++) { x.fillStyle = Math.random() < .5 ? '#0000001c' : '#ffffff18'; x.fillRect(Math.random() * 128, Math.random() * 128, 3, 3); }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.colorSpace = THREE.SRGBColorSpace;
-  return weathered(new THREE.MeshLambertMaterial({ map: t }));
+  const m = new THREE.MeshStandardMaterial({ map: t }); m.userData.kind = { value: 5 }; return weathered(m);
 }
 box(0, 0, 80, 1, 80, 0, -1).material = noise('#b39c6e', 22);
 const asphalt = noise('#5d5b57', 6);
@@ -22,7 +22,7 @@ for (const s of [-40, 40]) { box(0, s, 81, 2.4, 1, 0x9a968b); box(s, 0, 1, 2.4, 
 shape(G.box, 0x7d8250, 0, -1.2, 0, 300, .2, 300);
 // collines hors enceinte et montagnes enneigées
 for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283; shape(G.rock, i % 2 ? 0x6f7d45 : 0x80864e, Math.cos(a) * 58, -2, Math.sin(a) * 58, 11, 4 + (i % 4) * 1.5, 11).rotation.y = i; }
-for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283, h = 22 + (i * 7) % 20, x = Math.cos(a) * 115, z = Math.sin(a) * 115; shape(G.cone, i % 2 ? 0x4f6a86 : 0x607c97, x, h / 2 - 2, z, 28, h, 28); shape(G.cone, 0xeef3f8, x, h - 4.4, z, 6.2, h * .22, 6.2); }
+for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283, h = 22 + (i * 7) % 20, x = Math.cos(a) * 115, z = Math.sin(a) * 115; shape(G.peak, i % 2 ? 0x4f6a86 : 0x607c97, x, h / 2 - 2, z, 28, h, 28).rotation.y = i * 1.7; shape(G.snowcap, 0xeef3f8, x, h / 2 - 2, z, 28, h, 28).rotation.y = i * 1.7; }
 const sky = document.createElement('canvas'); sky.width = 4; sky.height = 256; const k = sky.getContext('2d')!, gr = k.createLinearGradient(0, 0, 0, 256);
 gr.addColorStop(0, '#2f6fc4'); gr.addColorStop(.6, '#9cccf0'); gr.addColorStop(1, '#dbe9ee'); k.fillStyle = gr; k.fillRect(0, 0, 4, 256);
 const bg = new THREE.CanvasTexture(sky); bg.colorSpace = THREE.SRGBColorSpace; scene.background = bg;

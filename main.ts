@@ -1,7 +1,8 @@
 // Boucle de jeu, joueur, tir et HUD
+import { supplyStation } from './crates';
 import './style.css';
 import * as THREE from 'three';
-import { shape, G, scene, solids, boxes, box, baseMap } from './world';
+import { shape, G, scene, solids, boxes, box, baseMap, collider } from './world';
 import './terrain';
 import './buildings';
 import './vehicles';
@@ -125,7 +126,7 @@ bake();
 detailBase(baseMap);
 maps.init();
 const supplies = new SupplyManager();
-for (const [x, z] of [[-3, 30], [-18, -12]]) { box(x, z, 1.4, .8, 1, 0x3f5a2c); box(x, z, 1.42, .15, 1.02, 0xffc414, .35, false); supplies.add('station', x, z, 1, 45); }
+for (const [x, z] of [[-3, 30], [-18, -12]]) { collider(x, z, 1.4, .8, 1); supplyStation(x, z, scene); supplies.add('station', x, z, 1, 45); }
 for (const p of PICKUPS) supplies.add(p.kind, p.x, p.z, 1, 40);
 const updatePickups = createPickups(supplies);
 const stock = new WeaponStock(), updateWeapons = createWeaponProps(stock);
@@ -333,7 +334,7 @@ function damage(e: Enemy, d: number, type: DamageType, point: Point, multiplier 
   tally(exploits.kill({ weapon, head, grenade: type === 'grenade', dist: Math.hypot(e.x - pos.x, e.z - pos.z), commander: e.commander, hp: state.canAct ? health.hp : 0, victim: arena.match ? arena.nameOf(e) : e }));
   confirmHit(head, true); confirmKill(`${e.commander ? 'Commandant' : e.name} · ${weapon}`, head);
   events.emit('enemy-killed', { kind: e.kind, weapon, head, commander: e.commander, team: 'alpha' });
-  feed(`Vous éliminez ${e.commander ? 'Commandant' : e.kind} (${weapon}${head ? ', tête' : ''})`);
+  feed(`Cible neutralisée : ${e.commander ? 'Commandant' : e.kind} (${weapon}${head ? ', tête' : ''})`);
   if (e.commander) mission?.commanderKilled();
   if (campaign.active) campaign.enemyKilled(e.commander);
   if (Math.random() < .35) supplies.drop(e.x, e.z);
@@ -521,12 +522,12 @@ function fire() {
   cam.rotation.x += g.recoil; cam.rotation.y += (Math.random() - .5) * g.recoil * (1 - g.control) * 4; if (third) tps.shoot(); else fx.muzzle(cam, guns.i); view.shoot(); shotPulse(); noise(pos.x, pos.z, 35);
 }
 // un tir, un rechargement, une grenade ou un changement d'arme interrompent le soin ; la trousse reste dans le sac
-function stopHeal() { if (!kits.cancel()) return; if (online.active) online.med(false); feed('Soin interrompu'); }
+function stopHeal() { if (!kits.cancel()) return; if (online.active) online.med(false); feed('Soins interrompus'); }
 function useKit() {
   if (!state.canAct || over || emoting) return;
   if (kits.healing) return stopHeal();
   if (!kits.n) return void feed('Aucune trousse de soins');
-  if (health.hp >= health.max) return void feed('Santé déjà au maximum');
+  if (health.hp >= health.max) return void feed('Aucune blessure à soigner');
   if (online.active) return online.med(true);
   guns.reloading = 0; kits.start(health.hp, health.max); audio.play('equip');
 }
@@ -590,7 +591,7 @@ function interact() {
   const gun = stock.near(pos.x, y, pos.z);
   if (gun) return grab(gun);
   const kit = healing.near(pos.x, pos.z);
-  if (kit && kits.n < MED.max && healing.take(kit)) { kits.add(); feed(`Trousse de soins ramassée (${kits.n}/${MED.max})`); sound(900, .25); return; }
+  if (kit && kits.n < MED.max && healing.take(kit)) { kits.add(); feed(`Trousse médicale récupérée (${kits.n}/${MED.max})`); sound(900, .25); return; }
   const item = supplies.near(pos.x, pos.z);
   if (item && supplies.use(item, owner)) { feed(`${LABELS[item.kind]} récupéré`); sound(700, .2); }
 }
@@ -603,7 +604,7 @@ function grab(item: Ground, replace?: number) {
   if (!got.ok) return void feed(`${weapons[item.id].name} : munitions déjà au maximum`);
   stock.take(item);
   if (got.dropped) stock.drop(got.dropped, pos.x - Math.sin(cam.rotation.y) * .9, y, pos.z - Math.cos(cam.rotation.y) * .9);
-  stopHeal(); feed(had ? `Munitions ${weapons[item.id].name} récupérées` : `${weapons[item.id].name} ramassé${got.dropped ? ` · ${weapons[got.dropped.id].name} déposé` : ''}`); audio.play('equip');
+  stopHeal(); feed(had ? `Munitions ${weapons[item.id].name} récupérées` : `${weapons[item.id].name} en main${got.dropped ? ` · ${weapons[got.dropped.id].name} déposé` : ''}`); audio.play('equip');
 }
 const weaponPick = createWeaponPick(guns, (item, id) => grab(item, id), touch);
 function look(dx: number, dy: number) {
@@ -690,8 +691,8 @@ function hud(dt: number) {
   const prompt = campaign.active ? campaign.prompt() : null, loot = state.canAct && !online.active && !weaponPick.item ? stock.near(pos.x, y, pos.z) : undefined;
   $('use').style.visibility = prompt || loot || item || (kit && !full) ? 'visible' : 'hidden';
   $('use').classList.toggle('active', !!prompt);
-  const key = touch ? 'bouton E' : 'touche E';
-  $('hint').textContent = prompt ? `${prompt} : ${useKey}` : loot ? `${weapons[loot.id].name}${guns.carried.includes(loot.id) ? ' (munitions)' : guns.full ? ' (remplacer)' : ''} : ${useKey}` : kit && !full ? `Ramasser la trousse de soins : ${key}` : item ? `${LABELS[item.kind]} : ${key}` : kit ? `Trousses au maximum (${MED.max})` : !guns.ammo[i] && !guns.res[i] ? 'Plus de munitions' : '';
+  const key = useKey;
+  $('hint').textContent = prompt ? `${prompt} : ${useKey}` : loot ? `${weapons[loot.id].name}${guns.carried.includes(loot.id) ? ' (munitions)' : guns.full ? ' (remplacer)' : ''} : ${useKey}` : kit && !full ? `Récupérer la trousse médicale : ${key}` : item ? `${item.kind === 'station' ? 'Se ravitailler' : LABELS[item.kind]} : ${key}` : kit ? `Sac médical plein (${MED.max})` : !guns.ammo[i] && !guns.res[i] ? 'Munitions épuisées' : '';
   if (!touch && !$('hint').textContent && kits.n && !kits.healing && health.hp < health.max * .6) $('hint').textContent = 'Se soigner : touche H';
   if (emoting) $('hint').textContent = touch ? 'Glissez pour tourner la caméra · bougez pour arrêter' : 'Souris : caméra · déplacez-vous pour arrêter · X : autre émote';
   squadUI.update(online.active ? online.mates(pos.x, pos.z) : arena.mates(), donor, kits.healing ? Math.max(.02, kits.progress) : 0, state.canAct);
@@ -712,9 +713,9 @@ function update(dt: number) {
   // pendant une cinématique ou une lecture, le monde de jeu est figé
   if (campaign.busy) { stopEmote(); wheel.close(); campaign.update(dt); cam.children.forEach(c => c.visible = false); tps.hide(); myTag.hide(); labelBots(cam.position, false); third = false; $('scope').style.display = 'none'; return; }
   time += dt; guns.tick(dt); state.tick(dt); respawner.tick(dt); healing.tick(dt);
-  if (supplies.tick(dt, pos.x, pos.z, state.canAct ? owner : undefined)) { feed(`Grenades ramassées (${nades}/4)`); sound(700, .2); }
+  if (supplies.tick(dt, pos.x, pos.z, state.canAct ? owner : undefined)) { feed(`Grenades récupérées (${nades}/4)`); sound(700, .2); }
   // trousses : ramassage automatique tant que le sac n'est pas plein
-  if (state.canAct && !online.active && kits.n < MED.max) { const k = healing.near(pos.x, pos.z, 1.3); if (k && healing.take(k)) { kits.add(); feed(`Trousse de soins ramassée (${kits.n}/${MED.max})`); sound(900, .25); } }
+  if (state.canAct && !online.active && kits.n < MED.max) { const k = healing.near(pos.x, pos.z, 1.3); if (k && healing.take(k)) { kits.add(); feed(`Trousse médicale récupérée (${kits.n}/${MED.max})`); sound(900, .25); } }
   if (ending > 0 && (ending -= dt) <= 0) return end('DÉFAITE');
   // en ligne, c'est le serveur qui termine le soin
   if (!online.active && state.canAct && kits.tick(dt)) { const got = health.heal(MED.heal * (1 + gear.heal)); feed(`Soins : +${Math.ceil(got)} PV`); sound(900, .25); }

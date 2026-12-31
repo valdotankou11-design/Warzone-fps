@@ -1,16 +1,16 @@
 // Ciel, soleil, lune, brume et météo du monde. Une seule source : la lumière, le brouillard et les surfaces suivent.
 import * as THREE from 'three';
 import { scene } from './world';
-import { maps } from './maps';
+import { maps, XMAS } from './maps';
 import { surfaceUniforms, ROOF, EXPOSED, lampMaterial } from './surface';
 import { Kind, LOOKS, pickWeather, clockFor, sunAt, sightFor } from './weather';
 
 const lite = matchMedia('(pointer:coarse)').matches;
 const col = (c: number) => new THREE.Color(c);
 // teinte propre à chaque map (horizon de jour) et distance de vue de base
-const MAP_SKY = [0xc4d6e2, 0xe6c39a, 0xaab5bd, 0xabc8bd, 0xbccbd4];
-const MAP_FOG: [number, number][] = [[50, 185], [55, 180], [45, 160], [32, 140], [50, 175]];
-const GRASS = [0x6d8a3a, 0xa8934f, 0x6f7653, 0x6b8a36, 0x77804b];
+const MAP_SKY = [0xc4d6e2, 0xe6c39a, 0xaab5bd, 0xabc8bd, 0xb7c6de, 0xbccbd4];
+const MAP_FOG: [number, number][] = [[50, 185], [55, 180], [45, 160], [32, 140], [42, 160], [50, 175]];
+const GRASS = [0x6d8a3a, 0xa8934f, 0x6f7653, 0x6b8a36, 0xc3cbd2, 0x77804b];
 
 // ───── voûte céleste ─────
 const skyUniforms = {
@@ -104,7 +104,7 @@ splashes.frustumCulled = false; splashes.visible = false; splashes.raycast = () 
 const windUniform = { value: .25 };
 const tuft = (() => {
   const pos: number[] = [];
-  for (let i = 0; i < 3; i++) { const a = i * 2.09, x = Math.cos(a) * .07, z = Math.sin(a) * .07; pos.push(x - .025, 0, z, x + .025, 0, z, x * 1.9, .26 + i * .05, z * 1.9); }
+  for (let i = 0; i < 7; i++) { const a = i * 2.4, x = Math.cos(a) * (.03 + i * .009), z = Math.sin(a) * (.03 + i * .009); pos.push(x - .012, 0, z, x + .012, 0, z, x * 2.3, .17 + (i * 5 % 7) * .03, z * 2.3); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
 })();
 const grassMat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
@@ -194,9 +194,11 @@ export const atmosphere = {
   // nouvelle partie : choix de la météo et de l'heure (timeChoice et weatherChoice viennent des réglages)
   start(timeChoice: number, weatherChoice: number, forced?: { kind: Kind; hour: number; rate?: number }) {
     const map = maps.current, c = forced ?? { kind: pickWeather(map, weatherChoice), ...clockFor(timeChoice) };
+    // à Noël, sans réglage contraire : il neige et la soirée tombe, les guirlandes s'allument
+    if (!forced && map === XMAS && !timeChoice) { c.hour = 19.3; c.rate = 0; }
     kind = c.kind; hour = c.hour; rate = c.rate ?? 0;
     // la pluie a déjà mouillé le sol, la neige commence seulement à tenir
-    wetness = kind === 'pluie' ? .75 : 0; snowDepth = kind === 'neige' ? .25 : 0; shadowAt.set(0, 0, 0);
+    wetness = kind === 'pluie' ? .75 : 0; snowDepth = kind === 'neige' ? (map === XMAS ? .8 : .25) : 0; shadowAt.set(0, 0, 0);
     return { kind, hour };
   },
   // changement de temps en cours de mission : le sol se mouille ou s'enneige progressivement
@@ -231,7 +233,8 @@ export const atmosphere = {
     sun.position.copy(sunDir).multiplyScalar(48);
     hemi.color.set(0x8ea4e0).lerp(col(0xdcefff), s.day);
     hemi.groundColor.set(0x2a2b33).lerp(col(0x8a7550), s.day);
-    hemi.intensity = (1.75 - .35 * s.day) * (1 - grey * .25);
+    hemi.intensity = (1.25 - .45 * s.day) * (1 - grey * .2);
+    scene.environmentIntensity = (.12 + .55 * s.day) * (1 - grey * .25);
     if (shadowAt.distanceToSquared(sunDir) > .0016) { shadowAt.copy(sunDir); renderer.shadowMap.needsUpdate = true; }
     renderer.toneMappingExposure = 1.15 + (1 - s.day) * .18;
     // brume
