@@ -7,7 +7,7 @@ import { applyDamage } from './damage';
 import { chooseSpawn } from './respawn';
 import { SPAWNS } from './config';
 import { icon } from './icons';
-import { maps, MAP_NAMES } from './maps';
+import { maps, MAP_NAMES, mapOpen } from './maps';
 import { settings, commit } from './settings';
 import { el, chip, avatar, clock } from './kit';
 import { matchBar } from './hudfx';
@@ -77,7 +77,7 @@ export class Arena {
     const me = this.me();
     return m.fighters.flatMap((f, i) => {
       const e = this.bots.get(f.id); if (!i || !e || f.team !== m.fighters[0].team) return [];
-      const k = this.kits.get(f.id), b = e.mind, weapon = b.kind === 2 ? 2 : 0;
+      const k = this.kits.get(f.id), b = e.mind, weapon = b.loadout[0];
       return [{ id: f.id, name: f.name, tag: botTag(i), ai: true, alive: f.alive && !e.dead, hp: b.health.hp, max: b.health.max,
         dist: Math.hypot(e.x - me.x, e.z - me.z), weapon, meds: k?.n ?? 0, healing: !!k?.healing,
         ammoRatio: b.dry ? 0 : Math.min(1, b.spare / (b.c.mag * 3)), ammoSpace: Math.max(0, Math.floor((b.c.mag * 3 - b.spare) * weapons[weapon].mag / b.c.mag)) }];
@@ -94,9 +94,21 @@ export class Arena {
     if (b.dry) { b.dry = false; const got = Math.min(b.c.mag, b.spare); b.ammo = got; b.spare -= got; }
     return { n, useful };
   }
+  // grenade d'un soldat : seuls ses adversaires sont touchés
+  blast(by: Enemy, at: THREE.Vector3, radius: number, damage: number) {
+    const m = this.match; if (!m || m.state !== 'PLAYING') return;
+    const from = this.fighterOf(by); if (!from) return;
+    for (const f of m.fighters) {
+      const e = this.bots.get(f.id); if (!e || !f.alive || e.dead || !m.hostile(from, f) || e.g.position.distanceTo(at) > radius) continue;
+      m.hit(from.id, f.id);
+      const r = applyDamage({ source: { name: from.name }, target: e, amount: damage, type: 'grenade', point: { x: at.x, y: at.y, z: at.z } });
+      if (r?.killed) m.kill(from, f);
+    }
+  }
+  hitsPlayer(by: Enemy) { const m = this.match; if (!m) return true; const from = this.fighterOf(by); return !!from && m.hostile(from, m.fighters[0]); }
   playerDied(by: string) { const m = this.match!; m.kill(m.fighters.find(f => f.name === by), m.fighters[0]); }
 
-  update(dt: number, shot: () => void) {
+  update(dt: number, shot: (by: Enemy) => void) {
     const m = this.match!, me = m.fighters[0], pos = this.me();
     me.x = pos.x; me.z = pos.z;
     if (pos.alive) me.alive = true;
@@ -124,10 +136,17 @@ export class Arena {
       // cible : l'adversaire visible le plus proche
       let t: Fighter | undefined, best = 1e9;
       for (const o of m.fighters) { const d = Math.hypot(o.x - f.x, o.z - f.z) + (e.sees(o) ? 0 : 100); if (o.alive && m.hostile(f, o) && d < best) { best = d; t = o; } }
-      const goal = m.goal(f); const cur = e.mind.order; if (!goal) { if (cur) e.mind.setOrder(null); } else if (!cur || cur.type !== goal.type || Math.hypot(cur.x - goal.x, cur.z - goal.z) > 3) e.order(goal);
+      let goal = m.goal(f); const cur = e.mind.order;
+      // sans objectif de zone et sans contact, on part à la recherche de l'adversaire le plus proche
+      if (!goal && (m.cfg.mode === 'tdm' || m.cfg.mode === 'ffa')) {
+        e.mind.idle = e.mind.state === 'patrouille' ? e.mind.idle + dt : 0;
+        if (cur?.type === 'attack') { if (e.mind.state !== 'patrouille' || Math.hypot(cur.x - f.x, cur.z - f.z) > cur.r) goal = cur; else e.mind.idle = 0; }
+        else if (e.mind.idle > 7 && t) goal = { type: 'attack', x: t.x + Math.random() * 8 - 4, z: t.z + Math.random() * 8 - 4, r: 6 };
+      }
+      if (!goal) { if (cur) e.mind.setOrder(null); } else if (!cur || cur.type !== goal.type || Math.hypot(cur.x - goal.x, cur.z - goal.z) > 3) e.order(goal);
       const mates = m.fighters.filter(o => o.team === f.team && o !== me).map(o => this.bots.get(o.id)?.mind).filter(b => !!b);
-      e.update(dt, new THREE.Vector3(t?.x ?? 0, 1.65, t?.z ?? 0), !!t, d => {
-        shot(); if (!d || !t) return;
+      e.update(dt, new THREE.Vector3(t?.x ?? 0, 1.78, t?.z ?? 0), !!t, d => {
+        shot(e); if (!d || !t) return;
         m.hit(f.id, t.id);
         if (t === me) return this.hurtMe(d, e);
         if (t.team === me.team) this.threats.hit(f.id, t.id, m.time);
@@ -176,7 +195,7 @@ export class Arena {
       box.textContent = '';
       for (const id of Object.keys(MODES) as ModeId[]) {
         const d = MODES[id], b = document.createElement('button');
-        b.className = this.cfg?.mode === id ? 'sel' : '';
+        b.className = this.cfg?.mode === id ? 'sel' : ''; b.dataset.id = id;
         b.textContent = `${d.name}\n${d.text}\n${id === 'surv' ? 'Solo' : `${d.bots + 1} combattants`} · ${d.duration / 60} min max`;
         b.onclick = () => { this.cfg = { mode: id, duration: d.duration, target: d.target, bots: d.bots, difficulty: Math.round(settings.diff) }; this.match = null; chosen(); sheet(); };
         b.insertAdjacentHTML('beforeend', `<span class="mode-ic">${icon(id)}</span>`);
@@ -208,7 +227,7 @@ export class Arena {
         roster.replaceChildren(teams);
       };
       fields.append(
-        sel('Map', [[-1, 'Au hasard'], ...MAP_NAMES.map((n, i): [number, string] => [i, n])], maps.choice, n => { maps.choice = n; picture(); }),
+        sel('Map', [[-1, 'Au hasard'], ...MAP_NAMES.flatMap((n, i): [number, string][] => mapOpen(i) ? [[i, n]] : [])], mapOpen(maps.choice) ? maps.choice : -1, n => { maps.choice = n; picture(); }),
         sel('Durée', [[d.duration / 2, `${d.duration / 120} min`], [d.duration, `${d.duration / 60} min`], [d.duration * 2, `${d.duration / 30} min`]], c.duration, n => c.duration = n),
         sel(c.mode === 'surv' ? 'Vagues' : 'Score cible', opts([Math.ceil(d.target / 2), d.target, d.target * 2]), c.target, n => c.target = n),
         sel('Difficulté', [[1, 'Facile'], [2, 'Normale'], [3, 'Difficile']], c.difficulty, n => { c.difficulty = n; commit('diff', n); }));

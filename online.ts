@@ -7,6 +7,7 @@ import { Enemy } from './enemy';
 import { NetworkManager, Interpolation, NET } from './net';
 import { TEAM, MODES, ModeId } from './modes';
 import { weapons } from './config';
+import { audio } from './audio';
 import { el, button, chip, avatar, toast, confirmBox, clock } from './kit';
 import { matchBar } from './hudfx';
 import type { Mate } from './squadui';
@@ -27,7 +28,7 @@ const STATUS: Record<string, [string, string]> = { WAITING: ['En attente', 'ok']
 const defaultName = () => { try { return localStorage.getItem('wz-pseudo') || JSON.parse(localStorage.getItem('eclipse-stats') ?? '{}').name || ''; } catch { return ''; } };
 
 export class Online {
-  active = false; private me = ''; private snap: any; private room: any = null; private remotes = new Map<string, { e: Enemy; net: Interpolation; flash: number; show?: { n: number; start: number } }>();
+  active = false; private me = ''; private snap: any; private room: any = null; private remotes = new Map<string, { e: Enemy; net: Interpolation; flash: number; boom?: boolean; show?: { n: number; start: number } }>();
   private marks = new THREE.Group(); private acc = 0; private seq = 0;
   private box = document.createElement('div');
   private ws: WebSocket | null = null; private connected = false; private error = ''; private list: any[] | null = null; private timer = 0; private tab: 'browse' | 'create' | 'join' = 'browse';
@@ -244,7 +245,7 @@ export class Online {
     else if (type === 'respawn') { if (!this.active) { this.active = true; this.snap = null; this.hooks.start(); } this.hooks.respawn(d.x, d.z); }
     else if (type === 'gift' && this.active) this.hooks.gift({ kind: d.kind, n: d.n, weapon: d.weapon, mine: !!d.mine, other: d.mine ? d.to : d.from });
     else if (type === 'coop' && this.active) { if (['medGiven', 'ammoGiven', 'rescues', 'protects', 'covers'].includes(d.stat)) this.hooks.coop(d.stat); }
-    else if (type === 'shot') { const r = this.remotes.get(d.from); if (r) r.flash = .1; }
+    else if (type === 'shot') { const r = this.remotes.get(d.from); if (r) { r.flash = .1; r.boom = true; } }
     else if (type === 'snap' && this.active) {
       this.snap = d; const t = Date.now(); this.seq++;
       for (const p of d.players) {
@@ -306,6 +307,7 @@ export class Online {
     for (const [id, r] of this.remotes) {
       const p = this.snap.players.find((p: any) => p.id === id);
       r.e.wear(this.outfits.get(id) ?? null);
+      if (p && r.boom) { r.boom = false; audio.shot(weapons.findIndex(w => w.name === p.weapon), Math.hypot(r.e.g.position.x - eye.x, r.e.g.position.z - eye.z)); }
       if (p && r.net.sample(Date.now(), out)) r.e.puppet(out, p.alive, p.crouch, TEAM[p.team]?.color ?? 0xff3b30, (r.flash -= dt) > 0, dt, weapons.findIndex(w => w.name === p.weapon), p.heal > 0, this.emoteOf(r, p));
       // grade, titre et pseudo au-dessus des autres joueurs
       let label = this.labels.get(id); if (!label) this.labels.set(id, label = createNametag(scene));

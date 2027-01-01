@@ -81,6 +81,8 @@ body #menu #mapgrid button.sel{border-color:#5fb4e8}
 #mapgrid img{width:100%;aspect-ratio:2/1;object-fit:cover}#mapgrid b,#mapgrid small{padding:0 8px}#mapgrid b{color:#d9c79a;font-size:15px}#mapgrid small{font:400 11px Barlow,sans-serif;color:#9aa4a6}
 body #menu #quit{background:#7a2a22;color:#fff;min-height:48px;padding:0 16px;width:auto}
 #mapgrid[hidden]{display:none}
+body #menu #mapgrid button.locked{position:relative;border-style:dashed}#mapgrid button.locked img{filter:grayscale(1) brightness(.45)}
+#mapgrid button.locked .lock{position:absolute;left:50%;top:26%;transform:translate(-50%,-50%);color:var(--hl,#ffc414)}#mapgrid button.locked .lock .ic{width:30px;height:30px}
 body #menu #maptoggle{width:auto;min-height:44px;margin-bottom:10px;padding:0 22px;background:#28301f;color:#d9c79a;border:1px solid #d9c79a66;font-size:18px}
 .loadout .mastery{font:400 11px/1.4 Barlow,sans-serif;color:#9aa4a6;margin-bottom:6px}.loadout .mastery b{font:700 16px "Saira Condensed",sans-serif;color:#e8c766}
 .loadout .mastery i{display:block;height:5px;background:#ffffff1c;margin:2px 0}.loadout .mastery em{display:block;height:100%;background:#5fb4e8}
@@ -109,3 +111,11 @@ body #menu .loadout .slots button{flex:0 0 150px;display:flex;flex-direction:col
 }
 /* petits téléphones : une dizaine de lignes plus serrées pour garder la description visible */
 @media (orientation:landscape) and (max-height:380px){.loadout{row-gap:3px}.loadout .stat{font-size:10px;line-height:11.5px}.loadout .mastery{font-size:9px}.loadout .mastery b{font-size:12px}body #menu .loadout .equip{min-height:26px}body #menu .loadout .tabs button{min-height:28px}body #menu .loadout .slots button{min-height:36px}}
+/* goupille : n'apparaît qu'avec une grenade en main, près du joystick */
+#touch>div#pin{left:calc(170px + var(--sl,0px) + env(safe-area-inset-left));bottom:64px;width:64px;height:64px;display:none;border-color:var(--hl);grid-template-rows:auto auto;align-content:center}
+#touch>div#pin small{font:700 9px Barlow,sans-serif;letter-spacing:.5px;color:var(--tx);margin-top:-2px}
+#touch>div#pin>svg{width:44%;height:auto;margin:0 auto}
+body.nade-held #touch>div#pin{display:grid;animation:pinpulse 1s ease-in-out infinite}
+body.nade-armed #touch>div#nade{background:#8f241ecc;border-color:var(--hl);width:70px;height:70px}
+@keyframes pinpulse{50%{box-shadow:0 0 14px 3px #ffc41488}}
+body.emoting #touch>div#pin,body.cine #touch>div#pin{display:none!important}

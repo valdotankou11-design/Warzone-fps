@@ -31,6 +31,8 @@ export function createThirdPerson() {
     reset: rest,
     hide() { g.visible = false; },
     shoot() { kick = .09; },
+    // grenade en main : 0 tenue devant, .45 armée derrière la tête, puis lancer jusqu'à 1 ; < 0 : aucune
+    grenade(p: number) { body.throwing(p); },
     // à appeler à chaque image où la vue extérieure est active
     update(dt: number, p: Player, eye: THREE.PerspectiveCamera, show?: Show) {
       const yaw = eye.rotation.y, pitch = eye.rotation.x;
@@ -38,7 +40,7 @@ export function createThirdPerson() {
       kick = Math.max(0, kick - dt);
       if (p.alive && show) {
         body.emote(show.id, show.t); flash.visible = false;
-        const from = new THREE.Vector3(p.x, p.y + 1.08, p.z), rot = new THREE.Euler(show.pitch, yaw + show.yaw, 0, 'YXZ');
+        const from = new THREE.Vector3(p.x, p.y + 1.2, p.z), rot = new THREE.Euler(show.pitch, yaw + show.yaw, 0, 'YXZ');
         const want = new THREE.Vector3(0, 0, 3.1).applyEuler(rot).add(from); want.y = Math.max(.25, want.y);
         const free = reach(from, want), full = from.distanceTo(want), k = Math.min(1, show.t / .3);
         cam.position.lerpVectors(from, want, (full ? free / full : 0) * (.45 + .55 * k * k * (3 - 2 * k))); cam.rotation.copy(rot);

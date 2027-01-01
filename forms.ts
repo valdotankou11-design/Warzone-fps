@@ -137,3 +137,31 @@ export function cloth() {
   }
   g.computeVertexNormals(); return g.rotateX(Math.PI / 2);
 }
+// plaque galbée (taille unité) : elle épouse l'arrondi du buste ; « back » courbe la plaque dorsale dans l'autre sens
+export function curved(back = false) {
+  const g = new THREE.BoxGeometry(1, 1, 1, 10, 1, 1), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), edge = x * x; p.setZ(i, p.getZ(i) + (back ? 1 : -1) * edge * 2.2); if (p.getY(i) > 0 && Math.abs(x) > .42) p.setY(i, .34); }
+  g.computeVertexNormals(); return g.toNonIndexed();
+}
+// calotte de casque ou de coiffe (rayons 1) : découpée haut devant pour dégager les yeux, plus bas sur les côtés et la nuque
+export function dome() {
+  const A = 36, H = 9, pos: number[] = [], idx: number[] = [];
+  // hauteur du bord selon la direction : front, côtés (oreilles), nuque
+  const rim = (a: number) => { const front = Math.max(0, Math.cos(a)), back = Math.max(0, -Math.cos(a)); return -.5 + .22 * front * front - .2 * back * back; };
+  for (const inner of [false, true]) {
+    const base = pos.length / 3, r = inner ? .92 : 1;
+    for (let j = 0; j <= H; j++) for (let i = 0; i < A; i++) {
+      const a = i / A * Math.PI * 2, low = Math.asin(rim(a)), e = low + (Math.PI / 2 - low) * j / H;
+      pos.push(Math.sin(a) * Math.cos(e) * r, Math.sin(e) * r, Math.cos(a) * Math.cos(e) * r);
+    }
+    for (let j = 0; j < H; j++) for (let i = 0; i < A; i++) {
+      const a = base + j * A + i, b = base + j * A + (i + 1) % A, c = a + A, d = b + A;
+      if (inner) idx.push(a, c, b, b, c, d); else idx.push(a, b, c, b, d, c);
+    }
+  }
+  const inner = (H + 1) * A; // chant du bord
+  for (let i = 0; i < A; i++) { const b = (i + 1) % A; idx.push(i, inner + i, b, b, inner + i, inner + b); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const out = g.toNonIndexed(); out.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(out.attributes.position.count * 2), 2)); return out;
+}

@@ -36,9 +36,12 @@ import { mastery } from './mastery';
 import { WeaponStock, Ground } from './weaponstock';
 import { createWeaponProps } from './weaponprops';
 import { createWeaponPick } from './weaponpick';
-import { weapons } from './config';
+import { weapons, EYE, EYE_LOW, BODY } from './config';
 import { career } from './career';
 import { createNametag } from './nametag';
+import { buildIndex, castIndex, impactKind, Index } from './surfaces';
+import { GrenadeHand, launch, predict, flyStep, beepGap, NADE } from './grenade';
+import { grenadeModel, createArc } from './grenadefx';
 import { labelY } from './enemy';
 import { matchXp, RANKS, rankIndex } from './progression';
 import { Exploits, endingAdds, Adds, Ending } from './exploits';
@@ -62,7 +65,8 @@ import { feed } from './effects';
 import { fx, Kind } from './fx';
 import { sites } from './sites';
 import { MODES } from './modes';
-import { MAP_NAMES } from './maps';
+import { MAP_NAMES, NEWYEAR } from './maps';
+import { NEWYEAR_COLORS } from './newyear';
 import { combatHud, matchBar, confirmHit, confirmKill, shotPulse, resetHud } from './hudfx';
 import { buildLoadout, startWeapon } from './loadout';
 import { createWardrobe } from './wardrobe';
@@ -89,6 +93,8 @@ import { HealthHUD } from './healthhud';
 import { createWheel } from './emotewheel';
 import { getEmote } from './emotes';
 import './screens.css'; // en dernier : complète les styles précédents
+import './glass.css'; // puis le verre dépoli, mêmes couleurs
+import { modeArt } from './modeart';
 const $ = (id: string) => document.getElementById(id) as any;
 const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.shadowMap.enabled = true;
 renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.35 : 1.75)); document.body.prepend(renderer.domElement);
@@ -142,7 +148,15 @@ let mission: MissionSystem | null = null, selected = 'dm', running = '';
 let playMenu: ReturnType<typeof createPlayMenu> | undefined;
 bindDirector(events, field, () => mission);
 const pos = new THREE.Vector3(), ray = new THREE.Raycaster();
-const grenades: { m: THREE.Mesh; v: THREE.Vector3; t: number }[] = [];
+const grenades: { m: THREE.Object3D; v: THREE.Vector3; t: number; by?: Enemy; beep?: number }[] = [];
+// grenade d'un soldat : trajectoire en cloche calculée vers le point visé
+Enemy.onThrow = (by, to) => {
+  if (over || online.active) return;
+  const from = new THREE.Vector3(by.x, 1.9, by.z), d = Math.hypot(to.x - by.x, to.z - by.z), T = Math.min(1.7, Math.max(.8, d / 14));
+  const m = shape(G.ball, 0x38502a, from.x, from.y, from.z, .1, .13, .1, scene);
+  grenades.push({ m, t: Math.max(2.2, T + .7), by, v: new THREE.Vector3((to.x - by.x) / T, -from.y / T + 7.5 * T, (to.z - by.z) / T) });
+  sound(520, .05);
+};
 let nades = 2, time = 0, vy = 0, y = 0, over = false, started = false, ending = 0, fall = 0;
 const health = new Health(PLAYER.maxHealth), armor = new Armor(PLAYER.maxArmor, PLAYER.startArmor);
 const state = new PlayerStateManager(), respawner = new RespawnManager(state, PLAYER, spawn), death = new DeathSystem(state, respawner, PLAYER.maxDeaths);
@@ -192,7 +206,7 @@ function place(p: Spot) {
   health.reset(); kits.reset(); armor.reset(rewards.has('armor') ? armor.max : armor.start + gear.armorStart);
   guns.start = startWeapon(); guns.bonus = gear.reserve; guns.extra = gear.slots; guns.reset(); resetHud(); nades = (rewards.has('grenade') ? 3 : 2) + gear.nades; clearInput(); feedback.reset(); view.reset(); tps.reset();
   cam.rotation.set(0, Math.atan2(p.x, p.z), 0); // regard vers le centre de la carte
-  cam.position.set(p.x, 1.65, p.z); cam.fov = 75; cam.updateProjectionMatrix();
+  cam.position.set(p.x, EYE, p.z); cam.fov = 75; cam.updateProjectionMatrix();
 }
 function spawn() {
   if (campaign.active) { const c = campaign.respawnPoint(); place(c); cam.rotation.y = c.yaw; for (const e of field.active) e.forget(); return; }
@@ -206,7 +220,7 @@ let reading = false, resumeStory = false;
 const campaign = createCampaign({
   get field() { return field; }, events,
   player: () => ({ x: pos.x, z: pos.z, yaw: cam.rotation.y, alive: state.canAct }),
-  place(x, z, yaw) { pos.set(x, 0, z); y = vy = 0; cam.position.set(x, 1.65, z); cam.rotation.set(0, yaw, 0); },
+  place(x, z, yaw) { pos.set(x, 0, z); y = vy = 0; cam.position.set(x, EYE, z); cam.rotation.set(0, yaw, 0); },
   modal(on) {
     reading = on; clearInput(); document.body.classList.toggle('reading', on);
     if (touch) return;
@@ -303,7 +317,7 @@ function reset() {
   // chaque partie repart sans souvenirs
   gameId = `solo-${Date.now()}`; time = ending = 0; over = false; started = true; deathSpot = undefined; running = selected; mission = null;
   state.reset(); respawner.reset(); death.reset(); healing.reset(); supplies.reset(); score.newMission(); objectiveHud.clear();
-  for (const g of grenades) g.m.removeFromParent(); grenades.length = 0; fx.clear();
+  for (const g of grenades) g.m.removeFromParent(); grenades.length = 0; fx.clear(); hand.reset(); arc.hide(); document.body.classList.remove('nade-held', 'nade-armed');
   const story = !arena.cfg && selected === CAMPAIGN_ID;
   const m = arena.cfg || story ? undefined : missions.get(selected);
   arena.stop(); campaign.stop();
@@ -432,7 +446,7 @@ function abandon() {
   if (online.active) online.leave();
   career.save();
   arena.stop(); campaign.stop(); arena.cfg = null; sites.show(''); mission = null; started = over = false; running = ''; objectiveHud.clear(); closeBoard();
-  for (const g of grenades) g.m.removeFromParent(); grenades.length = 0;
+  for (const g of grenades) g.m.removeFromParent(); grenades.length = 0; hand.reset(); arc.hide();
   document.body.classList.remove('pause-sub', 'dead'); openPage(''); $('msg').textContent = 'Partie abandonnée'; showMenu();
 }
 function showMenu() {
@@ -480,17 +494,16 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape') closeBoard();
 });
 addEventListener('keyup', e => { if (e.code === 'Tab' && input.playing) closeBoard(); });
-// matière touchée : couleur de l'éclat et son
-function surface(m: any, py: number): [number, number] {
-  if (py < .05) return [0xc9ad74, 90];
-  const c = m.material?.color?.getHex();
-  if ([0x9b6b32, 0x6d5138, 0x8a6a48].includes(c)) return [0x8a5a2a, 180];
-  if ([0, 0x2f62a8, 0x9a4034, 0x3f7a55, 0x56633a, 0x66704a, 0x55643a].includes(c)) return [0xffd35a, 900];
-  return [0xbbbbbb, 300];
+// décor réel rangé pour les tirs, construit au premier tir de chaque carte
+const indexed = new Map<number, Index>();
+function scenerySurface(): Index {
+  let s = indexed.get(maps.current);
+  if (!s) indexed.set(maps.current, s = buildIndex(scene, o => o === cam || !!o.userData.dynamic));
+  return s;
 }
-let stepDust = 0;
+let stepDust = 0, nextRocket = 0;
 function fire() {
-  if (emoting || wheel.open) return;
+  if (emoting || wheel.open || hand.holding) return;
   if (!state.canAct || over || arena.match?.state === 'COUNTDOWN') return; const shot = guns.fire(), g = guns.w;
   if (shot === 'empty') { if (!reload()) { sound(1200, .03, 'volgun'); guns.cool = .3; } return; }
   if (shot !== 'shot') return;
@@ -503,19 +516,22 @@ function fire() {
     const x = (Math.random() - .5) * s * 2, y = (Math.random() - .5) * s * 2;
     if (third) { ray.set(cam.position, spreadDir(base, x, y)); ray.near = 0; } else ray.setFromCamera(new THREE.Vector2(x, y), cam);
     ray.far = g.range;
-    const h = ray.intersectObjects(targets, true)[0]; if (!h) continue;
-    const e = h.object.userData.enemy as Enemy | undefined;
-    if (e && !e.dead) { struck = true; confirmHit(h.point.y > 1.5); damage(e, power, 'bullet', h.point, h.point.y > 1.5 ? g.head : h.point.y < .8 ? .7 : 1); }
-    const t = h.object.userData.target as Installation | undefined;
-    if (t?.hostile) { confirmHit(false); applyDamage({ source: { name: 'Vous', weapon: g.name }, target: t, amount: g.dmg, type: 'bullet', point: h.point }); }
-    const [color, tone] = e ? [0xaa1111, 140] : surface(h.object, h.point.y);
-    const nrm = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : ray.ray.direction.clone().negate();
-    let kind: Kind = e ? 'flesh' : tone === 90 ? 'sand' : tone === 180 ? 'wood' : tone === 900 ? 'metal' : 'concrete';
-    const hidden = !!h.object.userData.hidden; // volumes de collision : sacs, troncs, véhicules
-    if (hidden && kind === 'metal') kind = h.object.scale.y <= 1.2 ? 'sand' : h.object.scale.x < .9 ? 'leaf' : 'metal';
-    fx.impact(h.point, nrm, kind, !hidden && !e && !t);
-    if (!i) fx.tracer(third ? tps.muzzle() : cam.localToWorld(new THREE.Vector3(.17, -.13, -1)), h.point);
-    if (!i) setTimeout(() => sound(tone, .05), 40);
+    const h = ray.intersectObjects(targets, true)[0];
+    const e = h?.object.userData.enemy as Enemy | undefined, t = h?.object.userData.target as Installation | undefined;
+    if (h && e && !e.dead) { struck = true; const up = h.point.y - e.g.position.y, head = up > BODY.head * e.g.scale.y; confirmHit(head); damage(e, power, 'bullet', h.point, head ? g.head : up < BODY.legs ? .7 : 1); }
+    if (h && t?.hostile) { confirmHit(false); applyDamage({ source: { name: 'Vous', weapon: g.name }, target: t, amount: g.dmg, type: 'bullet', point: h.point }); }
+    // l'effet se produit sur ce qu'on voit : le décor affiché prime sur le volume de collision qui l'entoure
+    let at = h?.point, kind: Kind = 'flesh', normal = ray.ray.direction.clone().negate(), mark = false;
+    if (!e) {
+      const v = castIndex(scenerySurface(), ray.ray.origin, ray.ray.direction, h ? h.distance + .7 : ray.far);
+      if (v && !t) { at = v.point; normal = v.normal; kind = impactKind(v.kind, maps.current, v.point.y, v.normal.y); mark = true; }
+      else if (h) { if (h.face) normal = h.face.normal.clone().transformDirection(h.object.matrixWorld); kind = t ? 'metal' : impactKind(1, maps.current, h.point.y, normal.y); mark = !t && !h.object.userData.hidden; }
+      else continue;
+    }
+    if (!at) continue;
+    fx.impact(at, normal, kind, mark);
+    if (!i) fx.tracer(third ? tps.muzzle() : cam.localToWorld(new THREE.Vector3(.17, -.13, -1)), at);
+    if (!i) audio.impact(kind, at.distanceTo(cam.position));
   }
   if (!online.active) mastery.shot(g.name, struck);
   if (online.active) { ray.set(cam.position, base); ray.far = g.range; online.fire(Math.atan2(-base.x, -base.z), Math.asin(base.y), ray.intersectObjects(solids, false)[0]?.distance ?? g.range, g.name); }
@@ -525,13 +541,14 @@ function fire() {
 function stopHeal() { if (!kits.cancel()) return; if (online.active) online.med(false); feed('Soins interrompus'); }
 function useKit() {
   if (!state.canAct || over || emoting) return;
+  if (hand.phase === 'armed' || hand.phase === 'throwing') return; hand.stow();
   if (kits.healing) return stopHeal();
   if (!kits.n) return void feed('Aucune trousse de soins');
   if (health.hp >= health.max) return void feed('Aucune blessure à soigner');
   if (online.active) return online.med(true);
   guns.reloading = 0; kits.start(health.hp, health.max); audio.play('equip');
 }
-function swap(n?: number) { if (!state.canAct || emoting) return; const before = guns.i; n === undefined ? guns.cycle() : guns.select(n); if (guns.i !== before) stopHeal(); }
+function swap(n?: number) { if (!state.canAct || emoting) return; if (hand.phase === 'armed' || hand.phase === 'throwing') return void feed('Grenade dégoupillée : lancez-la'); hand.stow(); const before = guns.i; n === undefined ? guns.cycle() : guns.select(n); if (guns.i !== before) stopHeal(); }
 // partage : la quantité est bornée par ce que je possède et ce que l'autre peut porter
 const donor: Donor = { get kits() { return kits.n - (kits.healing ? 1 : 0); }, get canShare() { return state.canAct && (online.active ? online.teamPlay : arena.teamPlay); }, rounds: w => guns.shareable(weapons[w].ammo) };
 function give(id: string, kind: GiveKind, n: number) {
@@ -557,6 +574,7 @@ function playEmote(id: string) {
   if (!e || !wardrobe.canEmote(id) || !input.playing || !state.canAct || over || reading || campaign.busy || performance.now() < emoteReady) return;
   if (online.active && online.frozen) return; // avant le départ, le serveur ignore les actions : les autres ne verraient rien
   if (vy) return void feed('Émote impossible en plein saut');
+  if (hand.holding) return void feed('Émote impossible avec une grenade en main');
   if (kits.healing) return void feed('Émote impossible pendant un soin');
   if (guns.reloading > 0) return void feed('Émote impossible pendant un rechargement');
   if (!emoting) { orbit.yaw = Math.PI - .5; orbit.pitch = -.14; } // d'abord de face ; en changeant d'émote la caméra reste en place
@@ -572,11 +590,57 @@ function stopEmote() {
   if (online.active) online.emote('');
 }
 addEventListener('keydown', e => { if (!input.playing || e.repeat) return; if (e.code === 'KeyT') squadUI.toggle(); if (e.code === 'KeyB') squadUI.key('med', e.shiftKey); if (e.code === 'KeyN') squadUI.key('ammo', e.shiftKey); });
-function reload() { if (!state.canAct || emoting) return false; const ok = guns.reload(); if (ok) stopHeal(); if (ok) if (ok) sound(120, .3, 'volgun'); return ok; }
+function reload() { if (!state.canAct || emoting || hand.holding) return false; const ok = guns.reload(); if (ok) stopHeal(); if (ok) if (ok) sound(120, .3, 'volgun'); return ok; }
+// ───── Grenade en main ─────
+const hand = new GrenadeHand(), arc = createArc(scene);
+let nadeKey = false, mouseCharge = false;
+const blockedAt = (p: { x: number; y: number; z: number }) => boxes.some(b => b.containsPoint(probe.set(p.x, p.y, p.z))), probe = new THREE.Vector3();
+const aimDir = () => third ? tps.aim(cam.position, [...solids], 40) : cam.getWorldDirection(new THREE.Vector3());
+// la grenade part de la main droite (et non du milieu de la vue), sauf si un mur la touche
+const release = () => {
+  const a = cam.rotation.y, p = { x: pos.x + Math.cos(a) * .32 - Math.sin(a) * .25, y: (third ? y + 1.75 : cam.position.y) - .08, z: pos.z - Math.sin(a) * .32 - Math.cos(a) * .25 };
+  return blockedAt(p) ? { x: pos.x, y: p.y, z: pos.z } : p;
+};
+// bouton grenade (ou G) : équiper, puis — goupille en place — ranger ; goupille tirée : maintenir pour viser, relâcher pour lancer
+function nadeButton(down: boolean) {
+  if (down) {
+    if (!state.canAct || online.active || emoting || over) return;
+    if (hand.phase === 'none') {
+      if (!nades) return void feed('Plus de grenades');
+      stopHeal(); guns.reloading = 0; input.aiming = false; hand.equip(); audio.play('equip');
+    } else if (hand.phase === 'held') { hand.stow(); audio.play('equip'); }
+    else { nadeKey = true; hand.press(); }
+  } else if (nadeKey) { nadeKey = false; throwNade(); }
+}
+function pinNade() { if (state.canAct && !over && hand.pin()) { nades--; respawner.protection = 0; audio.pin(); memory.grenade(); } }
+// la grenade quitte la main : vol, rebonds et explosion à la fin de la mèche
+function dropNade(from: { x: number; y: number; z: number }, v: { x: number; y: number; z: number }, fuse: number) {
+  const m = grenadeModel(); m.pin.visible = false; m.scale.setScalar(2); m.position.set(from.x, from.y, from.z); scene.add(m); m.userData.dynamic = true;
+  grenades.push({ m, t: fuse, v: new THREE.Vector3(v.x, v.y, v.z), beep: 0 });
+}
 function throwNade() {
-  if (!nades || !state.canAct || online.active || emoting) return; nades--; stopHeal(); respawner.protection = 0; const m = shape(G.ball, 0x38502a, pos.x, cam.position.y, pos.z, .1, .13, .1, scene);
-  memory.grenade();
-  grenades.push({ m, t: 2, v: (third ? tps.aim(cam.position, [...solids], 40) : cam.getWorldDirection(new THREE.Vector3())).multiplyScalar(16).add(new THREE.Vector3(0, 4, 0)) });
+  const fuse = hand.fuse, power = hand.release(); arc.hide(); if (power === null) return;
+  dropNade(release(), launch(aimDir(), power), fuse); sound(160, .12);
+}
+function tickNade(dt: number) {
+  if (hand.holding && !state.canAct) { // abattu la grenade en main : elle tombe aux pieds
+    if (hand.phase === 'armed') dropNade({ x: pos.x, y: 1, z: pos.z }, { x: 0, y: 0, z: 0 }, hand.fuse);
+    hand.reset();
+  }
+  // tir maintenu (clic ou bouton de tir) : même geste que le bouton grenade
+  if (hand.phase === 'armed' && input.firing && !hand.charging) { hand.press(); mouseCharge = hand.charging; }
+  else if (mouseCharge && !input.firing) { mouseCharge = false; throwNade(); }
+  const ev = hand.tick(dt);
+  if (ev.beep !== undefined) audio.fuse(ev.beep);
+  if (ev.boom) { nadeKey = mouseCharge = false; dropNade({ x: pos.x, y: 1.3, z: pos.z }, { x: 0, y: 0, z: 0 }, 0); }
+  if (hand.phase === 'armed' && hand.charging) arc.show(predict(release(), launch(aimDir(), hand.power), hand.fuse, blockedAt)); else arc.hide();
+  document.body.classList.toggle('nade-held', hand.phase === 'held'); document.body.classList.toggle('nade-armed', hand.phase === 'armed');
+}
+const nadeView = () => hand.holding ? { since: hand.since, armed: hand.phase !== 'held', power: hand.phase === 'throwing' ? 1 : hand.power, swing: hand.phase === 'throwing' ? Math.max(.001, hand.swing / NADE.swing) : 0 } : undefined;
+function nadeHint() {
+  if (hand.phase === 'held') return touch ? 'Tirez la goupille · grenade : ranger' : 'F : tirer la goupille · G : ranger';
+  if (hand.phase === 'armed') return touch ? 'Maintenez la grenade pour viser, relâchez pour lancer' : 'Maintenez clic ou G pour viser, relâchez pour lancer';
+  return '';
 }
 // ce que le joueur peut recevoir du ravitaillement
 const owner: Owner = {
@@ -654,7 +718,7 @@ function enter() {
 }
 document.addEventListener('pointerlockchange', () => { if (!reading) setPlaying(!!document.pointerLockElement); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && input.playing) setPlaying(false); });
-bindControls(renderer.domElement, { look, fire, reload, nade: throwNade, interact, view: toggleView, med: useKit, next: () => swap(), wheel: openWheel, select: n => state.canAct && !emoting && (weaponPick.item ? weaponPick.pick(n) : swap(n)), pause: () => setPlaying(false) });
+bindControls(renderer.domElement, { look, fire, reload, nade: nadeButton, pin: pinNade, interact, view: toggleView, med: useKit, next: () => swap(), wheel: openWheel, select: n => state.canAct && !emoting && (weaponPick.item ? weaponPick.pick(n) : swap(n)), pause: () => setPlaying(false) });
 // réapparition au clavier (la souris est capturée pendant la partie)
 addEventListener('keydown', e => { if (input.playing && !e.repeat && !death.final && !online.active && (e.code === 'Enter' || e.code === 'Space') && respawner.request()) e.preventDefault(); });
 
@@ -685,7 +749,7 @@ function hud(dt: number) {
   combatHud(dt, {
     weapon: i, ammo: guns.ammo[i], res: guns.res[i], reload: Math.max(0, guns.reloading), nades, meds: kits.n, healing: kits.healing, spread: guns.w.spread * (input.aiming ? .3 : 1), aiming: input.aiming,
     scoped: input.aiming && guns.w.cat === 'sniper' && guns.reloading <= 0, hp: health.hp, maxHp: health.max, alive: state.canAct, grenade,
-    canReload: guns.reloading <= 0 && guns.res[i] > 0 && guns.ammo[i] < guns.w.mag, canNade: nades > 0 && !online.active, width: renderer.domElement.clientWidth, height: renderer.domElement.clientHeight,
+    canReload: guns.reloading <= 0 && guns.res[i] > 0 && guns.ammo[i] < guns.w.mag, canNade: (nades > 0 || hand.holding) && !online.active, width: renderer.domElement.clientWidth, height: renderer.domElement.clientHeight,
   });
   const kit = state.canAct ? healing.near(pos.x, pos.z) : undefined, full = kits.n >= MED.max, item = state.canAct ? supplies.near(pos.x, pos.z) : undefined;
   const prompt = campaign.active ? campaign.prompt() : null, loot = state.canAct && !online.active && !weaponPick.item ? stock.near(pos.x, y, pos.z) : undefined;
@@ -694,6 +758,7 @@ function hud(dt: number) {
   const key = useKey;
   $('hint').textContent = prompt ? `${prompt} : ${useKey}` : loot ? `${weapons[loot.id].name}${guns.carried.includes(loot.id) ? ' (munitions)' : guns.full ? ' (remplacer)' : ''} : ${useKey}` : kit && !full ? `Récupérer la trousse médicale : ${key}` : item ? `${item.kind === 'station' ? 'Se ravitailler' : LABELS[item.kind]} : ${key}` : kit ? `Sac médical plein (${MED.max})` : !guns.ammo[i] && !guns.res[i] ? 'Munitions épuisées' : '';
   if (!touch && !$('hint').textContent && kits.n && !kits.healing && health.hp < health.max * .6) $('hint').textContent = 'Se soigner : touche H';
+  if (nadeHint()) $('hint').textContent = nadeHint();
   if (emoting) $('hint').textContent = touch ? 'Glissez pour tourner la caméra · bougez pour arrêter' : 'Souris : caméra · déplacez-vous pour arrêter · X : autre émote';
   squadUI.update(online.active ? online.mates(pos.x, pos.z) : arena.mates(), donor, kits.healing ? Math.max(.02, kits.progress) : 0, state.canAct);
   document.body.classList.toggle('aim', input.aiming); $('run').classList.toggle('active', input.sprint);
@@ -734,8 +799,8 @@ function update(dt: number) {
     if (free(pos.x, pos.z + dz, y)) pos.z += dz;
     fought += dt;
     let ground = 0;
-    for (const b of boxes) if (pos.x > b.min.x - .3 && pos.x < b.max.x + .3 && pos.z > b.min.z - .3 && pos.z < b.max.z + .3 && b.max.y <= y + .36) ground = Math.max(ground, b.max.y);
-    if (k.Space && y <= ground + .01) vy = 7;
+    for (const b of boxes) if (pos.x > b.min.x - .3 && pos.x < b.max.x + .3 && pos.z > b.min.z - .3 && pos.z < b.max.z + .3 && b.max.y <= y + .4) ground = Math.max(ground, b.max.y);
+    if (k.Space && y <= ground + .01) vy = 7.4;
     vy -= 20 * dt; y += vy * dt; if (y < ground) { y = ground; vy = 0; }
     if (moving && y === ground && (stride += dt * (sprint ? 3.1 : crouch ? 1.6 : 2.3)) >= 1) { stride = 0; audio.footstep(y > .5 ? 'wood' : GROUND[maps.current], crouch ? .35 : sprint ? 1.2 : .8); }
     if (input.firing && guns.w.auto) fire();
@@ -743,12 +808,13 @@ function update(dt: number) {
     for (const h of hazards) if (!online.active && maps.current === 0 && (h.cool -= dt) <= 0 && y < 1 && Math.hypot(h.x - pos.x, h.z - pos.z) < h.radius) { h.cool = h.every; hurt({ name: h.name }, h.damage, 'environment', { x: h.x, y: 0, z: h.z }); }
   } else if (!alive) { fall = Math.min(1, fall + dt * 1.8); y = Math.max(0, y - dt * 6); }
   // mort : la caméra s'affaisse et bascule en douceur
-  const eyes = alive ? (crouch ? 1.05 : 1.65) : 1.65 - 1.35 * fall * fall;
+  const eyes = alive ? (crouch ? EYE_LOW : EYE) : EYE - 1.45 * fall * fall;
   cam.position.set(pos.x, y + eyes, pos.z); audio.listener(pos.x, y + eyes, pos.z, cam.rotation.y); feedback.update(dt, pos.x, pos.z, cam.rotation.y);
   cam.rotation.z = alive ? feedback.roll : .5 * fall * fall;
   cam.fov += ((input.aiming ? guns.w.fov : sprint ? 82 : 75) - cam.fov) * Math.min(1, dt * 12); cam.updateProjectionMatrix();
   if (touch && alive && (input.firing || input.aiming)) assist(dt);
   view.update(dt, {
+    nade: nadeView(),
     weapon: guns.i, aiming: input.aiming, speed: moving ? (sprint ? 8 : 5) : .4, sprint: !!sprint, swap: guns.switching / .35, need: Math.min(guns.w.mag - guns.ammo[guns.i], guns.res[guns.i]),
     reload: guns.reloading > 0 ? 1 - guns.reloading / guns.w.rel : -1, heal: kits.healing ? kits.progress : -1,
   });
@@ -759,6 +825,7 @@ function update(dt: number) {
   if (third) {
     const pace = moving ? (crouch ? 2.5 : sprint ? 8 : 5) / Math.max(1, Math.hypot(f, r)) : 0;
     tps.update(dt, { x: pos.x, y, z: pos.z, alive, crouch: !!crouch, aiming: input.aiming, fwd: f * pace, side: -r * pace, reload: kits.healing ? kits.progress * 3 % 1 : guns.reloading > 0 ? 1 - guns.reloading / guns.w.rel : -1, weapon: guns.i }, cam, emoting ? { id: emoting.id, t: emoting.t, yaw: orbit.yaw, pitch: orbit.pitch } : undefined);
+    tps.grenade(!hand.holding ? -1 : hand.phase === 'throwing' ? .45 + .55 * hand.swing / NADE.swing : .45 * hand.power);
   } else tps.hide();
   if (third && state.canAct) { myTag.set(career.tag, (online.active && online.myName) || playerName()); myTag.place(pos.x, y + 2.05, pos.z, tps.cam.position, 30, .8); } else myTag.hide();
   stock.tick(dt);
@@ -769,10 +836,15 @@ function update(dt: number) {
   fx.update(dt, third ? tps.cam : cam, renderer.domElement.height, health.hp);
   cam.updateMatrixWorld();
   memory.tick(dt);
+  tickNade(dt);
+  if (maps.current === NEWYEAR && (nextRocket -= dt) <= 0) { // le ciel du réveillon
+    nextRocket = .45 + Math.random() * 1.1; const a = Math.random() * Math.PI * 2, d = 45 + Math.random() * 25;
+    fx.firework(new THREE.Vector3(pos.x * .3 + Math.cos(a) * d, 20 + Math.random() * 18, pos.z * .3 + Math.sin(a) * d), NEWYEAR_COLORS[Math.floor(Math.random() * NEWYEAR_COLORS.length)]); audio.firework();
+  }
   if (online.active) online.update(dt, { x: pos.x, y, z: pos.z, yaw: cam.rotation.y, pitch: cam.rotation.x, move: local.move, combat: local.combat, weapon: guns.w.name, spare: guns.res.slice(0, BASE_WEAPONS) }, third ? tps.cam.position : cam.position);
-  else if (arena.match) { arena.update(dt, () => audio.shot(0, 25)); if (arena.match.state === 'FINISHED') return end(''); }
-  else for (const e of enemies) e.update(dt, cam.position, state.canAct, d => { audio.shot(0, Math.hypot(e.x - pos.x, e.z - pos.z)); fought = 0;
-      const from = new THREE.Vector3(e.x, 1.35, e.z), to = cam.position.clone(); if (!d) { to.x += Math.random() * 3 - 1.5; to.y -= Math.random(); to.z += Math.random() * 3 - 1.5; } fx.tracer(from, to);
+  else if (arena.match) { arena.update(dt, e => audio.shot(e.weapon, Math.hypot(e.x - pos.x, e.z - pos.z))); if (arena.match.state === 'FINISHED') return end(''); }
+  else for (const e of enemies) e.update(dt, cam.position, state.canAct, d => { audio.shot(e.weapon, Math.hypot(e.x - pos.x, e.z - pos.z)); fought = 0;
+      const from = new THREE.Vector3(e.x, 1.5, e.z), to = cam.position.clone(); if (!d) { to.x += Math.random() * 3 - 1.5; to.y -= Math.random(); to.z += Math.random() * 3 - 1.5; } fx.tracer(from, to);
       if (d) hurt({ name: e.name }, d, 'bullet', { x: e.x, y: 1.3, z: e.z }); });
   for (const e of field.active) e.lod(cam.position);
   labelBots((third ? tps.cam : cam).position, !online.active);
@@ -780,20 +852,26 @@ function update(dt: number) {
   sites.update(time, arena.match?.cfg.mode === 'dom' ? arena.match.zones : undefined, mission?.mission.id === 'ironshield' ? mission.index : undefined);
   for (const e of field.active) if (!e.dead && e.spotted()) events.emit('enemy-detected', { x: e.x, z: e.z });
   for (let i = grenades.length - 1; i >= 0; i--) {
-    const n = grenades[i]; n.v.y -= 15 * dt;
-    const next = n.m.position.clone().addScaledVector(n.v, dt);
-    if (next.y < .1 || boxes.some(b => b.containsPoint(next))) n.v.multiplyScalar(-.35); else n.m.position.copy(next);
+    const n = grenades[i]; flyStep(n.m.position, n.v, dt, blockedAt);
+    // la mèche continue de biper en vol, moins fort avec la distance
+    if (n.beep !== undefined && (n.beep -= dt) <= 0 && n.t > 0) { n.beep = beepGap(n.t); if (n.m.position.distanceTo(cam.position) < 30) audio.fuse(1 - n.t / NADE.fuse); }
     n.m.rotation.x += dt * 9; if (n.v.lengthSq() > 4) fx.trail(n.m.position);
     if (n.t < 1.5 && !n.m.userData.seen) { n.m.userData.seen = true; grenadeAt(n.m.position.x, n.m.position.z); } // les soldats proches la voient et s'écartent
     if ((n.t -= dt) > 0) continue;
     const at = n.m.position;
     fx.explosion(at, maps.current === 0 && (Math.abs(at.x) < 4 || Math.abs(at.z) < 3), cam.position);
     for (const e of field.active) if (!e.dead && e.g.position.distanceTo(at) < 6) fx.dust(e.g.position.x, e.g.position.z);
-    exploits.blast(true);
-    for (const e of field.active) if (e.g.position.distanceTo(at) < 6) damage(e, 120, 'grenade', at, 1, 'Grenade');
-    exploits.blast(false);
-    field.blast(at.x, at.z, 200, 'Grenade');
-    if (cam.position.distanceTo(at) < 5) hurt(player, 60, 'grenade', at);
+    if (n.by) { // lancée par un soldat : ses camarades ne risquent rien, les murs protègent le joueur
+      arena.blast(n.by, at, 5.5, 90);
+      const eye = cam.position, d = eye.distanceTo(at);
+      if (d < 5.5 && arena.hitsPlayer(n.by) && lineOfSight(at, eye)) hurt({ name: arena.match ? arena.nameOf(n.by) : n.by.name }, Math.round(70 * (1 - d / 7)), 'grenade', at);
+    } else {
+      exploits.blast(true);
+      for (const e of field.active) if (e.g.position.distanceTo(at) < 6) damage(e, 120, 'grenade', at, 1, 'Grenade');
+      exploits.blast(false);
+      field.blast(at.x, at.z, 200, 'Grenade');
+      if (cam.position.distanceTo(at) < 5) hurt(player, 60, 'grenade', at);
+    }
     sound(90, .6); sound(45, 1); sound(600, .07); noise(n.m.position.x, n.m.position.z, 45); n.m.removeFromParent(); grenades.splice(i, 1);
   }  if (mission && !over) {
     mission.update(dt);
@@ -818,7 +896,7 @@ document.addEventListener('fullscreenchange', interrupted); addEventListener('re
 const stage = menuScene(scene); let hd = -1;
 const wardrobe = createWardrobe(renderer, name => audio.play(name));
 // ambiance selon le lieu, musique selon ce qui se passe
-const AMBIENCE: Ambience[] = ['base', 'desert', 'industry', 'forest', 'desert'], GROUND: Surface[] = ['concrete', 'sand', 'concrete', 'grass', 'sand'];
+const AMBIENCE: Ambience[] = ['base', 'desert', 'industry', 'forest', 'desert', 'base', 'base'], GROUND: Surface[] = ['concrete', 'sand', 'concrete', 'grass', 'snow', 'concrete', 'concrete'];
 let fought = 99, stride = 0, finale: 'victory' | 'defeat' | null = null;
 function soundscape() {
   const wx = !started || over || online.active ? 'none' : atmosphere.kind === 'pluie' ? 'rain' : atmosphere.kind === 'poussiere' ? 'wind' : 'none';
@@ -837,7 +915,7 @@ setTimeout(() => {
   buildLoadout(host, renderer, n => { guns.start = n; if (!started || over) guns.i = n; });
   wardrobe.build('gear', $('page-gear'), [['soldier', 'Soldat'], ['weapons', 'Armes'], ['emotes', 'Émotes']], host);
   wardrobe.build('shop', $('page-shop'), [['items', 'Articles'], ['wallet', 'Portefeuille']]);
-  mapPreview(renderer); playIntro(() => { introOn = false; }); }, 100);
+  mapPreview(renderer); modeArt(renderer); playIntro(() => { introOn = false; }); }, 100);
 let last = performance.now(), shadows = -1, shownUi = '', introOn = true;
 renderer.setAnimationLoop((now: number) => {
   if (introOn) { audio.music('none'); audio.ambience('none'); return; } // menu non dessiné et sons du jeu muets tant que l'intro joue

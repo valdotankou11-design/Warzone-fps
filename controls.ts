@@ -3,7 +3,7 @@ export const touch = matchMedia('(pointer: coarse)').matches;
 export const input = { keys: {} as Record<string, boolean>, jx: 0, jy: 0, firing: false, aiming: false, sprint: false, playing: false };
 const $ = (id: string) => document.getElementById(id)!;
 export function clearInput() { input.firing = input.aiming = input.sprint = false; input.jx = input.jy = 0; input.keys = {}; $('knob').style.transform = ''; }
-type Actions = { look(dx: number, dy: number): void; fire(): void; reload(): void; nade(): void; med(): void; interact(): void; view(): void; next(): void; select(n: number): void; pause(): void; wheel: { readonly open: boolean; readonly selected: number; show(x?: number, y?: number): void; move(x: number, y: number): void; release(cancelled?: boolean): void; confirm(): void; close(): void; choose(i: number): void } };
+type Actions = { look(dx: number, dy: number): void; fire(): void; reload(): void; nade(down: boolean): void; pin(): void; med(): void; interact(): void; view(): void; next(): void; select(n: number): void; pause(): void; wheel: { readonly open: boolean; readonly selected: number; show(x?: number, y?: number): void; move(x: number, y: number): void; release(cancelled?: boolean): void; confirm(): void; close(): void; choose(i: number): void } };
 
 export function bindControls(canvas: HTMLElement, a: Actions) {
   // un identifiant de doigt par élément : multitouch sans conflit
@@ -24,8 +24,10 @@ export function bindControls(canvas: HTMLElement, a: Actions) {
   for (const id of ['fire', 'fire2']) pad($(id), () => { input.firing = true; a.fire(); }, id === 'fire' ? drag : undefined, () => input.firing = false);
   pad($('jump'), () => { input.keys.Space = true; input.keys.KeyC = false; }, undefined, () => input.keys.Space = false);
   const taps: [string, () => void][] = [['aim', () => input.aiming = !input.aiming], ['duck', () => input.keys.KeyC = !input.keys.KeyC], ['run', () => input.sprint = !input.sprint],
-    ['rel', a.reload], ['nade', a.nade], ['med', a.med], ['use', a.interact], ['sw', a.next], ['ammo', a.next], ['pause', a.pause], ['view', a.view]];
+    ['rel', a.reload], ['pin', a.pin], ['med', a.med], ['use', a.interact], ['sw', a.next], ['ammo', a.next], ['pause', a.pause], ['view', a.view]];
   for (const [id, fn] of taps) pad($(id), fn);
+  // grenade : appui pour équiper ou viser (le doigt oriente la vue), relâchement pour lancer
+  pad($('nade'), () => a.nade(true), drag, () => a.nade(false));
   // émotes : toucher ouvre la roue autour du doigt, glisser vise, relâcher joue
   pad($('emo'), e => a.wheel.show(e.clientX, e.clientY), e => a.wheel.move(e.clientX, e.clientY), e => a.wheel.release(e.type === 'pointercancel'));
 
@@ -41,9 +43,9 @@ export function bindControls(canvas: HTMLElement, a: Actions) {
     // roue des émotes : X ouvre ou valide, chiffres 1 à 6 pour choisir directement
     if (e.code === 'KeyX') { if (a.wheel.open) a.wheel.confirm(); else { held = e.timeStamp; a.wheel.show(); } return; }
     if (a.wheel.open && e.code.startsWith('Digit')) return a.wheel.choose(+e.code.slice(5) - 1);
-    if (e.code === 'KeyR') a.reload(); if (e.code === 'KeyG') a.nade(); if (e.code === 'KeyH') a.med(); if (e.code === 'KeyE') a.interact(); if (e.code === 'KeyV') a.view();
+    if (e.code === 'KeyR') a.reload(); if (e.code === 'KeyG') a.nade(true); if (e.code === 'KeyF') a.pin(); if (e.code === 'KeyH') a.med(); if (e.code === 'KeyE') a.interact(); if (e.code === 'KeyV') a.view();
     const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code); if (n >= 0) a.select(n);
   });
   // X maintenu : relâcher valide le secteur visé ; appui bref : la roue reste ouverte
-  addEventListener('keyup', e => { input.keys[e.code] = false; if (e.code === 'KeyX' && a.wheel.open && a.wheel.selected >= 0 && e.timeStamp - held > 250) a.wheel.confirm(); });
+  addEventListener('keyup', e => { input.keys[e.code] = false; if (e.code === 'KeyG') a.nade(false); if (e.code === 'KeyX' && a.wheel.open && a.wheel.selected >= 0 && e.timeStamp - held > 250) a.wheel.confirm(); });
 }

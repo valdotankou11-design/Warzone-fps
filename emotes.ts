@@ -49,6 +49,10 @@ export const EMOTES: Emote[] = [
     const k = window_(t, .1, 2.8), w = sin(t * 9) * .14;
     return { r: mix(REST.r, [-.5 + w, 1.84, .14], k), er: [-1, -.7, 0], head: [0, 0, .14 * k], up: [0, 0, .05 * k + w * .12 * k], legR: [0, -.07, 0] };
   }),
+  E('clap', 'Applaudissements', 'Gestes de respect', 1, 3.4, 1.5, [900, 900, 900], 'Les deux paumes se rejoignent devant la poitrine.', t => {
+    const k = window_(t, .1, 3.2), gap = .045 + .15 * Math.abs(sin(t * 8.5));
+    return { r: mix(REST.r, [-gap, 1.34, .44], k), l: mix(REST.l, [gap, 1.34, .44], k), er: [-1, -.8, -.1], el: [1, -.8, -.1], head: [.07 * k, 0, 0], up: [.04 * k, 0, 0], legR: [0, 0, 0], legL: [0, 0, 0] };
+  }),
   E('copy', 'Bien reçu', 'Communication non verbale', 2, 2.6, 1.7, [700, 900], 'Deux tapes sur le casque puis le pouce levé.', t => {
     const tap = Math.max(0, sin(t * 11)) * (t < 1.1 ? 1 : 0);
     return { r: path(t, [[0, REST.r], [.35, [-.2, 1.82, .1]], [1.1, [-.2, 1.82, .1]], [1.4, [-.2, 1.36, .52]], [2.2, [-.2, 1.36, .52]], [2.6, REST.r]]).map((v, i) => i === 0 ? v + tap * .06 : v) as V3, er: [-1, -.4, 0], head: [t > 1.3 && t < 2.2 ? sin((t - 1.3) * 12) * .12 : 0, 0, 0] };

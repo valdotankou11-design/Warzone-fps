@@ -10,12 +10,14 @@ import { WEAPON_SPOTS } from './weaponstock';
 import { detailBuilding, ROLES, Role } from './details';
 import { model, pickupTruck } from './vehicles';
 import { lampMaterial } from './surface';
+import { XMAS, NEWYEAR, mapOpen, lockText } from './season';
+import { year, clockTower, djBooth, buffet, balloons, crowdFence, mortar, confetti, skyline } from './newyear';
 
-export const MAP_NAMES = ['Base frontalière', 'Désert', 'Zone industrielle', 'Forêt', 'Veillée de Noël'];
-export const XMAS = 4;
+export const MAP_NAMES = ['Base frontalière', 'Désert', 'Zone industrielle', 'Forêt', 'Veillée de Noël', 'Réveillon 2027'];
+export { XMAS, NEWYEAR, mapOpen, lockText };
 type Map3 = { g: THREE.Group; solids: THREE.Mesh[]; boxes: THREE.Box3[]; bg: any; fog: THREE.Fog };
 // points de jeu à laisser libres : apparitions, soins, ramassages, zones, bases, ravitaillement
-const KEEP = [...SPAWNS, ...MEDKITS, ...PICKUPS, ...WEAPON_SPOTS.slice(1, 5).flat(), ...[[-18, -12], [0, 2], [23, -9], [23, -15], [23, -3], [28, -9], [-18, -5], [-13, -10], [-23, -10], [5, -3], [-5, 7], [5, 7], [-5, -3], [-8, 34], [8, 34], [-4, -36], [12, -36], [0, 34], [4, -36], [-3, 30]].map(([x, z]) => ({ x, z }))];
+const KEEP = [...SPAWNS, ...MEDKITS, ...PICKUPS, ...WEAPON_SPOTS.slice(1, 6).flat(), ...[[-18, -12], [0, 2], [23, -9], [23, -15], [23, -3], [28, -9], [-18, -5], [-13, -10], [-23, -10], [5, -3], [-5, 7], [5, 7], [-5, -3], [-8, 34], [8, 34], [-4, -36], [12, -36], [0, 34], [4, -36], [-3, 30]].map(([x, z]) => ({ x, z }))];
 let seed = 99; const r = (a: number, b: number) => a + (seed = seed * 16807 % 2147483647) / 2147483647 * (b - a);
 let g: THREE.Group, placed: number[][] = [];
 const clear = (x: number, z: number, w: number, d: number, m = 2) => !KEEP.some(p => Math.abs(p.x - x) < w / 2 + m && Math.abs(p.z - z) < d / 2 + m);
@@ -127,10 +129,42 @@ const BUILD: (Spec | null)[] = [null, {
     backdrop(g, bulbs, r);
     bulbs.build(g);
   },
+}, {
+  sky: 0x2a2f55, fog: [45, 165], make() {
+    const bulbs = new Bulbs();
+    ground(0x6a6672, 0x45434e, 0x524c5e);
+    HOMES.forEach(([x, z], i) => {
+      const w = 11, d = i % 2 ? 8 : 10; building(x, z, w, d, 3.6, [0x7a4a68, 0x4a5a86, 0x8a6a4a, 0x4a7a72][i], 0x34303f, ROLES[i]);
+      // guirlandes au bord des toits
+      for (const s of [-1, 1]) { mesh(bulbs.string([x - w / 2, 3.75, z + s * (d / 2 + .25)], [x + w / 2, 3.75, z + s * (d / 2 + .25)], .18, .4), 0, 0, 0, g); mesh(bulbs.string([x + s * (w / 2 + .25), 3.75, z - d / 2], [x + s * (w / 2 + .25), 3.75, z + d / 2], .18, .4), 0, 0, 0, g); }
+    });
+    // les pièces maîtresses : « 2027 » illuminé et l'horloge de minuit
+    if (clear(12, 12, 8, 1.6, .5)) { placed.push([12, 12, 9, 2.4]); block(12, 12, 8.2, 3.6, 1.2); year(12, 12, g, bulbs); }
+    if (clear(-12, -11, 2.4, 2.4, .5)) { placed.push([-12, -11, 3, 3]); block(-12, -11, 2.2, 7, 2.2); clockTower(-12, -11, g, bulbs); }
+    many(4, 3.6, 1.4, (x, z, i) => { block(x, z, 3.5, 1.6, .9); djBooth(x, z, g, bulbs, i); });
+    many(8, 2.8, 1.3, (x, z, i) => { block(x, z, 2.7, 1.1, 1.15); buffet(x, z, g, i); });
+    many(11, 3.8, 1.2, (x, z, i) => { block(x, z, 3.6, 1.1, .5); crowdFence(x, z, g, i); });
+    wrecks(4, [0x2a3a66, 0x8a2f4a, 0x2a2c33, 0xb0a88a], false);
+    many(7, 3, 2, crates);
+    many(6, 2.6, 2.6, (x, z, i) => { block(x, z, 2.2, 1.6, 2.2); mesh([...gift(1.2, 1, -.4, 0, -.3, i + 1), ...gift(.9, .8, .6, 0, .5, i + 2), ...gift(.7, .6, -.3, 1.08, -.2, i + 3)], x, 0, z, g); });
+    many(6, 1.3, .9, (x, z) => { block(x, z, 1.2, .9, .8); mortar(x, z, g); });
+    many(18, .8, .8, (x, z, i) => balloons(x, z, g, i));
+    for (const x of [-5.2, 5.2]) for (const z of [-30, -18, -7, 7, 18, 30]) if (clear(x, z, .4, .4, .4)) { block(x, z, .3, 3.6, .3); lamppost(x, z, g, bulbs); }
+    for (const z of [-30, -18, -7, 7, 18, 30]) mesh(bulbs.string([-5.2, 3.5, z], [5.2, 3.5, z], .8, .4), 0, 0, 0, g);
+    confetti(g, r);
+    skyline(g, bulbs, r);
+    bulbs.build(g);
+  },
 }];
 // sucres d'orge et congères : décor sans collision
 function candy(x: number, z: number, i: number) { if (i % 4 === 0) candyCane(x, z, r(0, 6), g); else snowPile(x, z, r(.5, 1.3), g); }
 
+// les soldats ont grandi : toutes les constructions et leurs collisions sont rehaussées d'autant
+export const TALL = 1.1;
+function raise(group: THREE.Group, list: THREE.Box3[]) {
+  group.scale.y = TALL; group.updateMatrixWorld(true);
+  for (const b of list) { b.min.y *= TALL; b.max.y *= TALL; }
+}
 const made: (Map3 | undefined)[] = [];
 let current = 0;
 export const maps = {
@@ -138,8 +172,9 @@ export const maps = {
   get current() { return current; },
   group(i: number) { return made[i]?.g; },
   // à appeler juste après bake() : mémorise la base d'origine
-  init() { made[0] = { g: baseMap, solids: [...solids], boxes: [...boxes], bg: scene.background, fog: scene.fog as THREE.Fog }; },
-  pick() { if (this.choice >= 0) return this.choice; let i; do i = Math.floor(Math.random() * MAP_NAMES.length); while (i === current); return i; },
+  init() { raise(baseMap, boxes); made[0] = { g: baseMap, solids: [...solids], boxes: [...boxes], bg: scene.background, fog: scene.fog as THREE.Fog }; },
+  // une map de saison fermée ne peut être ni choisie ni tirée au sort
+  pick() { if (this.choice >= 0 && mapOpen(this.choice)) return this.choice; this.choice = -1; let i; do i = Math.floor(Math.random() * MAP_NAMES.length); while (i === current || !mapOpen(i)); return i; },
   // décor supplémentaire (campagne), hors tirage au sort des maps
   register(spec: Spec) { return BUILD.push(spec) - 1; },
   use(i: number) {
@@ -156,6 +191,7 @@ export const maps = {
         o.visible = false;
       }
       for (const [m, list] of lots) { const mesh = new THREE.Mesh(mergeGeometries(list)!, m); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh); }
+      raise(g, boxes.slice(b0));
       next = made[i] = { g, solids: solids.splice(s0), boxes: boxes.splice(b0), bg: new THREE.Color(spec.sky), fog: new THREE.Fog(spec.sky, spec.fog[0], spec.fog[1]) };
     }
     solids.push(...next.solids); boxes.push(...next.boxes); next.g.visible = true; scene.background = next.bg; scene.fog = next.fog; current = i; resetWorld();

@@ -18,7 +18,7 @@ const date = (t: number) => new Date(t).toLocaleDateString('fr-FR', { day: '2-di
 
 export function createWardrobe(renderer: THREE.WebGLRenderer, sfx: (name: 'buy' | 'equip' | 'deny') => void = () => {}) {
   const stage: Stage = createStage();
-  let trial: Outfit = cleanOutfit(bank.wallet.outfit), slot: Slot = 'helmet', picked = bank.wallet.outfit.helmet.id;
+  let trial: Outfit = cleanOutfit(bank.wallet.outfit), slot: Slot = 'body', picked = bank.wallet.outfit.body.id;
   let filter = { cat: 'all', state: 'all', sort: 'price' }, mode: Mode | '' = '', sub: 'soldier' | 'weapons' | 'items' | 'wallet' | 'emotes' = 'soldier';
   const can = (e: Emote) => unlocked(e, career.level, s => career.stat(s));
   const store = (() => { try { return localStorage; } catch { return undefined; } })();
@@ -47,7 +47,7 @@ export function createWardrobe(renderer: THREE.WebGLRenderer, sfx: (name: 'buy' 
   const thumb = (i: Item) => {
     const finish = trial[i.slot].finish, key = i.id + finish;
     let url = thumbs.get(key);
-    if (!url) thumbs.set(key, url = stage.thumbnail(renderer, { ...DEFAULT_OUTFIT, back: { id: 'back.none', finish }, [i.slot]: { id: i.id, finish } }, i.slot));
+    if (!url) thumbs.set(key, url = stage.thumbnail(renderer, { ...DEFAULT_OUTFIT, back: { id: 'back.none', finish }, ...(i.slot === 'body' ? { helmet: { id: 'helmet.none', finish } } : {}), [i.slot]: { id: i.id, finish } }, i.slot));
     return url;
   };
   const dress = () => stage.dress(trial);
@@ -151,7 +151,7 @@ export function createWardrobe(renderer: THREE.WebGLRenderer, sfx: (name: 'buy' 
         b.onclick = () => { slot = s; picked = trial[s].id; stage.view(FOCUS_OF[s], s === 'back' ? Math.PI - .5 : s === 'arms' ? .8 : .35); draw(); list.querySelector('.items')!.scrollTop = 0; };
         nav.append(b);
       }
-      items.append(swatches(), ...itemsOf(slot).map(card));
+      items.append(...(slot === 'body' ? [el('p', 'hint', 'Choisissez le soldat que vous incarnez. Le choix change l’apparence seulement, jamais les règles du combat.')] : [swatches()]), ...itemsOf(slot).map(card));
       const cols = el('div', 'cols'); cols.append(nav, items); list.append(cols, footer()); nav.scrollTop = rail;
     } else {
       const bar = el('div', 'filters');
@@ -243,8 +243,8 @@ export function createWardrobe(renderer: THREE.WebGLRenderer, sfx: (name: 'buy' 
     z.addEventListener('wheel', e => stage.zoom(e.deltaY > 0 ? 1.1 : .9), { passive: true });
     const tools = el('div', 'view-tools');
     const tool = (label: string, act: () => void) => { const b = button(label, act, 'small'); b.onpointerdown = e => e.stopPropagation(); tools.append(b); };
-    tool('Face', () => stage.view(stage.focus, 0)); tool('Dos', () => stage.view(stage.focus, Math.PI));
-    for (const [label, f] of [['Entier', 'full'], ['Tête', 'head'], ['Buste', 'torso'], ['Pieds', 'feet']] as [string, Focus][]) tool(label, () => stage.view(f));
+    tool('Face', () => stage.view(stage.focus, 0)); tool('Profil', () => stage.view(stage.focus, Math.PI / 2)); tool('Dos', () => stage.view(stage.focus, Math.PI));
+    for (const [label, f] of [['Entier', 'full'], ['Tête', 'head'], ['Buste', 'torso'], ['Jambes', 'legs'], ['Pieds', 'feet']] as [string, Focus][]) tool(label, () => stage.view(f));
     tool('+', () => stage.zoom(.85)); tool('−', () => stage.zoom(1.18));
     z.append(tools); return z;
   }

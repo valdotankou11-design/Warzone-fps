@@ -5,6 +5,7 @@ import { weapons } from './config';
 import { merge, limb, solid, Part } from './parts';
 import { paint, shade } from './outfit';
 import { Outfit } from './catalog';
+import { grenadeModel } from './grenadefx';
 
 const PAD = 0x1d201c, BARE = 0xa8754f;
 type Look = { hand: number; finger: number; sleeve: number; watch: boolean };
@@ -51,7 +52,9 @@ const ease = (t: number) => t * t * (3 - 2 * t);
 const span = (p: number, a: number, b: number) => ease(Math.max(0, Math.min(1, (p - a) / (b - a))));
 const S = .78;
 
-export type ViewState = { weapon: number; aiming: boolean; speed: number; sprint: boolean; reload: number; need: number; swap: number; heal: number };
+export type ViewState = { weapon: number; aiming: boolean; speed: number; sprint: boolean; reload: number; need: number; swap: number; heal: number; nade?: NadeView };
+// grenade en main : goupille tirée ?, force en préparation, lancer en cours (0 → 1)
+export type NadeView = { since: number; armed: boolean; power: number; swing: number };
 
 export function createViewmodel(cam: THREE.Camera) {
   const root = new THREE.Group(); cam.add(root);
@@ -66,6 +69,7 @@ export function createViewmodel(cam: THREE.Camera) {
   const shells = Array.from({ length: 6 }, () => { const m = new THREE.Mesh(shellGeo, solid); m.visible = false; root.add(m); return { m, v: new THREE.Vector3(), t: 0 }; });
   const loose = new THREE.Mesh(redGeo, solid); loose.visible = false; root.add(loose);
   const bandage = new THREE.Mesh(merge([['box', 0xe8e8e0, 0, 0, 0, .13, .07, .09], ['box', 0xc92f2f, 0, .037, 0, .075, .004, .022], ['box', 0xc92f2f, 0, .038, 0, .022, .004, .065]]), solid); bandage.visible = false; bandage.scale.setScalar(.72); root.add(bandage);
+  const nade = grenadeModel(); nade.scale.setScalar(.95); nade.visible = false; root.add(nade);
   let kick = 0, bob = 0, sx = 0, sy = 0, jolt = 0, aim = 0, run = 0, clock = 0, since = 9, shown = 0, last = 0, nextShell = 0, pending = false;
   const at = (v: V3, i: number) => new THREE.Vector3(v[0], v[1], v[2]).multiplyScalar(S).add(guns[i].group.position);
   return {
@@ -152,6 +156,23 @@ export function createViewmodel(cam: THREE.Camera) {
         right.rotation.set(.15, .25, 0); left.rotation.set(.15, -.25, wrap * 3);
       }
 
+      // grenade : l'arme disparaît, la main droite la tient, la gauche tire la goupille
+      const n = v.nade; nade.visible = !!n && n.swing < .45;
+      if (n) {
+        gun.group.visible = false; loose.visible = false; bandage.visible = false;
+        const up = span(n.since, 0, n.armed ? .01 : .22), pull = n.armed ? span(n.since, 0, .14) : 0, away = n.armed ? span(n.since, .14, .42) : 0;
+        const wind = ease(n.power), fling = n.swing ? span(n.swing, 0, .45) : 0, after = span(n.swing, .45, 1);
+        const rx = .17 + wind * .08 - fling * .17 + after * .03, ry = -.33 + up * .15 + wind * .1 - fling * .02 - after * .34, rz = -.48 + wind * .07 - fling * .3 + after * .14;
+        nade.position.set(rx + sx + bx, ry + sy + by + breathe, rz); nade.rotation.set(-wind * .4 - fling * .5, -.5, .15);
+        right.position.set(nade.position.x + .012, nade.position.y - .012, nade.position.z + .006); right.rotation.set(.1 - wind * .18 + fling * .3 + after * .2, .15 + wind * .15, -.1 - wind * .2);
+        left.visible = !n.swing && away < 1;
+        // la gauche vient saisir l'anneau puis s'écarte d'un coup sec
+        const reach = n.armed ? 1 : span(n.since, .12, .35);
+        left.position.set(rx - .045 - (1 - reach) * .2 - pull * .06 - away * .2, ry + .072 - (1 - reach) * .12 - away * .2, rz + .02 + away * .08);
+        left.rotation.set(.1, -.4, .5);
+        nade.pin.visible = !n.armed || away < 1; nade.pin.position.set(-pull * .07 - away * .2, -away * .2, away * .08);
+      }
+
       // douilles : à chaque tir, ou à la manœuvre de la culasse
       const delay = i === 3 ? .34 : i === 2 ? .48 : 0;
       if (pending && since >= delay) {
@@ -165,7 +186,7 @@ export function createViewmodel(cam: THREE.Camera) {
       }
       const muzzle = at(spec.muzzle, i);
       flash.position.copy(muzzle); light.position.copy(muzzle);
-      flash.visible = since < .06 && !v.swap; flash.rotation.z = Math.random() * 6; flash.scale.setScalar((k === 1 ? .6 : k === 3 ? 1.25 : .9) * (.8 + Math.random() * .4) * (1 - a * .5));
+      flash.visible = since < .06 && !v.swap && !v.nade; flash.rotation.z = Math.random() * 6; flash.scale.setScalar((k === 1 ? .6 : k === 3 ? 1.25 : .9) * (.8 + Math.random() * .4) * (1 - a * .5));
       light.intensity = flash.visible ? 3 : 0;
     },
     mount() { root.add(right, left); return this; },

@@ -9,14 +9,14 @@ import { getEmote } from './emotes';
 
 export type Focus = 'full' | 'head' | 'torso' | 'legs' | 'feet' | 'arms';
 // hauteur visée et hauteur cadrée (mètres)
-const VIEWS: Record<Focus, [number, number]> = { full: [.99, 2.35], head: [1.66, .85], torso: [1.2, 1.45], arms: [1.2, 1.35], legs: [.58, 1.2], feet: [.24, .72] };
-export const FOCUS_OF: Record<Slot, Focus> = { uniform: 'torso', pants: 'legs', vest: 'torso', helmet: 'head', face: 'head', eyes: 'head', comms: 'head', gloves: 'arms', arms: 'arms', knees: 'legs', boots: 'feet', back: 'torso', belt: 'torso' };
+const VIEWS: Record<Focus, [number, number]> = { full: [1.02, 2.35], head: [1.8, .62], torso: [1.32, 1.3], arms: [1.3, 1.25], legs: [.58, 1.3], feet: [.2, .7] };
+export const FOCUS_OF: Record<Slot, Focus> = { body: 'head', uniform: 'torso', pants: 'legs', vest: 'torso', helmet: 'head', face: 'head', eyes: 'head', comms: 'head', gloves: 'arms', arms: 'arms', knees: 'legs', boots: 'feet', back: 'torso', belt: 'torso' };
 
 export function createStage() {
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x10150f); scene.fog = new THREE.Fog(0x10150f, 6, 16);
-  scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x3a3325, 1)); lit(scene, .45);
+  scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x3a3325, 1.7)); lit(scene, .6);
   const light = (c: number, i: number, x: number, y: number, z: number) => { const l = new THREE.DirectionalLight(c, i); l.position.set(x, y, z); scene.add(l); };
-  light(0xfff0d6, 2.3, 2.5, 3.5, 3); light(0x8fb4ff, 1.3, -3, 2.5, -2); light(0xfff0d6, .9, 2.2, 2, -2.5); light(0xffd9a0, .7, -2, 1, 3);
+  light(0xfff0d6, 2.3, 2.5, 3.5, 3); light(0x8fb4ff, 1.3, -3, 2.5, -2); light(0xfff0d6, .9, 2.2, 2, -2.5); light(0xffd9a0, .7, -2, 1, 3); light(0xffffff, .8, .3, 1.6, 4);
 
   // décor : dalle, mur de hangar, caisses et filet de camouflage
   const set = new THREE.Group(); scene.add(set);
@@ -31,7 +31,7 @@ export function createStage() {
 
   const soldier = buildSoldier(0, 0, {});
   const figure = new THREE.Group(); figure.add(soldier.root); scene.add(figure);
-  soldier.legs[0].rotation.z = -.055; soldier.legs[1].rotation.z = .055;
+  soldier.legs[0].rotation.z = -.04; soldier.legs[1].rotation.z = .04;
 
   const cam = new THREE.PerspectiveCamera(30, 1, .1, 40);
   let focus: Focus = 'full', zoom = 1, yaw = .35, aimY = VIEWS.full[0], height = VIEWS.full[1], current: Outfit = DEFAULT_OUTFIT;

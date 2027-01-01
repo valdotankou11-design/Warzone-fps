@@ -16,7 +16,7 @@ export const LOOKS: Record<Kind, Look> = {
   neige: { cloud: .88, fog: .65, wind: .45, dim: .75, sight: .82 },
 };
 // tirage « Variable », par map : Base frontalière, Désert, Zone industrielle, Forêt
-const POOLS: Kind[][] = [['clair', 'clair', 'couvert', 'pluie', 'brouillard'], ['clair', 'clair', 'poussiere', 'couvert'], ['couvert', 'couvert', 'pluie', 'brouillard', 'clair'], ['clair', 'pluie', 'brouillard', 'neige', 'couvert'], ['neige']];
+const POOLS: Kind[][] = [['clair', 'clair', 'couvert', 'pluie', 'brouillard'], ['clair', 'clair', 'poussiere', 'couvert'], ['couvert', 'couvert', 'pluie', 'brouillard', 'clair'], ['clair', 'pluie', 'brouillard', 'neige', 'couvert'], ['neige'], ['clair']];
 export const pickWeather = (map: number, choice: number, rnd = Math.random): Kind => {
   if (choice > 0) return KINDS[Math.min(KINDS.length, Math.round(choice)) - 1];
   const pool = POOLS[map] ?? POOLS[0]; return pool[Math.min(pool.length - 1, Math.floor(rnd() * pool.length))];

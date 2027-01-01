@@ -181,7 +181,7 @@ export function createSet() {
         }
         const r = n.rig;
         animate(r, n.anim, { fwd: speed, side: 0, crouch: false, ready: false, reload: -1, kick: 0, flinch: 0, scan: false, air: false }, dt);
-        if (n.seated) { r.root.position.y = -.37; for (let i = 0; i < 2; i++) { r.legs[i].rotation.x = -1.52; r.knees[i].rotation.x = 1.5; } r.up.rotation.x = .04; }
+        if (n.seated) { r.root.position.y = -.43; for (let i = 0; i < 2; i++) { r.legs[i].rotation.x = -1.52; r.knees[i].rotation.x = 1.5; } r.up.rotation.x = .04; }
         if (!n.path) {
           r.aim.rotation.x = .85;
           // la tête suit le joueur quand il est tout près

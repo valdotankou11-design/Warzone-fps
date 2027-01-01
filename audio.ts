@@ -5,7 +5,7 @@ import { settings } from './settings';
 
 export type Music = 'menu' | 'intro' | 'briefing' | 'explore' | 'stealth' | 'discovery' | 'combat' | 'tension' | 'victory' | 'defeat' | 'none';
 export type Ambience = 'menu' | 'base' | 'desert' | 'industry' | 'forest' | 'indoor' | 'none';
-export type Surface = 'concrete' | 'sand' | 'grass' | 'wood' | 'metal';
+export type Surface = 'concrete' | 'sand' | 'grass' | 'wood' | 'metal' | 'snow';
 export type Sfx = 'click' | 'buy' | 'equip' | 'deny' | 'objective' | 'level' | 'door' | 'key' | 'granted' | 'paper' | 'pickup' | 'terminal' | 'radio';
 
 // tempo, accords (notes MIDI de la basse + intervalles) et instruments de chaque ambiance musicale
@@ -25,6 +25,31 @@ export const THEMES: Record<Exclude<Music, 'none'>, Theme> = {
 };
 const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
 
+// Une signature par arme, dans l'ordre de weapons (config.ts).
+// crack [Hz, niveau, durée, Q] · blast [Hz, niveau, durée] · thump [Hz départ, Hz fin, niveau, durée] · mech [instant, Hz, niveau, durée, Q] · echo [Hz, niveau, durée]
+type GunSound = { gain: number; crack: [number, number, number, number]; blast: [number, number, number]; thump: [number, number, number, number]; mech: [number, number, number, number, number][]; echo: [number, number, number]; ring?: number };
+export const GUN_SOUNDS: GunSound[] = [
+  // AK-47 : grave et rauque, lourde culasse qui claque
+  { gain: .8, crack: [1700, .7, .07, .8], blast: [2100, .75, .13], thump: [150, 48, .8, .13], mech: [[.045, 900, .2, .03, 4], [.075, 1500, .16, .025, 5]], echo: [620, .1, .42] },
+  // Pistolet 9 mm : sec, bref, culasse légère
+  { gain: .65, crack: [3000, .7, .045, 1], blast: [3400, .5, .07], thump: [230, 80, .5, .07], mech: [[.04, 2800, .18, .018, 6], [.066, 3600, .12, .015, 7]], echo: [1300, .05, .2] },
+  // Précision (.308 à verrou) : claquement énorme, longue réverbération, puis manœuvre du verrou
+  { gain: .95, crack: [2300, 1, .09, .6], blast: [1500, .95, .3], thump: [120, 32, 1, .34], mech: [[.42, 1900, .3, .045, 6], [.56, 1100, .34, .06, 4], [.74, 1400, .3, .05, 5], [.86, 2600, .26, .03, 7]], echo: [430, .2, 1.1] },
+  // Pompe : « boum » large et mat, puis les deux temps de la pompe
+  { gain: .95, crack: [1100, .65, .1, .5], blast: [950, 1.1, .28], thump: [95, 34, 1, .28], mech: [[.36, 700, .42, .07, 2.5], [.52, 1150, .48, .06, 3]], echo: [380, .15, .7] },
+  // M4A1 : claquant et aigu, ressort de crosse qui résonne
+  { gain: .72, crack: [3600, .85, .045, .9], blast: [3000, .55, .09], thump: [190, 70, .55, .08], mech: [[.035, 2200, .15, .02, 6]], echo: [950, .08, .34], ring: 1180 },
+  // MP5 : « tchac » compact et feutré, culasse à galets très présente
+  { gain: .55, crack: [2100, .45, .035, 1.6], blast: [1800, .6, .065], thump: [170, 75, .55, .065], mech: [[.028, 1700, .3, .022, 5], [.055, 2500, .2, .018, 6]], echo: [900, .035, .16] },
+  // SVD : plus sec que le fusil à verrou, écho métallique, pas de manœuvre
+  { gain: .85, crack: [2800, .95, .065, .7], blast: [1900, .8, .2], thump: [135, 42, .85, .2], mech: [[.07, 1300, .24, .035, 5], [.11, 2000, .2, .03, 6]], echo: [700, .16, .8], ring: 760 },
+  // SPAS-12 semi-auto : coup de canon métallique, culasse qui cycle vite
+  { gain: .9, crack: [1500, .75, .08, .6], blast: [1300, 1, .2], thump: [110, 40, .95, .2], mech: [[.08, 850, .36, .045, 3], [.15, 1600, .32, .035, 4]], echo: [460, .12, .5], ring: 430 },
+  // M249 : martèlement sourd, cliquetis des maillons
+  { gain: .75, crack: [2000, .65, .05, .7], blast: [1500, .85, .12], thump: [125, 45, .85, .11], mech: [[.03, 3900, .13, .012, 9], [.048, 3100, .11, .012, 9], [.062, 1000, .2, .025, 4]], echo: [520, .08, .36] },
+  // Desert Eagle .50 : détonation très grave et puissante, culasse massive
+  { gain: 1, crack: [1900, .95, .075, .6], blast: [1700, 1, .2], thump: [135, 30, 1.1, .26], mech: [[.085, 1250, .34, .035, 5], [.13, 2100, .28, .03, 6]], echo: [500, .15, .65], ring: 290 },
+];
 export class AudioManager {
   private ctx: AudioContext | null = null; private bus!: Record<'master' | 'music' | 'amb' | 'gun' | 'fx', GainNode>;
   private sky: { key: string; bed: GainNode | null; stop: (() => void)[] } = { key: 'none', bed: null, stop: [] };
@@ -177,17 +202,62 @@ export class AudioManager {
   beep(f: number, d: number, bus: 'volgun' | 'volfx') {
     if (!this.ready) return; const t = this.ctx!.currentTime; this.tone(this.bus[bus === 'volgun' ? 'gun' : 'fx'], f, t, .4, d, 'sawtooth', 30);
   }
-  // détonation : claquement filtré, corps grave et écho lointain ; far atténue les tirs ennemis
+  // détonation propre à chaque arme (GUN_SOUNDS) : claquement, souffle, coup grave, culasse, écho.
+  // far : distance en mètres — le tir lointain perd ses aigus et sa mécanique, l'écho domine.
   shot(weapon: number, far = 0) {
-    if (!this.ready) return; const t = this.ctx!.currentTime, out = this.bus.gun, k = 1 / (1 + far * .09);
-    const [crack, body, len] = [[3200, 130, .13], [4200, 190, .09], [2600, 90, .32], [1800, 75, .4]][weapons[weapon]?.like ?? 0].map((n, i) => i < 2 ? n * (weapons[weapon]?.pitch ?? 1) : n);
-    this.burst(out, t, .55 * k, len, far > 12 ? 1100 : crack); this.tone(out, body, t, .5 * k, len * .9, 'triangle', 40); this.burst(out, t + .05, .07 * k, len * 2.2, 600);
+    if (!this.ready) return; const c = this.ctx!, t = c.currentTime, p = GUN_SOUNDS[weapon] ?? GUN_SOUNDS[0];
+    const out = c.createGain(), k = p.gain * 2 / (1 + far * .06), air = c.createBiquadFilter(), v = 1 + (Math.random() - .5) * .06;
+    out.gain.value = k; air.type = 'lowpass'; air.frequency.value = far > 3 ? Math.max(700, 14000 / (1 + far * .25)) : 18000; out.connect(air).connect(this.bus.gun);
+    const L = 1.45; /* les exponentielles deviennent inaudibles avant leur fin */ const [cf, cp, cd0, cq] = p.crack, cd = cd0 * L; this.burst(out, t, cp, cd, cf * v, 'bandpass', cq, .001); this.burst(out, t, cp * .5, cd * .35, cf * 2.1 * v, 'highpass', .7, .001);
+    const [bf, bp, bd] = p.blast; this.burst(out, t, bp, bd * L, bf * v, 'lowpass', .8);
+    const [f0, f1, tp, td] = p.thump; this.tone(out, f0 * v, t, tp, td * L, 'sine', f1, .002); this.tone(out, f0 * 2.4 * v, t, tp * .35, td * .4, 'triangle', f1 * 2, .001);
+    if (far < 8) for (const [at, f, peak, d, q] of p.mech) this.burst(out, t + at, peak, d, f, 'bandpass', q, .001);
+    const [ef, ep, ed] = p.echo, wet = 1 + Math.min(far, 40) * .03; this.burst(out, t + .06, ep * wet, ed, ef, 'bandpass', .6, .03); this.burst(out, t + .19, ep * wet * .5, ed * .8, ef * .7, 'lowpass', .7, .04);
+    if (p.ring) this.tone(out, p.ring, t + .004, .05, .22, 'sine', p.ring * .985);
   }
   footstep(surface: Surface, loud: number) {
     if (!this.ready) return; const t = this.ctx!.currentTime, out = this.bus.fx, v = loud * (.9 + Math.random() * .2);
-    const [f, type, d] = ({ concrete: [900, 'bandpass', .06], sand: [2400, 'highpass', .09], grass: [3800, 'highpass', .07], wood: [420, 'lowpass', .08], metal: [1500, 'bandpass', .07] } as const)[surface];
+    const [f, type, d] = ({ concrete: [900, 'bandpass', .06], sand: [2400, 'highpass', .09], grass: [3800, 'highpass', .07], wood: [420, 'lowpass', .08], metal: [1500, 'bandpass', .07], snow: [1300, 'bandpass', .12] } as const)[surface];
     this.burst(out, t, (surface === 'sand' || surface === 'grass' ? .07 : .2) * v, d, f, type, 1.2); this.tone(out, surface === 'wood' ? 150 : 85, t, .14 * v, .06, 'sine', 50);
+    if (surface === 'snow') for (let i = 1; i < 4; i++) this.burst(out, t + i * .022, .05 * v, .025, 2200 + i * 500, 'bandpass', 3); // crissement
     if (surface === 'metal') this.tone(out, 610, t, .03 * v, .12, 'triangle');
+  }
+  // impact d'une balle : chaque matière a son bruit
+  impact(kind: string, far = 0) {
+    if (!this.ready) return; const t = this.ctx!.currentTime + .03, out = this.bus.fx, k = 1 / (1 + far * .09), r = .92 + Math.random() * .16;
+    const n = (peak: number, d: number, f: number, type: BiquadFilterType = 'bandpass', q = 1, at = 0) => this.burst(out, t + at, peak * k, d, f * r, type, q, .001);
+    const s = (f: number, peak: number, d: number, type: OscillatorType = 'sine', end = f, at = 0) => this.tone(out, f * r, t + at, peak * k, d, type, end * r, .001);
+    switch (kind) {
+      case 'metal': s(2350, .12, .22, 'triangle', 2200); s(3900, .05, .14); n(.3, .03, 4000, 'highpass'); break;
+      case 'wood': n(.5, .06, 900, 'bandpass', 2); s(210, .3, .07, 'triangle', 120); break;
+      case 'snow': n(.34, .13, 700, 'lowpass'); n(.1, .07, 2600, 'bandpass', 2, .02); break; // « pouf » étouffé
+      case 'sand': n(.34, .12, 1800, 'bandpass', .8); n(.12, .14, 3800, 'highpass', .7, .04); break;
+      case 'dirt': case 'grass': n(.45, .09, 420, 'lowpass'); n(.14, .08, 2400, 'bandpass', 1.5, .03); break;
+      case 'fabric': n(.36, .07, 600, 'lowpass'); n(.12, .12, 3200, 'highpass', .7, .05); break; // sac percé qui fuit
+      case 'glass': for (let i = 0; i < 5; i++) { s(3200 + i * 620, .07, .12, 'triangle', 3000 + i * 600, i * .022); n(.14, .03, 6000, 'highpass', .7, i * .02); } break;
+      case 'rock': n(.45, .05, 2600, 'bandpass', 1.5); s(1500, .05, .09, 'sine', 700, .01); break;
+      case 'rubber': s(150, .35, .09, 'sine', 70); n(.18, .04, 500, 'lowpass'); break;
+      case 'flesh': n(.4, .08, 500, 'lowpass'); s(130, .2, .06, 'sine', 60); break;
+      case 'leaf': n(.18, .1, 4500, 'highpass'); break;
+      case 'plaster': n(.4, .07, 1400, 'bandpass', .8); break;
+      default: n(.45, .06, 2000, 'bandpass', 1.2); n(.14, .12, 900, 'lowpass', .7, .02); // béton, brique
+    }
+  }
+  // bip de mèche : plus aigu et plus fort à mesure que l'explosion approche (k de 0 à 1)
+  fuse(k: number) {
+    if (!this.ready) return; const t = this.ctx!.currentTime, out = this.bus.fx, f = 1250 + 900 * k;
+    this.tone(out, f, t, .1 + .2 * k, .05, 'square', f, .002); this.tone(out, f * 2, t, .03 + .05 * k, .035, 'sine', f * 2, .002);
+  }
+  // goupille : déclic métallique, anneau qui tinte, cuiller qui se libère
+  pin() {
+    if (!this.ready) return; const t = this.ctx!.currentTime, out = this.bus.fx;
+    this.burst(out, t, .4, .025, 5200, 'bandpass', 4, .001); this.tone(out, 3100, t + .02, .08, .18, 'triangle', 2950); this.burst(out, t + .11, .3, .04, 2200, 'bandpass', 3, .001); this.tone(out, 880, t + .11, .08, .09, 'triangle', 700);
+  }
+  // feu d'artifice : détonation lointaine puis crépitement
+  firework() {
+    if (!this.ready) return; const t = this.ctx!.currentTime + .25, out = this.bus.amb;
+    this.tone(out, 85, t, .3, .6, 'sine', 34); this.burst(out, t, .2, .45, 520, 'lowpass', .7, .006);
+    for (let i = 0; i < 9; i++) this.burst(out, t + .25 + Math.random() * .7, .06, .02, 3000 + Math.random() * 3500, 'bandpass', 4, .001);
   }
   // courte phrase musicale d'une émote
   jingle(list: number[]) {

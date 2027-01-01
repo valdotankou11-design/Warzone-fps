@@ -44,3 +44,7 @@ export const SPAWNS = [{ x: 0, z: 34 }, { x: -33, z: 33 }, { x: 33, z: 35 }, { x
 export const MEDKITS = [{ x: -5, z: 22 }, { x: -24, z: -20 }, { x: 18, z: -4 }, { x: -26, z: 15 }];
 export const MEDKIT = { amount: 40, charges: 1, restock: 30 }; // restock en secondes
 export const HAZARDS = [{ name: 'Incendie', x: -9, z: -25, radius: 1.3, damage: 6, every: .5 }];
+
+// taille des combattants : hauteur des yeux et zones de touche (mètres), partagées par le jeu et le serveur
+export const EYE = 1.78, EYE_LOW = 1.2;
+export const BODY = { top: 2.1, head: 1.66, legs: .95, crouched: 1.62, headLow: 1.24 };

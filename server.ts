@@ -8,6 +8,7 @@ import { weapons, BASE_WEAPONS } from './config.ts';
 import { packOutfit, unpackOutfit } from './catalog.ts';
 import { cleanTag } from './progression.ts';
 import { getEmote } from './emotes.ts';
+import { EYE, EYE_LOW, BODY } from './config.ts';
 import { Medkits, giveKits, AmmoLedger, Threats, MED, SHARE } from './squad.ts';
 const MODES: Record<string, number> = { ffa: 15, tdm: 30, dom: 150, ctf: 3 }; // score cible
 const SPOTS = [[0, 34], [-33, 33], [33, 35], [-34, 2], [34, -16], [-12, -34], [4, -36], [16, 2]];
@@ -71,12 +72,12 @@ function shoot(r: any, p: any, d: any) {
   const wi = BASE.indexOf(w); if (p.rounds[wi] <= 0) return; p.rounds[wi]--;
   p.cool = now + w.rate * 900; p.safe = 0; p.med.cancel(); p.em = null;
   r.members.forEach((o: any) => o !== p && send(o.c, 'shot', { from: p.c.id }));
-  const dx = -Math.sin(d.yaw) * Math.cos(d.pitch), dy = Math.sin(d.pitch), dz = -Math.cos(d.yaw) * Math.cos(d.pitch), eye = p.y + (p.crouch ? 1.05 : 1.65);
+  const dx = -Math.sin(d.yaw) * Math.cos(d.pitch), dy = Math.sin(d.pitch), dz = -Math.cos(d.yaw) * Math.cos(d.pitch), eye = p.y + (p.crouch ? EYE_LOW : EYE);
   let hit: any, best = Math.min(w.range, d.max + .5), head = false;
   for (const o of r.members.values()) {
     const f = m.get(o.c.id)!; if (o === p || !f.alive || o.safe > now || !m.hostile(m.get(p.c.id)!, f)) continue;
     const flat = dx * dx + dz * dz, t = ((o.x - p.x) * dx + (o.z - p.z) * dz) / (flat || 1), y = eye + dy * t - o.y;
-    if (t > 0 && t < best && Math.hypot(p.x + dx * t - o.x, p.z + dz * t - o.z) < .5 && y > 0 && y < (o.crouch ? 1.35 : 1.95)) { best = t; hit = o; head = y > (o.crouch ? 1.05 : 1.5); }
+    if (t > 0 && t < best && Math.hypot(p.x + dx * t - o.x, p.z + dz * t - o.z) < .5 && y > 0 && y < (o.crouch ? BODY.crouched : BODY.top)) { best = t; hit = o; head = y > (o.crouch ? BODY.headLow : BODY.head); }
   }
   if (!hit) return;
   hit.hp -= w.dmg * (w.pellets > 1 ? w.pellets * Math.max(.2, 1 - best / w.range) : head ? w.head : 1); m.hit(p.c.id, hit.c.id);

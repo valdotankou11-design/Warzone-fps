@@ -11,6 +11,15 @@ export const CLASSES = [
   { name: 'Précision', hp: 70, speed: 2.8, range: 30, acc: .75, dmg: 24, mag: 5, burst: 1, pause: 2.2, cover: .5, flee: .5 },
   { name: 'Défensif', hp: 140, speed: 2.5, range: 14, acc: .5, dmg: 9, mag: 30, burst: 4, pause: 1.1, cover: .85, flee: .2 },
 ];
+// dotations [arme principale, arme d'appoint] par classe ; indices de weapons (config.ts)
+export const LOADOUTS: [number, number][][] = [[[0, 1], [4, 1]], [[5, 7], [5, 7]], [[2, 9], [6, 9]], [[8, 1], [8, 9]]];
+// comportement de tir des armes d'appoint (l'arme principale garde les valeurs de la classe)
+export const SIDEARMS: Record<number, { mag: number; burst: number; gap: number; pause: number; dmg: number; acc: number; falloff?: number }> = {
+  1: { mag: 12, burst: 2, gap: .22, pause: .6, dmg: 7, acc: .95 },
+  9: { mag: 7, burst: 1, gap: .4, pause: .85, dmg: 17, acc: .8 },
+  7: { mag: 8, burst: 2, gap: .45, pause: .8, dmg: 24, acc: 1.5, falloff: 20 },
+};
+export const THROW = { time: 1.05, release: .35, min: 9, max: 24 };
 export const LEVELS = [{ acc: .55, react: 1.4, sight: 28, rate: 1.5, smart: .5 }, { acc: .8, react: .8, sight: 38, rate: 1, smart: .8 }, { acc: 1, react: .45, sight: 46, rate: .75, smart: 1 }];
 const dist = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.z - b.z);
 const N = 79, cell = (v: number) => Math.max(0, Math.min(N - 1, Math.round(v) + 39));
@@ -46,20 +55,45 @@ export const visibility = { k: 1 };
 export class Brain {
   x = 0; z = 0; heading = 0; readonly health = new Health(); ammo = 0; spare = Infinity; dry = false; healing = false; sinceHit = 99; waited = 0; state: State = 'patrouille'; home: Vec = { x: 0, z: 0 };
   order: Order | null = null; bonus = 0; // consigne liée à l'objectif, difficulté de vague
-  known: Vec | null = null; goal: Vec | null = null; path: Vec[] = []; sees = false; speed = 0; reloading = 0;
+  known: Vec | null = null; goal: Vec | null = null; path: Vec[] = []; sees = false; speed = 0; reloading = 0; idle = 0;
   memory: TacticalMemory | null = memory; role: Role = 'assaut'; side = 1; dodging = 0; // memory = null : allié du joueur, rien à apprendre sur lui
   private watched = 0; private called = false; private fled = -99; private glance = 0; private scout = Math.random() < .34;
   private aware = 0; private think = Math.random() * .2; private plan = 0; private timer = 0; private cool = 1; private left = 0; private lost = 9;
-  constructor(public kind: number) {}
+  slot = 0; ammoSide = 0; swapping = 0; nades = 0; throwing = 0; threw = 99; toss: Vec | null = null; private aimAt: Vec | null = null; private still = 0;
+  constructor(public kind: number, public variant = 0) { this.arm(); }
   get c() { return CLASSES[this.kind]; }
-  spawn(p: Vec) { this.x = p.x; this.z = p.z; this.home = { ...p }; this.health.reset(this.c.hp); this.ammo = this.c.mag; this.spare = Infinity; this.dry = false; this.healing = false; this.sinceHit = 99; this.waited = 0; this.state = 'patrouille'; this.known = this.goal = null; this.path = []; this.aware = this.reloading = this.timer = 0; this.lost = 9; this.sees = false; this.order = null; this.bonus = 0; this.role = 'assaut'; this.dodging = this.watched = 0; this.called = false; this.fled = -99; this.memory = memory; }
+  get loadout() { return LOADOUTS[this.kind][this.variant % LOADOUTS[this.kind].length]; }
+  get weapon() { return this.loadout[this.slot]; }
+  private arm() { this.idle = 0; this.slot = 0; this.ammoSide = SIDEARMS[this.loadout[1]].mag; this.swapping = this.throwing = 0; this.threw = 99; this.toss = this.aimAt = null; this.still = 0; this.nades = this.kind === 2 ? 1 : 2; }
+  private draw(slot: number) { if (slot === this.slot) return; this.slot = slot; this.swapping = .55; this.left = 0; this.reloading = 0; }
+  // arme adaptée à la situation : distance, chargeur vide, réserve épuisée
+  private choose(d: number) {
+    if (this.swapping > 0 || this.throwing > 0) return;
+    if (this.dry) return this.draw(1);
+    const near = this.kind === 2 ? 9 : this.kind === 1 ? 8 : 0;
+    if (this.sees && near && d < near) return this.draw(1);
+    if (this.sees && !near && this.slot === 0 && this.ammo <= 0 && d < 18 && this.ammoSide > 0) return this.draw(1);
+    if (this.slot === 1 && (near ? d > near + 4 || (!this.sees && this.lost > 1.5) : !this.sees && this.lost > 1.5)) this.draw(0);
+  }
+  // grenade : cible retranchée (vue puis perdue) ou immobile, sans allié à proximité
+  private considerNade(k: Vec, squad: Brain[], smart: number) {
+    if (this.nades <= 0 || this.throwing > 0 || this.healing || this.threw < 9 || smart < .5 || this.dodging > 0) return;
+    if (this.state !== 'combat' && this.state !== 'recherche' && this.state !== 'couverture') return;
+    const d = dist(this, k); if (d < THROW.min || d > THROW.max) return;
+    const chance = !this.sees && this.lost > .8 && this.lost < 6 ? .07 : this.sees && this.still > 3.5 ? .045 : 0;
+    if (Math.random() >= chance * smart || squad.some(o => o !== this && o.state !== 'mort' && (dist(o, k) < 7 || o.threw < 6 || o.throwing > 0))) return;
+    const err = 2.6 - smart * 1.6;
+    this.throwing = THROW.time; this.threw = 0; this.nades--; this.aimAt = { x: k.x + (Math.random() - .5) * err * 2, z: k.z + (Math.random() - .5) * err * 2 };
+    this.heading = Math.atan2(k.x - this.x, k.z - this.z); this.goal = null; this.path = [];
+  }
+  spawn(p: Vec) { this.x = p.x; this.z = p.z; this.home = { ...p }; this.health.reset(this.c.hp); this.ammo = this.c.mag; this.spare = Infinity; this.dry = false; this.healing = false; this.sinceHit = 99; this.waited = 0; this.state = 'patrouille'; this.known = this.goal = null; this.path = []; this.aware = this.reloading = this.timer = 0; this.lost = 9; this.sees = false; this.order = null; this.bonus = 0; this.role = 'assaut'; this.dodging = this.watched = 0; this.called = false; this.fled = -99; this.memory = memory; this.arm(); }
   setOrder(o: Order | null) { this.order = o ? { ...o } : null; if (o) this.home = { x: o.x, z: o.z }; this.goal = null; this.path = []; }
-  retire() { this.state = 'mort'; this.speed = 0; this.sees = false; this.goal = this.known = null; this.path = []; }
+  retire() { this.state = 'mort'; this.throwing = 0; this.toss = null; this.speed = 0; this.sees = false; this.goal = this.known = null; this.path = []; }
   hear(p: Vec) { if (this.state === 'mort' || this.sees) return; this.known = { x: p.x + Math.random() * 4 - 2, z: p.z + Math.random() * 4 - 2 }; if (this.state === 'patrouille' || this.state === 'recherche') { this.state = 'alerte'; this.timer = 5; } }
   // réaction à un impact ; la perte de santé est faite par le DamageSystem
   react(from: Vec) {
     if (this.state === 'mort') return;
-    if (this.health.dead) { this.state = 'mort'; this.speed = 0; this.sees = false; this.goal = null; this.path = []; return; }
+    if (this.health.dead) { this.state = 'mort'; this.throwing = 0; this.toss = null; this.speed = 0; this.sees = false; this.goal = null; this.path = []; return; }
     this.sinceHit = 0; this.known = { x: from.x, z: from.z }; this.aware = 1; this.cool = Math.max(this.cool, .35);
     if (this.health.hp < this.c.hp * this.c.flee) { this.state = 'repli'; this.goal = null; this.timer = 4; }
     else if (Math.random() < this.c.cover && this.state !== 'couverture') { this.state = 'couverture'; this.goal = null; this.timer = 3; }
@@ -128,9 +162,17 @@ export class Brain {
     if (this.state === 'mort') return null;
     const L = LEVELS[Math.min(LEVELS.length - 1, level + this.bonus)], c = this.c, o = this.order; let shot: number | null = null;
     this.cool -= dt; this.plan -= dt; this.timer -= dt; this.dodging -= dt; this.sinceHit += dt; const M = this.memory;
+    this.swapping = Math.max(0, this.swapping - dt); this.threw += dt;
+    if (this.throwing > 0) { // le geste complet : armement, lâcher, accompagnement
+      const before = this.throwing; this.throwing = Math.max(0, this.throwing - dt);
+      if (before > THROW.release && this.throwing <= THROW.release) this.toss = this.aimAt;
+    }
     if (this.healing) this.takeCover(); // on se soigne à l'écart, sans tirer
-    // réserve limitée pour les alliés : à sec, ils se rabattent sur l'arme de poing (dégâts réduits)
-    if (this.reloading > 0 && (this.reloading -= dt) <= 0) { const got = Math.min(c.mag, this.spare); this.spare -= got; this.dry = got <= 0; this.ammo = this.dry ? c.mag : got; }
+    // réserve limitée pour les alliés : à sec, ils passent à l'arme d'appoint
+    if (this.reloading > 0 && (this.reloading -= dt) <= 0) {
+      if (this.slot) this.ammoSide = SIDEARMS[this.weapon].mag;
+      else { const got = Math.min(c.mag, this.spare); this.spare -= got; this.dry = got <= 0; this.ammo = got; }
+    }
     if ((this.think -= dt) <= 0) {
       this.think = .15; const d = dist(this, player);
       let a = Math.atan2(player.x - this.x, player.z - this.z) - this.heading; a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
@@ -148,6 +190,10 @@ export class Brain {
         if (!this.called && this.watched > 2.5 && L.smart >= .8) { this.called = true; for (const o of squad) if (o !== this && dist(o, this) < 55) o.hear(player); }
         if (M) { M.seen(player, .15); M.coordinate(squad, player, L.smart); }
       }
+      this.still = this.sees && this.aimAt && dist(player, this.aimAt) < .8 ? this.still + .15 : 0;
+      if (this.sees && this.throwing <= 0) this.aimAt = { x: player.x, z: player.z };
+      this.choose(this.known ? dist(this, this.known) : d);
+      if (this.known) this.considerNade(this.known, squad, L.smart);
       // isolé après des pertes : on décroche
       if (M && L.smart >= .8 && this.state === 'combat' && M.time - this.fled > 10 && this.kind !== 1 && M.lossesNear(this) >= 2 && !squad.some(o => o !== this && o.state !== 'mort' && dist(o, this) < 12)) {
         this.fled = M.time; this.state = 'repli'; this.goal = null; this.timer = 3.5;
@@ -189,18 +235,24 @@ export class Brain {
       if (!this.goal) this.go(this.hide(w, k, squad, this.state === 'repli') ?? { x: this.x * 2 - k.x, z: this.z * 2 - k.z });
       if (this.timer <= 0 && this.reloading <= 0) { this.state = this.lost < 3 ? 'combat' : 'recherche'; this.goal = null; this.timer = this.state === 'combat' ? 0 : 10; }
     }
-    if (this.sees && player.alive && this.cool <= 0 && this.reloading <= 0 && this.state !== 'repli' && !this.healing) {
-      if (this.ammo > 0) {
-        this.ammo--; if (this.left <= 0) this.left = c.burst; this.left--;
-        this.cool = this.left > 0 ? .14 : c.pause * L.rate * (.7 + Math.random() * .6);
-        const d = dist(this, player), chance = c.acc * L.acc * Math.max(.15, 1 - d / 55);
-        shot = Math.random() < chance ? c.dmg * (this.dry ? .5 : 1) : 0;
+    if (this.sees && player.alive && this.cool <= 0 && this.reloading <= 0 && this.swapping <= 0 && this.throwing <= 0 && this.state !== 'repli' && !this.healing) {
+      const side = this.slot ? SIDEARMS[this.weapon] : null, g = side ?? { ...c, gap: .14, falloff: 0 };
+      if ((side ? this.ammoSide : this.ammo) > 0) {
+        if (side) this.ammoSide--; else this.ammo--;
+        if (this.left <= 0) this.left = g.burst; this.left--;
+        this.cool = this.left > 0 ? g.gap : g.pause * L.rate * (.7 + Math.random() * .6);
+        const d = dist(this, player), chance = c.acc * (side?.acc ?? 1) * L.acc * Math.max(.15, 1 - d / 55);
+        shot = Math.random() < chance ? g.dmg * (g.falloff ? Math.max(.3, 1 - d / g.falloff) : 1) : 0;
       }
-      if (this.ammo <= 0) { this.reloading = 2.2; this.state = 'couverture'; this.goal = null; this.timer = 2.2; }
+      // chargeur vide : l'arme d'appoint si l'adversaire est proche, sinon on recharge à couvert
+      if ((side ? this.ammoSide : this.ammo) <= 0) {
+        if (!side && this.kind !== 1 && this.kind !== 2 && this.ammoSide > 0 && dist(this, player) < 18) this.draw(1);
+        else { this.reloading = 2.2; this.state = 'couverture'; this.goal = null; this.timer = 2.2; }
+      }
     }
     // déplacement
     this.speed = 0;
-    if (this.goal) {
+    if (this.goal && this.throwing <= 0) {
       if (this.plan <= 0) { this.plan = .8 + Math.random() * .4; this.path = findPath(w, this, this.goal, M?.dangerous && this.dodging <= 0 && L.smart >= .8 ? p => M.dangerAt(p) : undefined); }
       const n = this.path[0];
       if (n) {

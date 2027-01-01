@@ -1,16 +1,16 @@
 // Ciel, soleil, lune, brume et météo du monde. Une seule source : la lumière, le brouillard et les surfaces suivent.
 import * as THREE from 'three';
 import { scene } from './world';
-import { maps, XMAS } from './maps';
+import { maps, XMAS, NEWYEAR } from './maps';
 import { surfaceUniforms, ROOF, EXPOSED, lampMaterial } from './surface';
 import { Kind, LOOKS, pickWeather, clockFor, sunAt, sightFor } from './weather';
 
 const lite = matchMedia('(pointer:coarse)').matches;
 const col = (c: number) => new THREE.Color(c);
 // teinte propre à chaque map (horizon de jour) et distance de vue de base
-const MAP_SKY = [0xc4d6e2, 0xe6c39a, 0xaab5bd, 0xabc8bd, 0xb7c6de, 0xbccbd4];
-const MAP_FOG: [number, number][] = [[50, 185], [55, 180], [45, 160], [32, 140], [42, 160], [50, 175]];
-const GRASS = [0x6d8a3a, 0xa8934f, 0x6f7653, 0x6b8a36, 0xc3cbd2, 0x77804b];
+const MAP_SKY = [0xc4d6e2, 0xe6c39a, 0xaab5bd, 0xabc8bd, 0xb7c6de, 0x39406e, 0xbccbd4];
+const MAP_FOG: [number, number][] = [[50, 185], [55, 180], [45, 160], [32, 140], [42, 160], [45, 165], [50, 175]];
+const GRASS = [0x6d8a3a, 0xa8934f, 0x6f7653, 0x6b8a36, 0xc3cbd2, 0x5a5866, 0x77804b];
 
 // ───── voûte céleste ─────
 const skyUniforms = {
@@ -164,7 +164,7 @@ let grassFor = -1;
 function sow(index: number) {
   if (grassFor === index) return; grassFor = index;
   const { spots } = roofMap(index), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
-  grass.count = spots.length / 2;
+  grass.count = index === 5 ? 0 : spots.length / 2; // place pavée au réveillon
   for (let i = 0; i < grass.count; i++) {
     const k = .7 + (i * 37 % 17) / 17 * .8;
     grass.setMatrixAt(i, m.compose(p.set(spots[i * 2], 0, spots[i * 2 + 1]), q.setFromAxisAngle(up, i * 2.4), s.set(k, k, k)));
@@ -196,6 +196,8 @@ export const atmosphere = {
     const map = maps.current, c = forced ?? { kind: pickWeather(map, weatherChoice), ...clockFor(timeChoice) };
     // à Noël, sans réglage contraire : il neige et la soirée tombe, les guirlandes s'allument
     if (!forced && map === XMAS && !timeChoice) { c.hour = 19.3; c.rate = 0; }
+    // le réveillon se joue de nuit, sous un ciel dégagé pour les feux d'artifice
+    if (!forced && map === NEWYEAR) { if (!timeChoice) { c.hour = 19.75; c.rate = 0; } if (!weatherChoice) c.kind = 'clair'; }
     kind = c.kind; hour = c.hour; rate = c.rate ?? 0;
     // la pluie a déjà mouillé le sol, la neige commence seulement à tenir
     wetness = kind === 'pluie' ? .75 : 0; snowDepth = kind === 'neige' ? (map === XMAS ? .8 : .25) : 0; shadowAt.set(0, 0, 0);

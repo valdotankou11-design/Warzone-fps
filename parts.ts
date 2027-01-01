@@ -63,7 +63,7 @@ export function merge(parts: Part[], worn = true) {
     let g: THREE.BufferGeometry;
     q.setFromEuler(e.set(rx, ry, rz)); p.set(x, y, z);
     // les boîtes sont construites à leur taille : arêtes nettes pour le métal, arrondies pour le tissu
-    const large = Math.max(Math.abs(w), Math.abs(h), Math.abs(d));
+    const large = Math.max(Math.abs(w), Math.abs(h), Math.abs(d)); // plaques et calottes sont des formes à part
     if (shape === 'box' && (small < .02 || large < (worn ? .07 : .3))) g = cube.clone().applyMatrix4(m.compose(p, q, s.set(w, h, d)));
     else if (shape === 'box') g = chamfer(w, h, d, soft ? small * .34 : Math.min(.012, small * .22)).applyMatrix4(m.compose(p, q, one));
     else if (shape === 'limb' && kind === KIND.fabric && small > .07) g = sleeve.clone().applyMatrix4(m.compose(p, q, s.set(w, h, d)));

@@ -1,14 +1,16 @@
 // Catalogue des équipements : données pures (aucun rendu), partagées par le jeu, la boutique, les tests et le serveur.
 // Pour ajouter un article : une ligne ici, sa forme dans outfit.ts (ou la forme d'un article existant).
 
+import { CHARACTERS } from './characters.ts';
+
 export const SLOTS = {
-  uniform: 'Uniforme', pants: 'Pantalon', vest: 'Gilet', helmet: 'Casque', face: 'Masque', eyes: 'Lunettes', comms: 'Radio',
+  body: 'Personnage', uniform: 'Uniforme', pants: 'Pantalon', vest: 'Gilet', helmet: 'Casque', face: 'Masque', eyes: 'Lunettes', comms: 'Radio',
   gloves: 'Gants', arms: 'Bras', knees: 'Genoux', boots: 'Bottes', back: 'Sac', belt: 'Ceinture',
 } as const;
 export type Slot = keyof typeof SLOTS;
 export const SLOT_IDS = Object.keys(SLOTS) as Slot[];
 // emplacements qu'on ne peut pas laisser vides
-export const REQUIRED: Slot[] = ['uniform', 'pants', 'boots'];
+export const REQUIRED: Slot[] = ['body', 'uniform', 'pants', 'boots'];
 
 // Couleurs et camouflages. camo > 0 : motif calculé par le matériau (voir outfit.ts)
 export type Finish = { id: string; name: string; color: number; camo: number; price: number };
@@ -42,6 +44,7 @@ export type Item = { id: string; slot: Slot; name: string; desc: string; price: 
 
 const item = (slot: Slot, id: string, name: string, price: number, desc: string, fx?: Effects, level = 1): Item => ({ id: `${slot}.${id}`, slot, name, desc, price, level, fx });
 export const ITEMS: Item[] = [
+  ...CHARACTERS.map(c => item('body', c.id, c.name, 0, c.desc)),
   item('uniform', 'shirt', 'Chemise de combat', 0, 'Chemise respirante, manches renforcées.'),
   item('uniform', 'field', 'Uniforme de combat', 150, 'Veste à quatre poches et col droit.'),
   item('uniform', 'jacket', 'Veste tactique', 260, 'Veste épaisse, capuche repliée et pattes d’épaule.'),
@@ -128,7 +131,7 @@ export type Worn = { id: string; finish: string };
 export type Outfit = Record<Slot, Worn>;
 const w = (id: string, finish: string): Worn => ({ id, finish });
 export const DEFAULT_OUTFIT: Outfit = {
-  uniform: w('uniform.shirt', 'bluegray'), pants: w('pants.straight', 'bluegray'), vest: w('vest.light', 'olive'), helmet: w('helmet.standard', 'bluegray'),
+  body: w('body.marcus', 'olive'), uniform: w('uniform.shirt', 'bluegray'), pants: w('pants.straight', 'bluegray'), vest: w('vest.light', 'olive'), helmet: w('helmet.standard', 'bluegray'),
   face: w('face.none', 'olive'), eyes: w('eyes.none', 'black'), comms: w('comms.none', 'black'), gloves: w('gloves.tactical', 'olive'), arms: w('arms.none', 'olive'),
   knees: w('knees.soft', 'olive'), boots: w('boots.ranger', 'black'), back: w('back.none', 'olive'), belt: w('belt.none', 'olive'),
 };

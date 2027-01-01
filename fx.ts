@@ -5,7 +5,12 @@ import { scene } from './world';
 
 const touch = matchMedia('(pointer: coarse)').matches;
 let quality = touch ? .65 : 1, slow = 0, level = 1; // level : réglage du joueur
-export type Kind = 'concrete' | 'metal' | 'sand' | 'wood' | 'leaf' | 'flesh';
+export type Kind = 'concrete' | 'plaster' | 'metal' | 'sand' | 'snow' | 'dirt' | 'grass' | 'wood' | 'leaf' | 'flesh' | 'fabric' | 'rock' | 'brick' | 'rubber' | 'glass';
+// marque laissée [rayon, couleur] ; rien sur la chair ni le feuillage
+const MARK: Partial<Record<Kind, [number, number]>> = {
+  concrete: [.07, 0x2a241c], plaster: [.08, 0x6b665c], metal: [.045, 0x1c1c20], sand: [.08, 0x6e5733], snow: [.11, 0x93a5c0], dirt: [.09, 0x3a2a1a],
+  grass: [.08, 0x2f3a1c], wood: [.055, 0x3a2410], fabric: [.04, 0x3d3424], rock: [.065, 0x3c3a36], brick: [.075, 0x4a231a], rubber: [.035, 0x0b0b0b], glass: [.1, 0xdbe9f0],
+};
 type P = { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; s0: number; s1: number; a: number; g: number; drag: number; c0: THREE.Color; c1: THREE.Color };
 const R = (a = 1, b = -a) => b + Math.random() * (a - b);
 
@@ -41,7 +46,7 @@ function cloud(max: number, additive: boolean) {
     },
   };
 }
-const soft = cloud(420, false), glow = cloud(260, true);
+const soft = cloud(420, false), glow = cloud(460, true);
 const colors = new Map<number, THREE.Color>(), C = (h: number) => colors.get(h) ?? colors.set(h, new THREE.Color(h)).get(h)!;
 
 type Burst = { n: number; c0: number; c1?: number; v: number; up?: number; life: number; s0: number; s1: number; a?: number; g?: number; drag?: number; spread?: number; delay?: number; flat?: boolean; dir?: THREE.Vector3 };
@@ -91,13 +96,28 @@ export const fx = {
   density(v: number) { level = v; },
   impact(at: THREE.Vector3, normal: THREE.Vector3, kind: Kind, marks = true) {
     const o = { dir: normal, drag: 4 };
-    if (kind === 'metal') { burst(glow, at, { ...o, n: 9, c0: 0xfff2b0, c1: 0xff6a10, v: 4, life: .28, s0: .07, s1: .03, g: 9, drag: 1 }); burst(glow, at, { n: 1, c0: 0xffffff, v: 0, life: .07, s0: .3, s1: .15 }); }
-    else if (kind === 'wood') { throwBits(at, 0x9b6b32, 4, 2.2, .045); burst(soft, at, { ...o, n: 4, c0: 0xb8955f, v: 1.1, life: .5, s0: .08, s1: .4, a: .7 }); }
-    else if (kind === 'sand') { burst(soft, at, { ...o, n: 7, c0: 0xd2b47c, v: 1.6, up: .8, life: .7, s0: .1, s1: .6, a: .8, g: 2 }); throwBits(at, 0x9a7d4e, 2, 2, .035); }
-    else if (kind === 'flesh') burst(soft, at, { ...o, n: 5, c0: 0x8a1515, c1: 0x3a0808, v: 1.4, life: .35, s0: .07, s1: .25, a: .85, g: 4 });
-    else if (kind === 'leaf') burst(soft, at, { n: 8, c0: 0x4f8a3a, v: 1.6, life: .9, s0: .08, s1: .08, g: 2.5 });
-    else { burst(soft, at, { ...o, n: 6, c0: 0xcfcabc, c1: 0x8d897f, v: 1.3, life: .65, s0: .08, s1: .55, a: .75 }); throwBits(at, 0x9a968b, 3, 2, .035); }
-    if (marks && kind !== 'flesh' && kind !== 'leaf') decal(at, normal, kind === 'metal' ? .045 : .07, kind === 'metal' ? 0x1c1c20 : kind === 'sand' ? 0x6e5733 : 0x2a241c);
+    // nuage de matière + éclats solides : la couleur et le comportement disent ce qu'on a touché
+    const puff = (c0: number, c1: number, n: number, v: number, life: number, s1: number, g = 0, up = 0, a = .8) => burst(soft, at, { ...o, n, c0, c1, v, up, life, s0: .08, s1, a, g });
+    const sparks = (n: number) => { burst(glow, at, { ...o, n, c0: 0xfff2b0, c1: 0xff6a10, v: 4, life: .28, s0: .07, s1: .03, g: 9, drag: 1 }); };
+    switch (kind) {
+      case 'metal': sparks(9); burst(glow, at, { n: 1, c0: 0xffffff, v: 0, life: .07, s0: .3, s1: .15 }); break;
+      case 'wood': throwBits(at, 0x9b6b32, 5, 2.4, .045); throwBits(at, 0xd9b98a, 2, 2, .03); puff(0xb8955f, 0x8a6a40, 4, 1.1, .5, .4); break;
+      case 'sand': puff(0xd2b47c, 0xb89a66, 9, 1.7, .75, .65, 2, .9); throwBits(at, 0x9a7d4e, 3, 2.2, .03); break;
+      // neige : gerbe blanche et légère qui retombe en poudre, sans éclats sombres
+      case 'snow': puff(0xffffff, 0xdfe8f6, 12, 1.5, .9, .5, 2.6, 1.6, .95); burst(soft, at, { dir: normal, n: 8, c0: 0xffffff, v: 2.2, up: 1.4, life: .6, s0: .035, s1: .02, g: 7, drag: 1 }); throwBits(at, 0xf2f6ff, 3, 1.8, .028); break;
+      case 'dirt': puff(0x7a5d3c, 0x4f3b26, 7, 1.4, .6, .5, 3, .8); throwBits(at, 0x4a3622, 6, 2.6, .04); break;
+      case 'grass': puff(0x6b5838, 0x4a3c26, 4, 1.1, .5, .35, 2); throwBits(at, 0x5c7a34, 6, 2.4, .035); break;
+      case 'fabric': puff(0xc2ac7e, 0x9a875f, 6, .9, .6, .35, 1.5); throwBits(at, 0x8d7b54, 2, 1.6, .02); break;
+      case 'rock': puff(0xb4ada0, 0x827b70, 6, 1.3, .6, .5); throwBits(at, 0x8b8578, 6, 3, .04); sparks(2); break;
+      case 'brick': puff(0xb5715a, 0x8c5344, 7, 1.3, .65, .5); throwBits(at, 0x9a4a36, 5, 2.6, .045); break;
+      case 'plaster': puff(0xf0ece2, 0xc9c4b8, 8, 1.3, .75, .6); throwBits(at, 0xd8d2c4, 3, 2, .03); break;
+      case 'rubber': puff(0x3a3a3c, 0x202022, 4, .8, .45, .25); throwBits(at, 0x17181a, 3, 1.8, .025); break;
+      case 'glass': burst(glow, at, { ...o, n: 8, c0: 0xffffff, c1: 0x9fd8ff, v: 3, life: .3, s0: .06, s1: .02, g: 8, drag: 1 }); throwBits(at, 0xcfe8f4, 8, 2.8, .03); break;
+      case 'flesh': burst(soft, at, { ...o, n: 5, c0: 0x8a1515, c1: 0x3a0808, v: 1.4, life: .35, s0: .07, s1: .25, a: .85, g: 4 }); break;
+      case 'leaf': burst(soft, at, { n: 8, c0: 0x4f8a3a, v: 1.6, life: .9, s0: .08, s1: .08, g: 2.5 }); break;
+      default: puff(0xcfcabc, 0x8d897f, 7, 1.3, .65, .55); throwBits(at, 0x9a968b, 4, 2.2, .035);
+    }
+    const m = MARK[kind]; if (marks && m) decal(at, normal, m[0], m[1]);
   },
   explosion(at: THREE.Vector3, road: boolean, eye: THREE.Vector3) {
     const p = at.clone(); p.y = Math.max(.25, p.y); const dust = road ? 0x8f8b84 : 0xc9a973;
@@ -110,6 +130,12 @@ export const fx = {
     if (at.y < .6) decal(new THREE.Vector3(at.x, .02, at.z), new THREE.Vector3(0, 1, 0), 1.6, 0x1d1913);
     ring.position.set(p.x, .1, p.z); ring.visible = true; wave = 0; light.position.set(p.x, p.y + 1, p.z); light.intensity = 90;
     shakePower = Math.max(shakePower, Math.max(0, 1 - eye.distanceTo(p) / 22));
+  },
+  // feu d'artifice : bouquet d'étincelles qui s'ouvre puis retombe
+  firework(at: THREE.Vector3, color: number) {
+    burst(glow, at, { n: 1, c0: 0xffffff, c1: color, v: 0, life: .22, s0: 14, s1: 22, a: .8 });
+    burst(glow, at, { n: 64, c0: color, c1: color, v: 15, life: 1.9, s0: 2.4, s1: .9, g: 3.5, drag: 1.3 });
+    burst(glow, at, { n: 18, c0: 0xffffff, c1: color, v: 8, life: 1.3, s0: 1.4, s1: .4, g: 4, drag: 1.2 });
   },
   trail(at: THREE.Vector3) { burst(soft, at, { n: 1, c0: 0xd8d8d0, v: .1, life: .5, s0: .08, s1: .3, a: .45 }); },
   muzzle(cam: THREE.Camera, id: number) {

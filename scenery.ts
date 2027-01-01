@@ -1,4 +1,6 @@
-import { maps, MAP_NAMES } from './maps';
+import { maps, MAP_NAMES, mapOpen, lockText } from './maps';
+import { icon } from './icons';
+import { toast } from './kit';
 // Habillage de la map : sols, routes, façades, horizon, lumière. Aucun couvert ajouté dans la zone de combat.
 // Tout passe par box()/shape() : bake() fusionne par couleur, donc très peu d'appels de dessin.
 import * as THREE from 'three';
@@ -76,7 +78,7 @@ for (const o of scene.children) {
 }
 
 // aperçus des 4 maps : de vraies images rendues par le jeu ; toucher une carte la choisit pour les modes
-const ABOUT = ['Hangar, entrepôt, carrefour', 'Dunes, rochers, cactus', 'Conteneurs, cuves, usines', 'Forêt dense et troncs', 'Village enneigé, sapin, marché'];
+const ABOUT = ['Hangar, entrepôt, carrefour', 'Dunes, rochers, cactus', 'Conteneurs, cuves, usines', 'Forêt dense et troncs', 'Village enneigé, sapin, marché', 'Place en fête, 2027, feux d’artifice'];
 export const previews: string[] = []; // vues réelles des maps, pour le chargement et la préparation
 export function mapPreview(renderer: THREE.WebGLRenderer) {
   const cam = new THREE.PerspectiveCamera(48, renderer.domElement.width / renderer.domElement.height, .1, 300);
@@ -86,7 +88,8 @@ export function mapPreview(renderer: THREE.WebGLRenderer) {
     maps.use(i); renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam);
     previews[i] = renderer.domElement.toDataURL('image/jpeg', .7);
     const b = Object.assign(document.createElement('button'), { type: 'button', innerHTML: `<img alt="Vue aérienne : ${name}" src="${previews[i]}"><b>${name}</b><small>${ABOUT[i]}</small>` });
-    b.onclick = () => { maps.choice = maps.choice === i ? -1 : i; [...grid.children].forEach((c, j) => c.classList.toggle('sel', j === maps.choice)); };
+    if (!mapOpen(i)) { b.classList.add('locked'); b.setAttribute('aria-disabled', 'true'); b.querySelector('small')!.textContent = lockText(i); b.insertAdjacentHTML('beforeend', `<span class="lock">${icon('lock')}</span>`); }
+    b.onclick = () => { if (!mapOpen(i)) return toast(`${name} — ${lockText(i)}`, 'info'); maps.choice = maps.choice === i ? -1 : i; [...grid.children].forEach((c, j) => c.classList.toggle('sel', j === maps.choice)); };
     grid.append(b);
   });
   maps.use(back); renderer.shadowMap.needsUpdate = true;
