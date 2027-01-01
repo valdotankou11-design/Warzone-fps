@@ -10,6 +10,10 @@ import { cleanTag } from './progression.ts';
 import { getEmote } from './emotes.ts';
 import { EYE, EYE_LOW, BODY } from './config.ts';
 import { Medkits, giveKits, AmmoLedger, Threats, MED, SHARE } from './squad.ts';
+import { THRUST, impactDamage } from './thrust.ts';
+import { newWatch, watchBoost, watchMove, watchTick, Watch } from './thrustwatch.ts';
+import { BASE_GROUND } from './basebox.ts';
+import { MARKS, readMark, Mark } from './marks.ts';
 const MODES: Record<string, number> = { ffa: 15, tdm: 30, dom: 150, ctf: 3 }; // score cible
 const SPOTS = [[0, 34], [-33, 33], [33, 35], [-34, 2], [34, -16], [-12, -34], [4, -36], [16, 2]];
 const rooms = new Map<string, any>(), fails = new Map<string, number[]>();
@@ -49,7 +53,7 @@ function spawn(r: any, p: any) {
   const far = (s: number[]) => Math.min(99, ...enemies.map((o: any) => Math.hypot(o.x - s[0], o.z - s[1])));
   const [x, z] = ffa ? [...SPOTS].sort((a, b) => far(b) - far(a))[0] : [BASES[p.team].x + Math.random() * 4 - 2, BASES[p.team].z];
   p.med.reset(); p.rounds = full(); p.spare = BASE.map(w => w.res);
-  Object.assign(p, { x, z, y: 0, hp: 100, safe: Date.now() + 2000, moved: Date.now() });
+  Object.assign(p, { w: newWatch(), x, z, y: 0, hp: 100, safe: Date.now() + 2000, moved: Date.now() });
   const f = r.match.get(p.c.id); Object.assign(f, { x, z, alive: true });
   send(p.c, 'respawn', { x, z });
 }
@@ -63,7 +67,7 @@ function leave(c: any) {
 function enter(c: any, r: any, name: string) {
   const teams = [...r.members.values()].map((p: any) => p.team);
   const team = r.mode === 'ffa' ? Math.max(-1, ...teams) + 1 : teams.filter(t => t === 0).length * 2 <= teams.length ? 0 : 1;
-  c.room = r; r.members.set(c.id, { c, name, team, ready: false, outfit: packOutfit(unpackOutfit(null)), tag: cleanTag(null), x: 0, y: 0, z: 0, yaw: 0, crouch: false, hp: 100, weapon: weapons[0].name, wk: {} as Record<string, number>, med: new Medkits(), rounds: full(), spare: BASE.map(w => w.res), cool: 0, safe: 0, moved: 0, em: null as null | { id: string; at: number; x: number; z: number; n: number }, emotes: 0, emoted: 0 });
+  c.room = r; r.members.set(c.id, { c, name, team, ready: false, outfit: packOutfit(unpackOutfit(null)), tag: cleanTag(null), x: 0, y: 0, z: 0, yaw: 0, crouch: false, hp: 100, weapon: weapons[0].name, wk: {} as Record<string, number>, med: new Medkits(), rounds: full(), spare: BASE.map(w => w.res), cool: 0, safe: 0, moved: 0, em: null as null | { id: string; at: number; x: number; z: number; n: number }, emotes: 0, emoted: 0, w: newWatch() as Watch, mark: null as Mark | null, marked: 0 });
   r.host ||= c.id; lobby(r);
 }
 function shoot(r: any, p: any, d: any) {
@@ -114,6 +118,8 @@ function handle(c: any, type: string, d: any) {
   else if (type === 'outfit') { const next = packOutfit(unpackOutfit(d.list)); if (next.join() !== p.outfit.join()) { p.outfit = next; lobby(r); } }
   // étiquette affichée seulement (grade et titre déclarés par le client) : valeurs inconnues écartées
   else if (type === 'tag') { const next = cleanTag(d.tag); if (JSON.stringify(next) !== JSON.stringify(p.tag)) { p.tag = next; lobby(r); } }
+  // repère tactique : un par joueur, vérifié, visible de sa seule équipe
+  else if (type === 'mark' && r.status === 'PLAYING') { if (Date.now() - (p.marked) >= MARKS.every) { p.marked = Date.now(); p.mark = d.on && r.mode !== 'ffa' ? readMark(d) : null; } }
   else if (type === 'team' && !playing && r.mode !== 'ffa' && (d.id === c.id || host)) { const o = r.members.get(d.id); if (o) { o.team = d.team ? 1 : 0; o.ready = false; } lobby(r); }
   else if (type === 'ready' && !playing) { p.ready = d.on; lobby(r); }
   else if (type === 'kick' && host && d.id !== c.id) { const o = r.members.get(d.id); if (o) { out(o.c, 'Vous avez été expulsé de la room.'); leave(o.c); } }
@@ -124,20 +130,27 @@ function handle(c: any, type: string, d: any) {
     if (all.some((q: any) => q.c.id !== r.host && !q.ready)) return fail(c, 'Tous les joueurs doivent être prêts.');
     r.match = new Match({ mode: r.mode, duration: r.duration, target: MODES[r.mode], bots: 0, difficulty: 2 }); r.match.fighters = [];
     for (const q of all) r.match.join(q.c.id, q.name).team = q.team;
-    r.match.start(); r.status = 'COUNTDOWN'; r.ledger = new AmmoLedger(); r.threats = new Threats(); all.forEach((q: any) => { q.wk = {}; spawn(r, q); }); lobby(r);
+    r.match.start(); r.status = 'COUNTDOWN'; r.ledger = new AmmoLedger(); r.threats = new Threats(); all.forEach((q: any) => { q.wk = {}; q.mark = null; spawn(r, q); }); lobby(r);
   } else if (type === 'state' && r.status === 'PLAYING') {
     const f = r.match.get(c.id), now = Date.now(), far = Math.hypot(d.x - p.x, d.z - p.z);
     if (!f.alive) return;
-    if (far > NET.maxSpeed * (now - p.moved) / 1000 + 1 || Math.abs(d.x) > 39 || Math.abs(d.z) > 39) return send(c, 'respawn', { x: p.x, z: p.z });
+    // en vol, la vitesse horizontale maximale est celle de la propulsion
+    if (far > (p.w.jet.air ? THRUST.maxSpeed + 1.5 : NET.maxSpeed) * (now - p.moved) / 1000 + 1 || Math.abs(d.x) > 39 || Math.abs(d.z) > 39) return send(c, 'respawn', { x: p.x, z: p.z });
     // réserve déclarée : jamais plus que les cartouches que le serveur sait restantes
     if (Array.isArray(d.spare)) p.spare = BASE.map((w, i) => Math.max(0, Math.min(w.res, p.rounds[i], Math.floor(+d.spare[i]) || 0)));
     if (BASE.some(w => w.name === d.weapon) && d.weapon !== p.weapon) p.med.cancel();
     // tout déplacement, saut ou accroupissement interrompt l'émote
     if (p.em && (d.move === 'jump' || d.move === 'crouch' || Math.hypot(d.x - p.em.x, d.z - p.em.z) > .35)) p.em = null;
-    Object.assign(p, { x: d.x, y: Math.max(0, Math.min(6, d.y)), z: d.z, yaw: d.yaw, crouch: d.move === 'crouch', moved: now, weapon: weapons.slice(0, BASE_WEAPONS).some(w => w.name === d.weapon) ? d.weapon : p.weapon }); f.x = p.x; f.z = p.z;
+    // hauteur jugée par le serveur : ce qui sort des bornes est replacé
+    let height = Math.max(0, Math.min(THRUST.ceiling + .5, d.y));
+    const verdict = watchMove(p.w, d.x, height, d.z, now / 1000, BASE_GROUND);
+    if (verdict.fix !== undefined) { height = verdict.fix; send(c, 'correct', { x: d.x, y: height, z: d.z, fuel: p.w.jet.fuel }); }
+    if (verdict.impact) p.hp = Math.max(Math.min(p.hp, 1), p.hp - impactDamage(verdict.impact)); // brutal, jamais mortel
+    Object.assign(p, { x: d.x, y: height, z: d.z, yaw: d.yaw, crouch: d.move === 'crouch', moved: now, weapon: weapons.slice(0, BASE_WEAPONS).some(w => w.name === d.weapon) ? d.weapon : p.weapon }); f.x = p.x; f.z = p.z;
   } else if (type === 'give' && r.status === 'PLAYING') give(r, p, d);
   else if (type === 'action' && r.status === 'PLAYING') {
     if (d.name === 'fire') shoot(r, p, d);
+    else if (d.name === 'boost') { if (r.match.get(c.id).alive && watchBoost(p.w, Date.now() / 1000, +d.wx || 0, +d.wz || 0)) { p.em = null; p.med.cancel(); } }
     else if (d.name === 'med' && r.match.get(c.id).alive) p.med.start(p.hp, 100);
     else if (d.name === 'medx') p.med.cancel();
     else if (d.name === 'emote') {
@@ -166,6 +179,7 @@ setInterval(() => {
     const m: Match = r.match; r.used = now; m.tick(dt);
     if (m.state === 'PLAYING' && r.status === 'COUNTDOWN') { r.status = 'PLAYING'; r.members.forEach((p: any) => p.moved = now); }
     for (const p of r.members.values()) {
+      watchTick(p.w, dt);
       if (p.em && (!m.get(p.c.id)!.alive || now - p.em.at > getEmote(p.em.id)!.duration * 1000)) p.em = null;
       if (!m.get(p.c.id)!.alive) { p.med.cancel(); continue; }
       const used = p.med.tick(dt); if (!used) continue;
@@ -175,9 +189,10 @@ setInterval(() => {
     }
     for (const p of r.members.values()) { const f = m.get(p.c.id)!; if (!f.alive && f.respawn <= 0 && m.state === 'PLAYING') spawn(r, p); }
     const players = [...r.members.values()].map((p: any) => { const f = m.get(p.c.id)!; const i = BASE.findIndex(w => w.name === p.weapon), w = BASE[i];
-      return { id: p.c.id, med: p.med.n, heal: p.med.left, space: w ? Math.max(0, w.res - p.spare[i]) : 0, ratio: w ? p.spare[i] / w.res : 1, name: p.name, team: p.team, x: p.x, y: p.y, z: p.z, yaw: p.yaw, crouch: p.crouch, weapon: p.weapon, hp: p.hp, alive: f.alive, kills: f.kills, deaths: f.deaths, assists: f.assists, score: f.score, ping: p.c.ping, wk: p.wk, em: p.em?.id ?? '', et: p.em ? now - p.em.at : 0, en: p.em?.n ?? 0 }; });
+      return { id: p.c.id, med: p.med.n, heal: p.med.left, space: w ? Math.max(0, w.res - p.spare[i]) : 0, ratio: w ? p.spare[i] / w.res : 1, name: p.name, team: p.team, x: p.x, y: p.y, z: p.z, yaw: p.yaw, crouch: p.crouch, weapon: p.weapon, hp: p.hp, alive: f.alive, kills: f.kills, deaths: f.deaths, assists: f.assists, score: f.score, ping: p.c.ping, wk: p.wk, em: p.em?.id ?? '', et: p.em ? now - p.em.at : 0, en: p.em?.n ?? 0, fl: p.w.jet.air && f.alive ? 1 : 0, bn: p.w.count, fu: Math.round(p.w.jet.fuel) }; });
     const match = { state: m.state, mode: r.mode, time: m.time, duration: r.duration, teamScore: m.teamScore, winner: m.winner, zones: m.zones, flags: m.flags };
-    r.members.forEach((p: any) => send(p.c, 'snap', { players, match }));
+    // les repères ne partent qu'aux coéquipiers
+    r.members.forEach((p: any) => send(p.c, 'snap', { players, match, marks: r.mode === 'ffa' ? [] : [...r.members.values()].filter((o: any) => o.mark && o.team === p.team && o !== p).map((o: any) => ({ id: o.c.id, name: o.name, ...o.mark })) }));
     if (m.state === 'FINISHED') { r.match = null; r.status = 'WAITING'; r.members.forEach((p: any) => p.ready = false); lobby(r); }
   }
 }, 1000 / NET.hz);

@@ -1,5 +1,6 @@
 // Assemblage modulaire du soldat : chaque équipement ajoute ses pièces à l'articulation qui le porte
 // (tête, buste, bras, cuisses, tibias). Il suit donc les animations sans déformation.
+import { thrusterParts } from './thrustfx';
 import * as THREE from 'three';
 import { merge, Part } from './parts';
 import { assemble, emptySheet, Sheet, Body, L1, L2 } from './anatomy';
@@ -56,6 +57,8 @@ export function outfitParts(o: Outfit, skin = 0xa8754f): Sheet {
   if (bt === 'desert') { b(shin, bc, 0, -.365, 0, .198, .18, .218); toe(.085); b(shin, sole, 0, -.45, .045, .215, .03, .32); b(shin, shade(bc), 0, -.285, 0, .205, .025, .225); b(shin, shade(bc, .6), 0, -.37, .112, .08, .12, .008); }
   if (bt === 'low') { b(shin, pants, 0, -.36, 0, .185, .06, .2); b(shin, bc, 0, -.41, 0, .192, .085, .215); toe(.07); b(shin, 0x2a2a2a, 0, -.452, .04, .208, .024, .31); b(shin, shade(bc, .6), 0, -.405, .16, .1, .02, .07); }
   if (bt === 'assault') { b(shin, bc, 0, -.355, 0, .208, .2, .232); toe(.095); b(shin, shade(bc, .7), 0, -.41, .185, .2, .07, .025); b(shin, sole, 0, -.452, .04, .225, .03, .325); b(shin, STRAP, 0, -.33, 0, .215, .028, .238); b(shin, METAL, .11, -.33, .03, .008, .03, .03); }
+
+  shin.push(...thrusterParts(shade(bc, .8)));
 
   // ───── bras ─────
   const g = id('gloves'), gc = col('gloves'), A = id('arms'), ac = col('arms');

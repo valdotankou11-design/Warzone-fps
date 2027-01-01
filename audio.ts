@@ -253,6 +253,11 @@ export class AudioManager {
     if (!this.ready) return; const t = this.ctx!.currentTime, out = this.bus.fx;
     this.burst(out, t, .4, .025, 5200, 'bandpass', 4, .001); this.tone(out, 3100, t + .02, .08, .18, 'triangle', 2950); this.burst(out, t + .11, .3, .04, 2200, 'bandpass', 3, .001); this.tone(out, 880, t + .11, .08, .09, 'triangle', 700);
   }
+  // poussée des bottes : souffle bref et sourd, plus grave au départ du sol
+  thrust(first: boolean) {
+    if (!this.ready) return; const t = this.ctx!.currentTime, out = this.bus.fx;
+    this.burst(out, t, first ? .5 : .38, first ? .34 : .24, first ? 620 : 980, 'bandpass', .8, .012); this.burst(out, t, .25, .12, 220, 'lowpass', .7, .004); this.tone(out, first ? 120 : 170, t, .18, .2, 'sine', 55);
+  }
   // feu d'artifice : détonation lointaine puis crépitement
   firework() {
     if (!this.ready) return; const t = this.ctx!.currentTime + .25, out = this.bus.amb;

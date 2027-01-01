@@ -1,9 +1,12 @@
 // InputManager : tactile, clavier et souris pilotent les mêmes actions
+import { settings } from './settings';
+export const JET_KEYS = ['Space', 'KeyQ', 'KeyB', 'ShiftRight', 'Mouse1'];
+const jetKey = () => JET_KEYS[settings.jetkey ?? 0] ?? 'Space';
 export const touch = matchMedia('(pointer: coarse)').matches;
-export const input = { keys: {} as Record<string, boolean>, jx: 0, jy: 0, firing: false, aiming: false, sprint: false, playing: false };
+export const input = { keys: {} as Record<string, boolean>, jx: 0, jy: 0, firing: false, aiming: false, sprint: false, playing: false, mapping: false };
 const $ = (id: string) => document.getElementById(id)!;
 export function clearInput() { input.firing = input.aiming = input.sprint = false; input.jx = input.jy = 0; input.keys = {}; $('knob').style.transform = ''; }
-type Actions = { look(dx: number, dy: number): void; fire(): void; reload(): void; nade(down: boolean): void; pin(): void; med(): void; interact(): void; view(): void; next(): void; select(n: number): void; pause(): void; wheel: { readonly open: boolean; readonly selected: number; show(x?: number, y?: number): void; move(x: number, y: number): void; release(cancelled?: boolean): void; confirm(): void; close(): void; choose(i: number): void } };
+type Actions = { boost(): void; hop(): void; look(dx: number, dy: number): void; fire(): void; reload(): void; nade(down: boolean): void; pin(): void; med(): void; interact(): void; view(): void; next(): void; select(n: number): void; pause(): void; wheel: { readonly open: boolean; readonly selected: number; show(x?: number, y?: number): void; move(x: number, y: number): void; release(cancelled?: boolean): void; confirm(): void; close(): void; choose(i: number): void } };
 
 export function bindControls(canvas: HTMLElement, a: Actions) {
   // un identifiant de doigt par élément : multitouch sans conflit
@@ -22,7 +25,7 @@ export function bindControls(canvas: HTMLElement, a: Actions) {
   const drag = (_: PointerEvent, dx: number, dy: number) => a.look(dx * 2.5, dy * 2.5);
   pad(canvas, () => {}, drag);
   for (const id of ['fire', 'fire2']) pad($(id), () => { input.firing = true; a.fire(); }, id === 'fire' ? drag : undefined, () => input.firing = false);
-  pad($('jump'), () => { input.keys.Space = true; input.keys.KeyC = false; }, undefined, () => input.keys.Space = false);
+  pad($('jump'), () => { input.keys.Space = true; input.keys.KeyC = false; a.boost(); }, undefined, () => input.keys.Space = false);
   const taps: [string, () => void][] = [['aim', () => input.aiming = !input.aiming], ['duck', () => input.keys.KeyC = !input.keys.KeyC], ['run', () => input.sprint = !input.sprint],
     ['rel', a.reload], ['pin', a.pin], ['med', a.med], ['use', a.interact], ['sw', a.next], ['ammo', a.next], ['pause', a.pause], ['view', a.view]];
   for (const [id, fn] of taps) pad($(id), fn);
@@ -34,12 +37,14 @@ export function bindControls(canvas: HTMLElement, a: Actions) {
   let held = 0;
   const locked = () => !!document.pointerLockElement;
   addEventListener('mousemove', e => { if (locked()) a.look(e.movementX, e.movementY); });
-  addEventListener('mousedown', e => { if (!locked()) return; if (a.wheel.open) return e.button === 0 ? a.wheel.confirm() : a.wheel.close(); if (e.button === 0) { input.firing = true; a.fire(); } if (e.button === 2) input.aiming = true; });
+  addEventListener('mousedown', e => { if (!locked()) return; if (a.wheel.open) return e.button === 0 ? a.wheel.confirm() : a.wheel.close(); if (e.button === 0) { input.firing = true; a.fire(); } if (e.button === 2) input.aiming = true; if (e.button === 1 && jetKey() === 'Mouse1') { e.preventDefault(); a.boost(); } });
   addEventListener('mouseup', e => { if (e.button === 0) input.firing = false; if (e.button === 2) input.aiming = false; });
   addEventListener('wheel', e => { if (locked() && !a.wheel.open) a.next(); });
   addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('keydown', e => {
-    if (!locked()) return; e.preventDefault(); input.keys[e.code] = true; if (e.repeat) return;
+    if (!locked() && !input.mapping) return; e.preventDefault(); input.keys[e.code] = true; if (e.repeat) return;
+    // propulsion sur la touche choisie ; si ce n'est pas Espace, Espace reste un saut ordinaire
+    if (e.code === jetKey()) a.boost(); else if (e.code === 'Space') a.hop();
     // roue des émotes : X ouvre ou valide, chiffres 1 à 6 pour choisir directement
     if (e.code === 'KeyX') { if (a.wheel.open) a.wheel.confirm(); else { held = e.timeStamp; a.wheel.show(); } return; }
     if (a.wheel.open && e.code.startsWith('Digit')) return a.wheel.choose(+e.code.slice(5) - 1);

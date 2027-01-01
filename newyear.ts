@@ -1,10 +1,11 @@
-// « Réveillon 2027 » : la place en fête, la nuit. Chiffres géants, scène et platines, buffets, ballons,
+// Le réveillon : la place en fête, la nuit. L'année en géant (yearsign.ts), scène et platines, buffets, ballons,
 // barrières de foule et feux d'artifice. Tout est construit par le code.
 import * as THREE from 'three';
 import { mesh } from './crates';
 import { Part, limb } from './parts';
 import { Bulbs } from './xmas';
 import { KIND, Kind } from './matter';
+import { EVENT } from './event';
 
 const as = (k: Kind, c: number) => c + (KIND[k] + 1) * 2 ** 32;
 const bx = (c: number, x: number, y: number, z: number, w: number, h: number, d: number, rx = 0, ry = 0, rz = 0): Part => ['box', c, x, y, z, w, h, d, rx, ry, rz];
@@ -13,22 +14,6 @@ const cyl = (c: number, x: number, y: number, z: number, r: number, h: number, r
 const GOLD = as('metal', 0xe0b23c), STEEL = as('metal', 0x9aa0a8), IRON = as('metal', 0x2a2c33), BLACK = as('rubber', 0x14151a), CLOTH = as('fabric', 0xf0ede4), VELVET = as('fabric', 0x3a1f66), BOTTLE = as('metal', 0x1e4a2c), FOIL = as('metal', 0xd9b24a), WOOD = as('wood', 0x5a3c28);
 const PARTY = [0xc3286a, 0x2f7ad0, 0xe0b23c, 0x2fa86a, 0x8a3fc0, 0xd9d9e2];
 
-// segments d'un chiffre : haut, haut droit, bas droit, bas, bas gauche, haut gauche, milieu
-const DIGITS: Record<string, string> = { '0': 'abcdef', '2': 'abged', '7': 'abc' };
-export function year(x: number, z: number, parent: THREE.Object3D, bulbs: Bulbs, text = '2027') {
-  const p: Part[] = [], W = 1.3, H = 2.4, T = .28, gap = .5, total = text.length * W + (text.length - 1) * gap;
-  [...text].forEach((ch, i) => {
-    const cx = -total / 2 + i * (W + gap) + W / 2, base = .9;
-    const seg: Record<string, [number, number, boolean]> = { a: [0, H, true], b: [W / 2, H * .75, false], c: [W / 2, H * .25, false], d: [0, 0, true], e: [-W / 2, H * .25, false], f: [-W / 2, H * .75, false], g: [0, H / 2, true] };
-    for (const s of DIGITS[ch]) {
-      const [sx, sy, flat] = seg[s], len = flat ? W + T : H / 2 + T;
-      p.push(bx(GOLD, cx + sx, base + sy, 0, flat ? len : T, flat ? T : len, .34));
-      for (let t = -len / 2 + .15; t < len / 2; t += .3) bulbs.add(x + cx + sx + (flat ? t : 0), base + sy + (flat ? 0 : t), z + .2, s.charCodeAt(0) % 2 ? 0 : 4);
-    }
-  });
-  p.push(bx(VELVET, 0, .35, 0, total + 1.2, .7, 1.2), bx(GOLD, 0, .72, 0, total + 1.3, .06, 1.3), bx(GOLD, 0, .04, 0, total + 1.3, .08, 1.3));
-  return mesh(p, x, 0, z, parent);
-}
 // horloge géante sur le point de sonner minuit
 export function clockTower(x: number, z: number, parent: THREE.Object3D, bulbs: Bulbs) {
   const p: Part[] = [bx(as('brick', 0x6a4a52), 0, 2, 0, 2.2, 4, 2.2), bx(GOLD, 0, 4.05, 0, 2.5, .14, 2.5), bx(as('plaster', 0x3a3448), 0, 5.1, 0, 2, 2, 2), ['cone', as('metal', 0x2f3a4a), 0, 6.9, 0, 1.6, 1.6, 1.6, 0, Math.PI / 4], ball(GOLD, 0, 7.8, 0, .2)];
@@ -95,4 +80,4 @@ export function skyline(parent: THREE.Object3D, bulbs: Bulbs, r: (a: number, b: 
   }
   const set = new THREE.InstancedMesh(pane, lit, windows.length); windows.forEach((w, i) => set.setMatrixAt(i, w)); set.userData.keep = true; set.raycast = () => {}; parent.add(set);
 }
-export const NEWYEAR_COLORS = [0xff4a6a, 0x4ac8ff, 0xffd34a, 0x6aff8a, 0xc46aff, 0xffffff];
+export const NEWYEAR_COLORS = EVENT.colors.fireworks;

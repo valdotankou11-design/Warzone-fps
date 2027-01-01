@@ -1,6 +1,6 @@
 // Maps de saison : ouvertes et fermées automatiquement selon la date de l'appareil.
 //  · Veillée de Noël : ouverte le 1er décembre, verrouillée à partir du 31 janvier
-//  · Réveillon 2027  : ouverte le 30 décembre, verrouillée à partir du 1er mars
+//  · Réveillon       : ouverte le 30 décembre, verrouillée à partir du 1er mars
 export const XMAS = 4, NEWYEAR = 5;
 type Window = { from: [number, number]; lock: [number, number]; opens: string };
 // [mois, jour] : ouverture incluse, verrouillage inclus

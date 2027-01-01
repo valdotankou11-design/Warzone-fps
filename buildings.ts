@@ -33,7 +33,7 @@ for (const z of [15, 29]) {
 for (const [x, z] of [[-35, -6], [35, 6], [13, 33]]) {
   for (const a of [-1.6, 1.6]) for (const b of [-1.6, 1.6]) box(x + a, z + b, .3, 7, .3, 0x6d5138);
   for (const y of [2.3, 4.6]) for (const s of [-1.6, 1.6]) { box(x, z + s, 3.4, .14, .14, 0x6d5138, y, false); box(x + s, z, .14, .14, 3.4, 0x6d5138, y, false); }
-  box(x, z, 4.4, .3, 4.4, 0x8a6a48, 7, false);
+  box(x, z, 4.4, .3, 4.4, 0x8a6a48, 7, false); collider(x, z, 4.4, .3, 4.4, 7);
   for (const s of [-2.1, 2.1]) { box(x, z + s, 4.4, 1, .15, 0x6d5138, 7.3, false); box(x + s, z, .15, 1, 4.4, 0x6d5138, 7.3, false); }
   box(x, z, 5, .25, 5, 0x56663c, 9.6, false); for (const a of [-2, 2]) box(x + a, z + a, .15, 2.4, .15, 0x6d5138, 7.3, false);
 }

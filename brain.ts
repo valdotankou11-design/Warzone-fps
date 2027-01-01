@@ -2,7 +2,7 @@
 import { Health } from './health';
 import type { Order } from './objectives';
 import { memory, TacticalMemory, Role } from './tactics';
-export type Vec = { x: number; z: number };
+export type Vec = { x: number; z: number; y?: number };
 export type World = { free(x: number, z: number): boolean; los(a: Vec, b: Vec, h: number): boolean; covers: Vec[] };
 export type State = 'patrouille' | 'alerte' | 'combat' | 'recherche' | 'couverture' | 'repli' | 'mort';
 export const CLASSES = [

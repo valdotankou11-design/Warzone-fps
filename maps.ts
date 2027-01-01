@@ -11,9 +11,16 @@ import { detailBuilding, ROLES, Role } from './details';
 import { model, pickupTruck } from './vehicles';
 import { lampMaterial } from './surface';
 import { XMAS, NEWYEAR, mapOpen, lockText } from './season';
-import { year, clockTower, djBooth, buffet, balloons, crowdFence, mortar, confetti, skyline } from './newyear';
+import { clockTower, djBooth, buffet, balloons, crowdFence, mortar, confetti, skyline } from './newyear';
+import { createYearSign, signWidth } from './yearsign';
+import { EVENT, eventYear, partyName } from './event';
+import { KIND, Kind } from './matter';
 
-export const MAP_NAMES = ['Base frontalière', 'Désert', 'Zone industrielle', 'Forêt', 'Veillée de Noël', 'Réveillon 2027'];
+const as = (k: Kind, c: number) => c + (KIND[k] + 1) * 2 ** 32;
+export const MAP_NAMES = ['Base frontalière', 'Désert', 'Zone industrielle', 'Forêt', 'Veillée de Noël', partyName()];
+// le panneau de l'année et ce qui l'entoure ; le nom de la soirée suit le calendrier
+export let yearSign: ReturnType<typeof createYearSign> | undefined;
+export const refreshNames = () => { MAP_NAMES[NEWYEAR] = partyName(); };
 export { XMAS, NEWYEAR, mapOpen, lockText };
 type Map3 = { g: THREE.Group; solids: THREE.Mesh[]; boxes: THREE.Box3[]; bg: any; fog: THREE.Fog };
 // points de jeu à laisser libres : apparitions, soins, ramassages, zones, bases, ravitaillement
@@ -138,9 +145,13 @@ const BUILD: (Spec | null)[] = [null, {
       // guirlandes au bord des toits
       for (const s of [-1, 1]) { mesh(bulbs.string([x - w / 2, 3.75, z + s * (d / 2 + .25)], [x + w / 2, 3.75, z + s * (d / 2 + .25)], .18, .4), 0, 0, 0, g); mesh(bulbs.string([x + s * (w / 2 + .25), 3.75, z - d / 2], [x + s * (w / 2 + .25), 3.75, z + d / 2], .18, .4), 0, 0, 0, g); }
     });
-    // les pièces maîtresses : « 2027 » illuminé et l'horloge de minuit
-    if (clear(12, 12, 8, 1.6, .5)) { placed.push([12, 12, 9, 2.4]); block(12, 12, 8.2, 3.6, 1.2); year(12, 12, g, bulbs); }
-    if (clear(-12, -11, 2.4, 2.4, .5)) { placed.push([-12, -11, 3, 3]); block(-12, -11, 2.2, 7, 2.2); clockTower(-12, -11, g, bulbs); }
+    // les pièces maîtresses : l'année illuminée (automatique) et l'horloge de minuit
+    if (clear(12, 12, 9, 1.6, .5)) { placed.push([12, 12, 10, 2.4]); block(12, 12, signWidth() + .8, 3.6, 1.2);
+      const w = signWidth(), velvet = as('fabric', EVENT.colors.plinth), gilt = as('metal', EVENT.colors.digit);
+      mesh([['box', velvet, 0, .35, 0, w + 1.2, .7, 1.2], ['box', gilt, 0, .72, 0, w + 1.3, .06, 1.3], ['box', gilt, 0, .04, 0, w + 1.3, .08, 1.3]], 12, 0, 12, g);
+      yearSign = createYearSign(12, 12, g, eventYear()); yearSign.root.userData.keep = true;
+    }
+    if (EVENT.decorations.clockTower && clear(-12, -11, 2.4, 2.4, .5)) { placed.push([-12, -11, 3, 3]); block(-12, -11, 2.2, 7, 2.2); clockTower(-12, -11, g, bulbs); }
     many(4, 3.6, 1.4, (x, z, i) => { block(x, z, 3.5, 1.6, .9); djBooth(x, z, g, bulbs, i); });
     many(8, 2.8, 1.3, (x, z, i) => { block(x, z, 2.7, 1.1, 1.15); buffet(x, z, g, i); });
     many(11, 3.8, 1.2, (x, z, i) => { block(x, z, 3.6, 1.1, .5); crowdFence(x, z, g, i); });
@@ -148,11 +159,11 @@ const BUILD: (Spec | null)[] = [null, {
     many(7, 3, 2, crates);
     many(6, 2.6, 2.6, (x, z, i) => { block(x, z, 2.2, 1.6, 2.2); mesh([...gift(1.2, 1, -.4, 0, -.3, i + 1), ...gift(.9, .8, .6, 0, .5, i + 2), ...gift(.7, .6, -.3, 1.08, -.2, i + 3)], x, 0, z, g); });
     many(6, 1.3, .9, (x, z) => { block(x, z, 1.2, .9, .8); mortar(x, z, g); });
-    many(18, .8, .8, (x, z, i) => balloons(x, z, g, i));
+    if (EVENT.decorations.balloons) many(18, .8, .8, (x, z, i) => balloons(x, z, g, i));
     for (const x of [-5.2, 5.2]) for (const z of [-30, -18, -7, 7, 18, 30]) if (clear(x, z, .4, .4, .4)) { block(x, z, .3, 3.6, .3); lamppost(x, z, g, bulbs); }
     for (const z of [-30, -18, -7, 7, 18, 30]) mesh(bulbs.string([-5.2, 3.5, z], [5.2, 3.5, z], .8, .4), 0, 0, 0, g);
-    confetti(g, r);
-    skyline(g, bulbs, r);
+    if (EVENT.decorations.confetti) confetti(g, r);
+    if (EVENT.decorations.skyline) skyline(g, bulbs, r);
     bulbs.build(g);
   },
 }];
@@ -195,5 +206,7 @@ export const maps = {
       next = made[i] = { g, solids: solids.splice(s0), boxes: boxes.splice(b0), bg: new THREE.Color(spec.sky), fog: new THREE.Fog(spec.sky, spec.fog[0], spec.fog[1]) };
     }
     solids.push(...next.solids); boxes.push(...next.boxes); next.g.visible = true; scene.background = next.bg; scene.fog = next.fog; current = i; resetWorld();
+    // on arrive sur la place : l'année du moment est déjà en place, sans transition
+    if (i === NEWYEAR) { yearSign?.set(eventYear(), false); refreshNames(); }
   },
 };

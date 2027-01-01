@@ -1,0 +1,20 @@
+/* Propulsion : jauge sous le réticule (PC et mobile) et anneau autour du bouton tactile */
+#thrust{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:3;display:grid;justify-items:center;gap:3px;pointer-events:none;width:132px;font:700 10px Barlow,sans-serif;letter-spacing:1.4px;color:#dff7f2;text-shadow:0 1px 3px #000}
+#thrust .pips{display:flex;gap:4px}
+#thrust .pips i{width:16px;height:6px;transform:skewX(-24deg);border:1px solid #9eeee0aa;background:#0b0f0c80}
+#thrust .pips i.on{background:#7fe9d6;box-shadow:0 0 6px #7fe9d6}
+#thrust .tank{width:100%;height:4px;background:#0b0f0ca0;border-radius:2px;overflow:hidden}
+#thrust .tank b{display:block;height:100%;background:linear-gradient(90deg,#3aa9c9,#9ff5e2)}
+#thrust[data-state=empty],#thrust[data-state=charge]{color:#ffb08a}
+#thrust[data-state=empty] .tank b,#thrust[data-state=charge] .tank b{background:#e0763c}
+#thrust[data-state=ready]{opacity:.55}#thrust.cool .pips{opacity:.5}
+#thrust[data-state=off],body:not([data-ui=play]) #thrust,body.emoting #thrust,body.cine #thrust,body:not([data-ui=play]) #thrustflash{display:none}
+#thrustflash{position:fixed;left:0;right:0;bottom:0;height:24vh;pointer-events:none;z-index:1;opacity:0;background:radial-gradient(60% 100% at 50% 100%,#7fe9d655,#3aa9c922 45%,transparent 75%)}
+body #touch>div#jump::before{content:'';position:absolute;inset:-5px;border-radius:50%;pointer-events:none;background:conic-gradient(#7fe9d6 var(--fuel,360deg),#ffffff22 0);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px))}
+body #touch>div#jump[data-thrust=ready]{border-color:#7fe9d6}
+body #touch>div#jump[data-thrust=air]{background:#2c7f7acc;border-color:#c9fff4;box-shadow:0 0 14px #7fe9d6aa}
+body #touch>div#jump:is([data-thrust=empty],[data-thrust=charge]){border-color:#e0763c}
+body #touch>div#jump:is([data-thrust=empty],[data-thrust=charge])>.ic{opacity:.4}
+body #touch>div#jump:is([data-thrust=empty],[data-thrust=charge])::before{background:conic-gradient(#e0763c var(--fuel,0deg),#ffffff22 0)}
+body #touch>div#jump.cool>.ic{transform:scale(.82)}
+@media (pointer:coarse){#thrust{bottom:calc(70px + env(safe-area-inset-bottom));width:104px}#thrust small{font-size:9px}#thrust[data-state=ready]{display:none}}

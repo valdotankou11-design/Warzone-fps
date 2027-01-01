@@ -1,4 +1,5 @@
 // Corps du soldat low-poly : tête, casque, gilet, poches, bras, mains, jambes articulées, variantes
+import { thrusterParts, createFlames } from './thrustfx';
 import * as THREE from 'three';
 import { merge, limb, solid, Part } from './parts';
 import { gunGeometry, gunMaterial } from './gunmodels';
@@ -68,6 +69,7 @@ function geometries(type: number, variant: number, side: number): Geos {
     ['box', STRAP, 0, -.03, .1, .16, .14, .06], ['ball', GEAR, 0, -.02, .125, .07, .062, .045], ...[0, 1, 2].map((i): Part => ['box', 0x3a342a, 0, -.34 - i * .028, .113, .09, .008, .012]), ['box', shade(uni), 0, -.29, 0, .145, .045, .155],
     ['box', BOOT, 0, -.385, .0, .2, .13, .22], ['box', BOOT, 0, -.42, .09, .19, .08, .2], ['box', 0x0c0b09, 0, -.453, .04, .21, .022, .31],
   ];
+  shin.push(...thrusterParts());
   const sheet = emptySheet(); Object.assign(sheet, { torso, extra, head, thighL: thigh, thighR: thigh, shin });
   for (const [fore, up] of [[sheet.foreR, sheet.upperR], [sheet.foreL, sheet.upperL]]) {
     fore.push(['cyl', GLOVE, 0, -.258, 0, .035, .03, .035], ['cyl', shade(uni), 0, -.232, 0, .037, .025, .037]);
@@ -98,7 +100,7 @@ export function buildSoldier(type: number, variant: number, owner: object) {
   const gunId = type === 2 ? 2 : 0;
   const gun = mesh(gunGeometry(gunId), aim, gunMaterial); gun.rotation.y = Math.PI; gun.scale.setScalar(.92);
   const arms = createArms(lift, aim, armL, gun, mesh, badgeMat);
-  let thrown = false, ball: THREE.Mesh | undefined;
+  let thrown = false, ball: THREE.Mesh | undefined, flames: ReturnType<typeof createFlames> | undefined;
   let weapon = gunId, worn: Outfit | null = null, marked = true, show: ReturnType<typeof createEmoteRig> | undefined;
   let character: Character = who(type, variant);
   const shape = () => { body.scale.set(character.height, character.height, character.height); };
@@ -149,6 +151,8 @@ export function buildSoldier(type: number, variant: number, owner: object) {
       arms.override({ r, l, er: [-1, -.4, -.35], el: [.7, -1, -.2], pose: ['grip', 'open'] });
       ball.visible = p < .67; ball.position.set(r[0], r[1], r[2]);
     },
+    // propulseurs : intensité des flammes sous les bottes, de 0 à 1
+    thrust(power: number) { if (!flames && power <= 0) return; flames ??= createFlames(knees); flames(show?.on ? 0 : power); },
     muzzle: () => arms.muzzle(),
   };
 }

@@ -1,5 +1,8 @@
 import { labelY } from './enemy';
 // Client en ligne : navigateur de rooms, salon, joueurs distants. Le serveur décide du reste.
+import { syncClock } from './event';
+import type { Mark } from './marks';
+import type { Shared } from './tacmap';
 import { getEmote } from './emotes';
 import * as THREE from 'three';
 import { scene } from './world';
@@ -19,7 +22,7 @@ import { cleanTag, Tag } from './progression';
 import { createNametag } from './nametag';
 
 export type OnlineEnd = { winner: string; mode: ModeId; time: number; teamScore?: number[]; rows: ScoreRow[]; weaponKills: Record<string, number> };
-export type Hooks = { start(): void; respawn(x: number, z: number): void; health(hp: number, by: string): void; kit(n: number, left: number): void; gift(g: { kind: string; n: number; weapon: string; mine: boolean; other: string }): void; coop(stat: string): void; end(text: string, result?: OnlineEnd): void };
+export type Hooks = { start(): void; respawn(x: number, z: number): void; correct(x: number, y: number, z: number, fuel: number): void; health(hp: number, by: string): void; kit(n: number, left: number): void; gift(g: { kind: string; n: number; weapon: string; mine: boolean; other: string }): void; coop(stat: string): void; end(text: string, result?: OnlineEnd): void };
 
 const ONLINE: ModeId[] = ['ffa', 'tdm', 'dom', 'ctf']; // la survie reste solo côté serveur
 const MAP = 'Base frontalière'; // seule map jouable en ligne
@@ -28,7 +31,7 @@ const STATUS: Record<string, [string, string]> = { WAITING: ['En attente', 'ok']
 const defaultName = () => { try { return localStorage.getItem('wz-pseudo') || JSON.parse(localStorage.getItem('eclipse-stats') ?? '{}').name || ''; } catch { return ''; } };
 
 export class Online {
-  active = false; private me = ''; private snap: any; private room: any = null; private remotes = new Map<string, { e: Enemy; net: Interpolation; flash: number; boom?: boolean; show?: { n: number; start: number } }>();
+  active = false; private me = ''; private snap: any; private room: any = null; private remotes = new Map<string, { e: Enemy; net: Interpolation; flash: number; boom?: boolean; show?: { n: number; start: number }; bn?: number; fl?: boolean; push?: number; land?: number; vy?: number; py?: number }>();
   private marks = new THREE.Group(); private acc = 0; private seq = 0;
   private box = document.createElement('div');
   private ws: WebSocket | null = null; private connected = false; private error = ''; private list: any[] | null = null; private timer = 0; private tab: 'browse' | 'create' | 'join' = 'browse';
@@ -54,7 +57,7 @@ export class Online {
       if (ws !== this.ws) return;
       this.connected = true;
       this.net.connect({ send: r => ws.readyState === 1 && ws.send(r), onData: null, close: () => ws.close() }, 'joueur');
-      ws.onmessage = e => { this.net.receive(e.data); }; this.net.on = m => this.receive(m.type, m.data);
+      ws.onmessage = e => { this.net.receive(e.data); }; this.net.on = m => { syncClock(m.t); this.receive(m.type, m.data); };
       this.net.send('list', {}); this.render();
       clearInterval(this.timer); this.timer = window.setInterval(() => { if (!this.room) this.net.send('list', {}); }, 5000);
     };
@@ -245,6 +248,7 @@ export class Online {
     else if (type === 'respawn') { if (!this.active) { this.active = true; this.snap = null; this.hooks.start(); } this.hooks.respawn(d.x, d.z); }
     else if (type === 'gift' && this.active) this.hooks.gift({ kind: d.kind, n: d.n, weapon: d.weapon, mine: !!d.mine, other: d.mine ? d.to : d.from });
     else if (type === 'coop' && this.active) { if (['medGiven', 'ammoGiven', 'rescues', 'protects', 'covers'].includes(d.stat)) this.hooks.coop(d.stat); }
+    else if (type === 'correct' && this.active) this.hooks.correct(d.x, d.y, d.z, d.fuel);
     else if (type === 'shot') { const r = this.remotes.get(d.from); if (r) { r.flash = .1; r.boom = true; } }
     else if (type === 'snap' && this.active) {
       this.snap = d; const t = Date.now(); this.seq++;
@@ -283,11 +287,31 @@ export class Online {
   get allowThird() { return !!this.room?.tps; }
   fire(yaw: number, pitch: number, max: number, weapon: string) { this.net.send('action', { name: 'fire', yaw, pitch, max, weapon }); }
   // émote d'un joueur distant : l'horloge locale part de l'avancement annoncé par le serveur
+  // propulsion d'un autre joueur : impulsions annoncées par le serveur, vitesse verticale lue sur la trajectoire
+  private flightOf(r: { e: { g: { position: { x: number; y: number; z: number } } }; bn?: number; fl?: boolean; push?: number; land?: number; vy?: number; py?: number }, p: any, dt: number) {
+    if (!p) return;
+    const y = r.e.g.position.y, vy = r.py === undefined ? 0 : (y - r.py) / Math.max(dt, .001); r.py = y; r.vy = (r.vy ?? 0) + (vy - (r.vy ?? 0)) * Math.min(1, dt * 12);
+    if (r.bn !== undefined && p.bn !== r.bn) { r.push = 1; audio.thrust(!r.fl); }
+    r.bn = p.bn; if (r.fl && !p.fl) r.land = .7; r.fl = !!p.fl;
+    r.push = Math.max(0, (r.push ?? 0) - dt * 2.8); r.land = Math.max(0, (r.land ?? 0) - dt * 3.6);
+    return { air: r.fl, vy: r.vy, push: r.push, land: r.land };
+  }
   private emoteOf(r: { show?: { n: number; start: number } }, p: any) {
     if (!getEmote(p.em)) return void (r.show = undefined);
     const show = r.show?.n === p.en ? r.show! : (r.show = { n: p.en as number, start: Date.now() - p.et });
     return { id: p.em as string, t: (Date.now() - show.start) / 1000 };
   }
+  // impulsion : la position du moment part d'abord, pour que le serveur juge au bon endroit
+  boost(at: { x: number; y: number; z: number }, wx: number, wz: number) { if (!this.active || !this.last) return; this.net.send('state', { ...this.last, ...at }); this.net.send('action', { name: 'boost', wx, wz }); }
+  private last?: Record<string, unknown>;
+  // repère tactique : le serveur limite la cadence, le dernier état demandé part toujours
+  private markWait = 0; private markAt = 0;
+  sendMark(mark: Mark | null) {
+    clearTimeout(this.markWait);
+    const go = () => { if (!this.active) return; this.markAt = Date.now(); this.net.send('mark', mark ? { on: true, ...mark } : { on: false }); };
+    const wait = 300 - (Date.now() - this.markAt); if (wait <= 0) go(); else this.markWait = window.setTimeout(go, wait);
+  }
+  tacMarks(): Shared[] { return this.active ? this.snap?.marks ?? [] : []; }
   emote(id: string) { if (this.active) this.net.send('action', { name: 'emote', id }); }
   med(on: boolean) { this.net.send('action', { name: on ? 'med' : 'medx' }); }
   give(to: string, kind: 'med' | 'ammo', n: number) { this.net.send('give', { to, kind, n }); }
@@ -302,13 +326,13 @@ export class Online {
     }));
   }
   update(dt: number, s: { x: number; y: number; z: number; yaw: number; pitch: number; move: string; combat: string; weapon: string; spare: number[] }, eye: THREE.Vector3) {
-    if ((this.acc += dt) >= 1 / NET.hz) { this.acc = 0; this.net.send('state', s); }
+    this.last = s; if ((this.acc += dt) >= 1 / NET.hz) { this.acc = 0; this.net.send('state', s); }
     const out = { x: 0, y: 0, z: 0, yaw: 0 };
     for (const [id, r] of this.remotes) {
       const p = this.snap.players.find((p: any) => p.id === id);
       r.e.wear(this.outfits.get(id) ?? null);
       if (p && r.boom) { r.boom = false; audio.shot(weapons.findIndex(w => w.name === p.weapon), Math.hypot(r.e.g.position.x - eye.x, r.e.g.position.z - eye.z)); }
-      if (p && r.net.sample(Date.now(), out)) r.e.puppet(out, p.alive, p.crouch, TEAM[p.team]?.color ?? 0xff3b30, (r.flash -= dt) > 0, dt, weapons.findIndex(w => w.name === p.weapon), p.heal > 0, this.emoteOf(r, p));
+      if (p && r.net.sample(Date.now(), out)) r.e.puppet(out, p.alive, p.crouch, TEAM[p.team]?.color ?? 0xff3b30, (r.flash -= dt) > 0, dt, weapons.findIndex(w => w.name === p.weapon), p.heal > 0, this.emoteOf(r, p), this.flightOf(r, p, dt));
       // grade, titre et pseudo au-dessus des autres joueurs
       let label = this.labels.get(id); if (!label) this.labels.set(id, label = createNametag(scene));
       if (p?.alive) { label.set(this.tags.get(id) ?? cleanTag(null), p.name); label.place(r.e.g.position.x, r.e.g.position.y + labelY(r.e.g, p.crouch), r.e.g.position.z, eye, 45, .75); } else label.hide();

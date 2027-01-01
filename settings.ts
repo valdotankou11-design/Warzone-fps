@@ -16,6 +16,7 @@ const defs: Def[] = [ // sans min/max : case à cocher
   { key: 'volfx', label: 'Volume des effets (impacts, explosions, objets)', cat: 'Audio', def: 1, min: 0, max: 1, step: .05, show: pct },
   { key: 'sens', label: 'Sensibilité de la caméra (souris et tactile)', cat: 'Commandes', def: 2, min: .5, max: 4, step: .05, show: times },
   { key: 'ads', label: 'Sensibilité de visée', cat: 'Commandes', def: .7, min: .2, max: 1.5, step: .05, show: times },
+  { key: 'jetkey', label: 'Touche de propulsion (PC)', cat: 'Commandes', def: 0, min: 0, max: 4, step: 1, show: v => ['Espace', 'A (AZERTY) / Q', 'B', 'Maj droite', 'Clic molette'][v] },
   { key: 'invert', label: 'Inverser la vue verticale', cat: 'Commandes', def: 0 },
   { key: 'size', label: 'Taille des boutons tactiles', cat: 'Commandes', def: 1, min: .8, max: 1.2, step: .05, show: pct },
   { key: 'opacity', label: 'Opacité des boutons tactiles', cat: 'Commandes', def: .9, min: .3, max: 1, step: .05, show: pct },
@@ -32,7 +33,7 @@ const defs: Def[] = [ // sans min/max : case à cocher
 const NOTES: Record<string, string> = {
   Monde: '« Cycle » : la journée avance pendant la partie jusqu’au soir puis à la nuit. « Variable » : la météo est tirée selon la map. La nuit, la pluie, le brouillard et la poussière réduisent aussi la vue des soldats. En ligne : toujours de jour et dégagé, pour que tout le monde voie pareil.',
   Audio: 'La musique démarre au premier contact avec l’écran (règle des navigateurs). La voix utilise la synthèse vocale de l’appareil.',
-  Commandes: 'PC : ZQSD/WASD bouger · Maj sprint · C accroupi · Espace saut · Clic tirer · Clic droit viser · R recharger · 1-4 armes · G grenade · E interagir · V changer de vue · M carte · Tab scores · Échap pause. La réassignation des touches est indisponible.',
+  Commandes: 'PC : ZQSD/WASD bouger · Maj sprint · C accroupi · Espace propulsion (réglable ci-dessus ; appuyez de nouveau en l’air) · Clic tirer · Clic droit viser · R recharger · 1-4 armes · G grenade · E interagir · V changer de vue · M carte et marqueur · Tab scores · Échap pause. Les autres touches ne sont pas réassignables.',
 };
 
 export const settings: Record<string, number> = {};

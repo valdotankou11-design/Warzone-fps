@@ -78,7 +78,7 @@ for (const o of scene.children) {
 }
 
 // aperçus des 4 maps : de vraies images rendues par le jeu ; toucher une carte la choisit pour les modes
-const ABOUT = ['Hangar, entrepôt, carrefour', 'Dunes, rochers, cactus', 'Conteneurs, cuves, usines', 'Forêt dense et troncs', 'Village enneigé, sapin, marché', 'Place en fête, 2027, feux d’artifice'];
+const ABOUT = ['Hangar, entrepôt, carrefour', 'Dunes, rochers, cactus', 'Conteneurs, cuves, usines', 'Forêt dense et troncs', 'Village enneigé, sapin, marché', 'Place en fête, année géante, feux d’artifice'];
 export const previews: string[] = []; // vues réelles des maps, pour le chargement et la préparation
 export function mapPreview(renderer: THREE.WebGLRenderer) {
   const cam = new THREE.PerspectiveCamera(48, renderer.domElement.width / renderer.domElement.height, .1, 300);

@@ -39,6 +39,8 @@ const SCHEMA = {
   hello: { name: S }, welcome: { playerId: S }, bye: { reason: S }, spawn: { id: S, name: S, team: N }, despawn: { id: S },
   state: { x: N, y: N, z: N, yaw: N, pitch: N, move: S, combat: S, weapon: S },
   create: { name: S, room: S, mode: S }, join: { name: S, code: S }, list: {}, rooms: { list: O }, room: { room: O, you: S }, set: {}, kick: { id: S }, start: {}, ready: { on: B }, outfit: { list: O }, tag: { tag: O }, snap: { players: O, match: O }, respawn: { x: N, z: N }, shot: { from: S },
+  correct: { x: N, y: N, z: N, fuel: N }, // le serveur refuse une position : le client s'y replace
+  mark: { on: B }, // repère tactique (position et catégorie), partagé avec l'équipe seulement
   action: { name: S }, // intention : fire, reload, jump, switch, respawn, interact, med, medx
   give: { to: S, kind: S, n: N }, gift: { from: S, to: S, kind: S, n: N, weapon: S }, coop: { stat: S },
   health: { id: S, hp: N, armor: N, alive: B }, damage: { from: S, to: S, amount: N }, kill: { killer: S, victim: S }, team: { id: S, team: N },

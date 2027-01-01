@@ -18,6 +18,7 @@ export class ObjectiveHUD {
     events.on('wave-cleared', w => n('VAGUE REPOUSSÉE', `${w.index}/${w.total}`));
     events.on('installation-attacked', i => { if (!i.hostile) n('POSITION ATTAQUÉE'); });
   }
+  announce(title: string, text = '') { this.queue.unshift([title, text]); this.busy = 0; }
   clear() { this.queue = []; this.busy = 0; $('notice').className = ''; }
   // custom : panneau fourni par la campagne
   update(dt: number, m: MissionSystem | null, fallback: string, custom?: { name: string; goal: string; prog: string; sec: string; ratio: number }) {

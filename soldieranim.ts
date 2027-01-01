@@ -1,9 +1,9 @@
 // Animations des soldats (IA et joueurs distants) : aucune dépendance au moteur
 type Node = { rotation: { x: number; y: number; z: number }; position: { x: number; y: number; z: number } };
 export type Rig = { root: Node; up: Node; aim: Node; armL: Node; head: Node; legs: Node[]; knees: Node[] };
-export type Anim = { phase: number; blend: number; crouch: number; t: number; turn: number };
-export type Pose = { fwd: number; side: number; crouch: boolean; ready: boolean; reload: number; kick: number; flinch: number; scan: boolean; air: boolean };
-export const newAnim = (t = 0): Anim => ({ phase: 0, blend: 0, crouch: 0, t, turn: 0 });
+export type Anim = { phase: number; blend: number; crouch: number; t: number; turn: number; air: number };
+export type Pose = { fwd: number; side: number; crouch: boolean; ready: boolean; reload: number; kick: number; flinch: number; scan: boolean; air: boolean; vy?: number; kick2?: number; landed?: number };
+export const newAnim = (t = 0): Anim => ({ phase: 0, blend: 0, crouch: 0, t, turn: 0, air: 0 });
 const limit = (v: number, m: number) => Math.max(-m, Math.min(m, v));
 const to = (v: number, goal: number, k: number) => v + (goal - v) * Math.min(1, k);
 
@@ -36,6 +36,30 @@ export function animate(r: Rig, a: Anim, p: Pose, dt: number) {
   r.aim.rotation.z = reload * .25; r.aim.position.z = -p.kick * .7;
   // rechargement : la main de soutien descend chercher le chargeur puis revient
   r.armL.rotation.x = reload * .95 + (reload ? Math.sin(p.reload * Math.PI * 6) * .08 : 0);
+  flight(r, a, p, dt);
+}
+// propulsion : posture tirée de la vitesse réelle (montée, chute, direction), impulsion et amorti
+const mix = (v: number, goal: number, k: number) => v + (goal - v) * k;
+function flight(r: Rig, a: Anim, p: Pose, dt: number) {
+  a.air = to(a.air, p.air ? 1 : 0, dt * 10);
+  const k = a.air, vy = p.vy ?? 0, up = Math.max(0, Math.min(1, vy / 8)), drop = Math.max(0, Math.min(1, -vy / 9));
+  const lean = limit(p.fwd / 11, 1), bank = limit(p.side / 11, 1), push = p.kick2 ?? 0, land = p.landed ?? 0;
+  if (k > .01) {
+    for (let i = 0; i < 2; i++) {
+      // montée : jambes tendues et traînantes · chute : genoux relevés, prêts à recevoir le sol
+      const lead = i ? .14 : -.14, thigh = lead - drop * .65 + up * .08 + lean * .22 - push * .35, knee = .28 + drop * .75 - up * .16 + (i ? .18 : 0) + push * .8;
+      r.legs[i].rotation.x = mix(r.legs[i].rotation.x, thigh, k); r.legs[i].rotation.y = mix(r.legs[i].rotation.y, 0, k);
+      r.legs[i].rotation.z = mix(r.legs[i].rotation.z, (i ? 1 : -1) * (.05 + drop * .12) - bank * .16, k);
+      r.knees[i].rotation.x = mix(r.knees[i].rotation.x, Math.max(0, knee), k);
+    }
+    r.up.rotation.x = mix(r.up.rotation.x, lean * .34 + push * .14 - drop * .06, k);
+    r.up.rotation.z = mix(r.up.rotation.z, -bank * .24, k);
+    r.root.position.y = mix(r.root.position.y, -push * .05, k);
+  }
+  if (land > .01) { // atterrissage : les genoux amortissent, le buste se rééquilibre ; le tir reste possible
+    for (let i = 0; i < 2; i++) { r.legs[i].rotation.x -= .62 * land; r.knees[i].rotation.x += 1.15 * land; }
+    r.root.position.y -= .22 * land; r.up.rotation.x += .22 * land;
+  }
 }
 
 // chute : les genoux lâchent, le corps bascule (dos, face ou côté), rebondit puis s'efface

@@ -1,4 +1,6 @@
 // Boucle de jeu, joueur, tir et HUD
+import { newJet, groundOf, boost, blocked, hop, fly, recharge, impactDamage } from './thrust';
+import { createThrustHud } from './thrusthud';
 import { supplyStation } from './crates';
 import './style.css';
 import * as THREE from 'three';
@@ -65,8 +67,8 @@ import { feed } from './effects';
 import { fx, Kind } from './fx';
 import { sites } from './sites';
 import { MODES } from './modes';
-import { MAP_NAMES, NEWYEAR } from './maps';
-import { NEWYEAR_COLORS } from './newyear';
+import { MAP_NAMES, NEWYEAR, yearSign, refreshNames } from './maps';
+import { EVENT, eventYear } from './event';
 import { combatHud, matchBar, confirmHit, confirmKill, shotPulse, resetHud } from './hudfx';
 import { buildLoadout, startWeapon } from './loadout';
 import { createWardrobe } from './wardrobe';
@@ -77,6 +79,7 @@ import { onPage } from './shell';
 import { settings, leaveSettings, commit } from './settings';
 import { Arsenal } from './arsenal';
 import { input, touch, clearInput, bindControls } from './controls';
+import { createTacMap } from './tacmap';
 import { BASE_WEAPONS, PLAYER, WIN_KILLS, UNLOCK_ALL, PICKUPS, SPAWNS, MEDKITS, MEDKIT, HAZARDS } from './config';
 import { Health } from './health';
 import { Armor } from './armor';
@@ -157,7 +160,7 @@ Enemy.onThrow = (by, to) => {
   grenades.push({ m, t: Math.max(2.2, T + .7), by, v: new THREE.Vector3((to.x - by.x) / T, -from.y / T + 7.5 * T, (to.z - by.z) / T) });
   sound(520, .05);
 };
-let nades = 2, time = 0, vy = 0, y = 0, over = false, started = false, ending = 0, fall = 0;
+let nades = 2, time = 0, y = 0, over = false, started = false, ending = 0, fall = 0;
 const health = new Health(PLAYER.maxHealth), armor = new Armor(PLAYER.maxArmor, PLAYER.startArmor);
 const state = new PlayerStateManager(), respawner = new RespawnManager(state, PLAYER, spawn), death = new DeathSystem(state, respawner, PLAYER.maxDeaths);
 const healing = new HealingSystem(); for (const m of MEDKITS) healing.add(m.x, m.z, MEDKIT);
@@ -191,17 +194,37 @@ function die(source: Source) {
   if (!death.die(name)) return;
   exploits.death(source === player ? null : arena.match ? source.name : source);
   arena.match && arena.playerDied(source.name);
-  deathSpot = { x: pos.x, z: pos.z }; fall = 0; vy = 0;
+  deathSpot = { x: pos.x, z: pos.z }; fall = 0; jet.vx = jet.vz = jet.vy = 0;
   clearInput(); guns.reloading = 0; guns.switching = 0; weaponPick.close(); kits.cancel(); stopEmote(); wheel.close();
   mission?.playerDied();
   if (campaign.active) campaign.playerDied();
   if (death.final && !mission && !arena.match) ending = 3;
 }
 const hurt = (source: Source, amount: number, type: DamageType, point: Point) => applyDamage({ source, target: player, amount: type === 'bullet' || type === 'grenade' ? amount * (1 - gear.protect) : amount, type, point });
+// ───── Propulsion des bottes ─────
+const jet = newJet(), terrain = groundOf(boxes);
+let wantBoost = false, wantHop = false, push = 0, landing = 0, dip = 0;
+const thrustHud = createThrustHud($('jump'));
+function resetJet() { Object.assign(jet, newJet()); wantBoost = wantHop = false; push = landing = dip = 0; }
+function ignite(wx: number, wz: number) {
+  const first = !jet.air;
+  if (kits.healing) stopHeal();
+  if (online.active) online.boost({ x: pos.x, y, z: pos.z }, wx, wz); // le serveur compte et valide chaque impulsion
+  push = 1; thrustHud.pulse(); input.keys.KeyC = false; audio.thrust(first);
+  if (first && y < .3) fx.dust(pos.x, pos.z, true);
+}
+function touchdown(impact: number) {
+  if (impact < 4) return;
+  landing = Math.min(1, .35 + impact / 24); dip = landing; audio.footstep(y > .5 ? 'wood' : GROUND[maps.current], Math.min(1.6, .6 + impact / 14));
+  if (y < .3 && impact > 9) fx.dust(pos.x, pos.z, true);
+  const hurtBy = impactDamage(impact);
+  // brutal mais jamais mortel ; en ligne, c'est le serveur qui le retire
+  if (hurtBy && !online.active) hurt({ name: 'Atterrissage brutal' }, Math.min(hurtBy, Math.max(0, health.hp - 1)), 'environment', { x: pos.x, y, z: pos.z });
+}
 // place le joueur et remet caméra, vitals et capacités à neuf
 function place(p: Spot) {
   weaponPick.close(); stopEmote(); wheel.close();
-  pos.set(p.x, 0, p.z); y = vy = fall = 0;
+  pos.set(p.x, 0, p.z); y = fall = 0; resetJet();
   gear = online.active ? NEUTRAL : statsOf(bank.wallet.outfit);
   health.reset(); kits.reset(); armor.reset(rewards.has('armor') ? armor.max : armor.start + gear.armorStart);
   guns.start = startWeapon(); guns.bonus = gear.reserve; guns.extra = gear.slots; guns.reset(); resetHud(); nades = (rewards.has('grenade') ? 3 : 2) + gear.nades; clearInput(); feedback.reset(); view.reset(); tps.reset();
@@ -220,7 +243,7 @@ let reading = false, resumeStory = false;
 const campaign = createCampaign({
   get field() { return field; }, events,
   player: () => ({ x: pos.x, z: pos.z, yaw: cam.rotation.y, alive: state.canAct }),
-  place(x, z, yaw) { pos.set(x, 0, z); y = vy = 0; cam.position.set(x, EYE, z); cam.rotation.set(0, yaw, 0); },
+  place(x, z, yaw) { pos.set(x, 0, z); y = 0; resetJet(); cam.position.set(x, EYE, z); cam.rotation.set(0, yaw, 0); },
   modal(on) {
     reading = on; clearInput(); document.body.classList.toggle('reading', on);
     if (touch) return;
@@ -245,16 +268,17 @@ function syncPlayers(dt: number) {
   local.hp = health.hp; local.armor = armor.value; local.alive = state.canAct;
   local.weapon = guns.w.name; local.ammo = guns.ammo[guns.i]; local.reserve = guns.res[guns.i];
   const k = input.keys, moving = k.KeyW || k.KeyA || k.KeyS || k.KeyD || input.jx || input.jy;
-  local.move = vy ? 'jump' : k.KeyC || k.ControlLeft ? 'crouch' : !moving ? 'idle' : k.ShiftLeft || input.sprint ? 'sprint' : 'walk';
+  local.move = jet.air ? 'jump' : k.KeyC || k.ControlLeft ? 'crouch' : !moving ? 'idle' : k.ShiftLeft || input.sprint ? 'sprint' : 'walk';
   local.combat = guns.reloading > 0 ? 'reloading' : input.firing ? 'firing' : input.aiming ? 'aiming' : 'idle';
 }
 const online = new Online(net, enemies, {
   start() {
     gameId = `net-${Date.now()}`; closeResults(); closeBoard(); maps.use(0); atmosphere.start(2, 1); visibility.k = 1; arena.cfg = null; arena.stop(); sites.show(''); mission = null; over = false; started = true; running = selected; entered = false;
     state.reset(); respawner.reset(); death.reset(); death.maxDeaths = Infinity; field.load([]); document.body.classList.remove('pause-sub'); openPage(''); $('msg').textContent = '';
-    exploits.reset(); mastery.discard(); stock.load(null); toast('La partie commence : entrez dans la partie.', 'ok');
+    exploits.reset(); mastery.discard(); stock.load(null); tac.reset(); toast('La partie commence : entrez dans la partie.', 'ok');
   },
   respawn(x, z) { if (!state.canAct) { state.reset(); respawner.reset(); } place({ x, z }); },
+  correct(x, ny, z, fuel) { pos.x = x; pos.z = z; y = ny; jet.y = ny; jet.vy = Math.min(jet.vy, 0); jet.vx = jet.vz = 0; jet.fuel = Math.min(jet.fuel, fuel); },
   health(hp, by) { if (!state.canAct) return; if (hp < health.hp) feedback.hit({ x: pos.x, y: 1.3, z: pos.z }, health.hp - hp, 0); health.reset(); health.damage(100 - hp); if (hp <= 0) die({ name: by }); },
   kit(n, left) { kits.lots = Array(n).fill(null); kits.left = left; },
   gift(g) {
@@ -313,7 +337,7 @@ function payout(key: string, label: string, played: Played, end: Omit<Ending, 'p
   return facts;
 }
 function reset() {
-  memory.reset(); exploits.reset(); mastery.discard(); // en ligne, les armes du terrain sont coupées : le serveur ne les connaît pas
+  memory.reset(); exploits.reset(); mastery.discard(); tac.reset(); // en ligne, les armes du terrain sont coupées : le serveur ne les connaît pas
   // chaque partie repart sans souvenirs
   gameId = `solo-${Date.now()}`; time = ending = 0; over = false; started = true; deathSpot = undefined; running = selected; mission = null;
   state.reset(); respawner.reset(); death.reset(); healing.reset(); supplies.reset(); score.newMission(); objectiveHud.clear();
@@ -509,7 +533,7 @@ function fire() {
   if (shot !== 'shot') return;
   stopHeal(); respawner.protection = 0;
   audio.shot(guns.i); fought = 0;
-  const s = g.spread * (input.aiming ? .3 : 1), targets = [...solids, ...field.installations.filter(i => i.g.visible).map(i => i.g), ...field.active.filter(e => !e.dead).map(e => e.g)];
+  const s = g.spread * (input.aiming ? .3 : 1) * (jet.air ? 1.6 : 1), targets = [...solids, ...field.installations.filter(i => i.g.visible).map(i => i.g), ...field.active.filter(e => !e.dead).map(e => e.g)];
   const base = third ? tps.aim(cam.position, targets, g.range) : cam.getWorldDirection(new THREE.Vector3());
   const power = online.active ? g.dmg : g.dmg * (1 + mastery.bonus(g.name)); let struck = false;
   for (let i = 0; i < g.pellets; i++) {
@@ -573,7 +597,7 @@ function playEmote(id: string) {
   const e = getEmote(id);
   if (!e || !wardrobe.canEmote(id) || !input.playing || !state.canAct || over || reading || campaign.busy || performance.now() < emoteReady) return;
   if (online.active && online.frozen) return; // avant le départ, le serveur ignore les actions : les autres ne verraient rien
-  if (vy) return void feed('Émote impossible en plein saut');
+  if (jet.air) return void feed('Émote impossible en plein saut');
   if (hand.holding) return void feed('Émote impossible avec une grenade en main');
   if (kits.healing) return void feed('Émote impossible pendant un soin');
   if (guns.reloading > 0) return void feed('Émote impossible pendant un rechargement');
@@ -681,7 +705,7 @@ function look(dx: number, dy: number) {
   cam.rotation.y -= dx * s; cam.rotation.x = THREE.MathUtils.clamp(cam.rotation.x - dy * s * (settings.invert ? -1 : 1), -1.5, 1.5);
 }
 function setPlaying(on: boolean) {
-  input.playing = on; if (!on) { stopEmote(); wheel.close(); } arena.match?.pause(!on); if (!on) audio.hush(); $('menu').style.display = on ? 'none' : ''; document.body.classList.toggle('on', on); $('scope').style.display = 'none'; clearInput();
+  input.playing = on; if (!on) { stopEmote(); wheel.close(); tac.drop(); } arena.match?.pause(!on); if (!on) audio.hush(); $('menu').style.display = on ? 'none' : ''; document.body.classList.toggle('on', on); $('scope').style.display = 'none'; clearInput();
   if (on) { entered = true; hideLoading(); openPage(''); document.body.classList.remove('pause-sub'); closeBoard(); }
   else if (!over) showMenu();
 }
@@ -716,9 +740,9 @@ function enter() {
     setPlaying(true); (screen.orientation as any).lock?.('landscape')?.catch(() => {});
   }).finally(() => hideLoading());
 }
-document.addEventListener('pointerlockchange', () => { if (!reading) setPlaying(!!document.pointerLockElement); });
+document.addEventListener('pointerlockchange', () => { if (!reading && !tac.open) setPlaying(!!document.pointerLockElement); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && input.playing) setPlaying(false); });
-bindControls(renderer.domElement, { look, fire, reload, nade: nadeButton, pin: pinNade, interact, view: toggleView, med: useKit, next: () => swap(), wheel: openWheel, select: n => state.canAct && !emoting && (weaponPick.item ? weaponPick.pick(n) : swap(n)), pause: () => setPlaying(false) });
+bindControls(renderer.domElement, { boost: () => { wantBoost = true; }, hop: () => { wantHop = true; }, look, fire, reload, nade: nadeButton, pin: pinNade, interact, view: toggleView, med: useKit, next: () => swap(), wheel: openWheel, select: n => state.canAct && !emoting && (weaponPick.item ? weaponPick.pick(n) : swap(n)), pause: () => setPlaying(false) });
 // réapparition au clavier (la souris est capturée pendant la partie)
 addEventListener('keydown', e => { if (input.playing && !e.repeat && !death.final && !online.active && (e.code === 'Enter' || e.code === 'Space') && respawner.request()) e.preventDefault(); });
 
@@ -733,6 +757,19 @@ function assist(dt: number) {
   if (!dir) return; const k = Math.min(1, dt * 4), yaw = Math.atan2(-dir.x, -dir.z) - cam.rotation.y;
   cam.rotation.y += Math.atan2(Math.sin(yaw), Math.cos(yaw)) * k; cam.rotation.x += (Math.asin(dir.y) - cam.rotation.x) * k;
 }
+// carte tactique : repère libre ; la souris est libérée tant que la carte est ouverte
+const tac = createTacMap({
+  canvas: $('map') as HTMLCanvasElement, scene,
+  me: () => ({ x: pos.x, z: pos.z, yaw: cam.rotation.y }),
+  height: (x, z) => terrain.support(x, z, 60, .05),
+  team: () => online.teamPlay,
+  send: mark => online.sendMark(mark),
+  mates: () => online.tacMarks(),
+  opened: (open, dropped) => {
+    input.mapping = open; if (touch || dropped) return;
+    if (open) document.exitPointerLock(); else if (input.playing && !over && !reading) renderer.domElement.requestPointerLock()?.catch?.(() => setPlaying(false));
+  },
+});
 const ctx = $('map').getContext('2d'); $('map').width = $('map').height = 450; ctx.setTransform(3, 0, 0, 3, 0, 0);
 function hud(dt: number) {
   const i = guns.i;
@@ -747,7 +784,7 @@ function hud(dt: number) {
   let grenade: number | undefined;
   if (threat) { const dx = threat.m.position.x - pos.x, dz = threat.m.position.z - pos.z; grenade = Math.atan2(dx * Math.cos(yaw) - dz * Math.sin(yaw), -dx * Math.sin(yaw) - dz * Math.cos(yaw)); }
   combatHud(dt, {
-    weapon: i, ammo: guns.ammo[i], res: guns.res[i], reload: Math.max(0, guns.reloading), nades, meds: kits.n, healing: kits.healing, spread: guns.w.spread * (input.aiming ? .3 : 1), aiming: input.aiming,
+    weapon: i, ammo: guns.ammo[i], res: guns.res[i], reload: Math.max(0, guns.reloading), nades, meds: kits.n, healing: kits.healing, spread: guns.w.spread * (input.aiming ? .3 : 1) * (jet.air ? 1.6 : 1), aiming: input.aiming,
     scoped: input.aiming && guns.w.cat === 'sniper' && guns.reloading <= 0, hp: health.hp, maxHp: health.max, alive: state.canAct, grenade,
     canReload: guns.reloading <= 0 && guns.res[i] > 0 && guns.ammo[i] < guns.w.mag, canNade: (nades > 0 || hand.holding) && !online.active, width: renderer.domElement.clientWidth, height: renderer.domElement.clientHeight,
   });
@@ -763,16 +800,38 @@ function hud(dt: number) {
   squadUI.update(online.active ? online.mates(pos.x, pos.z) : arena.mates(), donor, kits.healing ? Math.max(.02, kits.progress) : 0, state.canAct);
   document.body.classList.toggle('aim', input.aiming); $('run').classList.toggle('active', input.sprint);
   $('aim').classList.toggle('active', input.aiming); $('duck').classList.toggle('active', !!input.keys.KeyC);
-  ctx.clearRect(0, 0, 150, 150);
-  const dot = (x: number, z: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(72 + x * 1.8, 72 + z * 1.8, 5, 5); };
+  thrustHud.update(jet, dt, state.canAct && !emoting);
+  tac.sync(); ctx.clearRect(0, 0, 150, 150);
+  ctx.save(); tac.apply(ctx);
+  const grow = tac.open ? tac.view.zoom : 1;
+  const dot = (x: number, z: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(75 + x * 1.8 - 2.5 / grow, 75 + z * 1.8 - 2.5 / grow, 5 / grow, 5 / grow); };
   for (const b of boxes) if (b.max.y > 2.5 && b.max.x - b.min.x < 20 && b.max.z - b.min.z < 20) { ctx.fillStyle = '#8886'; ctx.fillRect(75 + b.min.x * 1.8, 75 + b.min.z * 1.8, (b.max.x - b.min.x) * 1.8, (b.max.z - b.min.z) * 1.8); }
   for (const e of field.active) if (!e.dead && (e.alert > 0 || e.tag || e.commander || (arena.match && !arena.hostile(e)) || Math.hypot(e.x - pos.x, e.z - pos.z) < gear.radar)) dot(e.g.position.x, e.g.position.z, e.commander ? '#ffc414' : arena.match && !arena.hostile(e) ? '#2f8cff' : '#f33');
-  if (story?.target) { ctx.strokeStyle = '#ffc414'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(75 + story.target.x * 1.8, 75 + story.target.z * 1.8, 7, 0, 7); ctx.stroke(); }
-  if (mission) { const a = mission.objective.step.at; ctx.strokeStyle = '#ffc414'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(75 + a.x * 1.8, 75 + a.z * 1.8, 7, 0, 7); ctx.stroke(); }
+  if (story?.target) { ctx.strokeStyle = '#ffc414'; ctx.lineWidth = 2 / grow; ctx.beginPath(); ctx.arc(75 + story.target.x * 1.8, 75 + story.target.z * 1.8, 7 / grow, 0, 7); ctx.stroke(); }
+  if (mission) { const a = mission.objective.step.at; ctx.strokeStyle = '#ffc414'; ctx.lineWidth = 2 / grow; ctx.beginPath(); ctx.arc(75 + a.x * 1.8, 75 + a.z * 1.8, 7 / grow, 0, 7); ctx.stroke(); }
   if (arena.match?.cfg.mode === 'dom') for (const q of arena.match.zones) dot(q.x, q.z, q.owner === 0 ? '#2f8cff' : q.owner === 1 ? '#ff3b30' : '#ddd');
   if (arena.match?.cfg.mode === 'ctf') for (const f of arena.match.flags) dot(f.x, f.z, f.team ? '#ff3b30' : '#2f8cff');
-  ctx.save(); ctx.translate(75 + pos.x * 1.8, 75 + pos.z * 1.8); ctx.rotate(-cam.rotation.y); ctx.fillStyle = '#3cf';
+  ctx.save(); ctx.translate(75 + pos.x * 1.8, 75 + pos.z * 1.8); ctx.rotate(-cam.rotation.y); ctx.scale(1 / grow, 1 / grow); ctx.fillStyle = '#3cf';
   ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(5, 5); ctx.lineTo(-5, 5); ctx.fill(); ctx.restore();
+  ctx.restore(); tac.draw(ctx);
+  tac.frame(third ? tps.cam : cam, state.canAct && !emoting);
+}
+// le réveillon : le ciel s'allume, et à minuit l'année change toute seule sans recharger la map
+let salute = 0;
+function rocket(d: number, high: number) {
+  const a = Math.random() * Math.PI * 2, c = EVENT.colors.fireworks;
+  fx.firework(new THREE.Vector3(pos.x * .3 + Math.cos(a) * d, high + Math.random() * 18, pos.z * .3 + Math.sin(a) * d), c[Math.floor(Math.random() * c.length)]); audio.firework();
+}
+function celebrate(dt: number) {
+  const [lo, hi] = EVENT.effects.rocketEvery, year = eventYear();
+  if (yearSign) {
+    if (yearSign.year !== year && !yearSign.busy && yearSign.set(year)) { salute = EVENT.effects.transitionRockets; nextRocket = 0; refreshNames(); objectiveHud.announce(`BONNE ANNÉE ${year}`, 'La place passe à la nouvelle année'); }
+    yearSign.update(dt);
+  }
+  if ((nextRocket -= dt) > 0) return;
+  // pendant le passage, une salve juste au-dessus des chiffres
+  if (salute > 0) { salute--; nextRocket = .22; const c = EVENT.colors.fireworks; fx.firework(new THREE.Vector3(12 + (Math.random() - .5) * 14, 9 + Math.random() * 8, 12 + (Math.random() - .5) * 8), c[salute % c.length]); audio.firework(); return; }
+  nextRocket = lo + Math.random() * (hi - lo); rocket(45 + Math.random() * 25, 20);
 }
 function update(dt: number) {
   // pendant une cinématique ou une lecture, le monde de jeu est figé
@@ -793,25 +852,33 @@ function update(dt: number) {
   }
   const moving = alive && Math.hypot(f, r) > .1, sprint = moving && f > .3 && !crouch && !kits.healing && !input.aiming && !input.firing && (k.ShiftLeft || input.sprint || input.jy < -.95);
   if (alive && arena.match?.state !== 'COUNTDOWN' && !(online.active && online.frozen)) {
-    const a = cam.rotation.y, speed = dt * (crouch ? 2.5 : sprint ? 8 : 5) * (1 + gear.speed) * guns.w.mobility * (kits.healing ? .6 : 1) / Math.max(1, Math.hypot(f, r));
-    const dx = (r * Math.cos(a) - f * Math.sin(a)) * speed, dz = (-f * Math.cos(a) - r * Math.sin(a)) * speed;
-    if (free(pos.x + dx, pos.z, y)) pos.x += dx;
-    if (free(pos.x, pos.z + dz, y)) pos.z += dz;
+    const a = cam.rotation.y, len = Math.max(1, Math.hypot(f, r)), speed = dt * (crouch ? 2.5 : sprint ? 8 : 5) * (1 + gear.speed) * guns.w.mobility * (kits.healing ? .6 : 1) / len;
+    // direction voulue dans le monde : le joystick (ou les touches) relatif à la caméra
+    const wx = (r * Math.cos(a) - f * Math.sin(a)) / len, wz = (-f * Math.cos(a) - r * Math.sin(a)) / len;
+    jet.y = y; recharge(jet, dt);
+    if (wantBoost) { if (boost(jet, wx, wz)) ignite(wx, wz); else if (blocked(jet) !== 'cool') hop(jet); }
+    else if (wantHop) hop(jet);
+    if (!jet.air) {
+      const ox = pos.x, oz = pos.z, dx = wx * len * speed, dz = wz * len * speed;
+      if (free(pos.x + dx, pos.z, y)) pos.x += dx;
+      if (free(pos.x, pos.z + dz, y)) pos.z += dz;
+      const ground = terrain.support(pos.x, pos.z, y, .3);
+      if (ground < y - .05) Object.assign(jet, { air: true, jet: false, top: y, vy: 0, vx: (pos.x - ox) / Math.max(dt, .001), vz: (pos.z - oz) / Math.max(dt, .001) }); // bord franchi : on tombe avec son élan
+      else y = ground;
+      if (moving && !jet.air && (stride += dt * (sprint ? 3.1 : crouch ? 1.6 : 2.3)) >= 1) { stride = 0; audio.footstep(y > .5 ? 'wood' : GROUND[maps.current], crouch ? .35 : sprint ? 1.2 : .8); }
+    }
+    if (jet.air) { jet.y = y; const step = fly(jet, pos, wx, wz, dt, terrain); y = jet.y; if (step.landed !== undefined) touchdown(step.landed); }
     fought += dt;
-    let ground = 0;
-    for (const b of boxes) if (pos.x > b.min.x - .3 && pos.x < b.max.x + .3 && pos.z > b.min.z - .3 && pos.z < b.max.z + .3 && b.max.y <= y + .4) ground = Math.max(ground, b.max.y);
-    if (k.Space && y <= ground + .01) vy = 7.4;
-    vy -= 20 * dt; y += vy * dt; if (y < ground) { y = ground; vy = 0; }
-    if (moving && y === ground && (stride += dt * (sprint ? 3.1 : crouch ? 1.6 : 2.3)) >= 1) { stride = 0; audio.footstep(y > .5 ? 'wood' : GROUND[maps.current], crouch ? .35 : sprint ? 1.2 : .8); }
     if (input.firing && guns.w.auto) fire();
     if (!guns.ammo[guns.i] && guns.cool <= 0) reload();
     for (const h of hazards) if (!online.active && maps.current === 0 && (h.cool -= dt) <= 0 && y < 1 && Math.hypot(h.x - pos.x, h.z - pos.z) < h.radius) { h.cool = h.every; hurt({ name: h.name }, h.damage, 'environment', { x: h.x, y: 0, z: h.z }); }
-  } else if (!alive) { fall = Math.min(1, fall + dt * 1.8); y = Math.max(0, y - dt * 6); }
+  } else if (!alive) { fall = Math.min(1, fall + dt * 1.8); y = Math.max(terrain.support(pos.x, pos.z, y), y - dt * 6); }
+  wantBoost = wantHop = false; push = Math.max(0, push - dt * 2.8); landing = Math.max(0, landing - dt * 3.6); dip = Math.max(0, dip - dt * 4);
   // mort : la caméra s'affaisse et bascule en douceur
   const eyes = alive ? (crouch ? EYE_LOW : EYE) : EYE - 1.45 * fall * fall;
-  cam.position.set(pos.x, y + eyes, pos.z); audio.listener(pos.x, y + eyes, pos.z, cam.rotation.y); feedback.update(dt, pos.x, pos.z, cam.rotation.y);
+  cam.position.set(pos.x, y + eyes - Math.sin(Math.min(1, dip) * Math.PI) * .16, pos.z); audio.listener(pos.x, y + eyes, pos.z, cam.rotation.y); feedback.update(dt, pos.x, pos.z, cam.rotation.y);
   cam.rotation.z = alive ? feedback.roll : .5 * fall * fall;
-  cam.fov += ((input.aiming ? guns.w.fov : sprint ? 82 : 75) - cam.fov) * Math.min(1, dt * 12); cam.updateProjectionMatrix();
+  cam.fov += ((input.aiming ? guns.w.fov : (sprint ? 82 : 75) + push * 7) - cam.fov) * Math.min(1, dt * 12); cam.updateProjectionMatrix();
   if (touch && alive && (input.firing || input.aiming)) assist(dt);
   view.update(dt, {
     nade: nadeView(),
@@ -824,7 +891,7 @@ function update(dt: number) {
   cam.children.forEach(c => c.visible = alive && !scoped && !third); $('scope').style.display = scoped ? 'block' : 'none';
   if (third) {
     const pace = moving ? (crouch ? 2.5 : sprint ? 8 : 5) / Math.max(1, Math.hypot(f, r)) : 0;
-    tps.update(dt, { x: pos.x, y, z: pos.z, alive, crouch: !!crouch, aiming: input.aiming, fwd: f * pace, side: -r * pace, reload: kits.healing ? kits.progress * 3 % 1 : guns.reloading > 0 ? 1 - guns.reloading / guns.w.rel : -1, weapon: guns.i }, cam, emoting ? { id: emoting.id, t: emoting.t, yaw: orbit.yaw, pitch: orbit.pitch } : undefined);
+    tps.update(dt, { x: pos.x, y, z: pos.z, alive, crouch: !!crouch, aiming: input.aiming, fwd: jet.air ? -jet.vx * Math.sin(cam.rotation.y) - jet.vz * Math.cos(cam.rotation.y) : f * pace, side: jet.air ? -(jet.vx * Math.cos(cam.rotation.y) - jet.vz * Math.sin(cam.rotation.y)) : -r * pace, reload: kits.healing ? kits.progress * 3 % 1 : guns.reloading > 0 ? 1 - guns.reloading / guns.w.rel : -1, weapon: guns.i, air: jet.air, vy: jet.vy, push, land: landing }, cam, emoting ? { id: emoting.id, t: emoting.t, yaw: orbit.yaw, pitch: orbit.pitch } : undefined);
     tps.grenade(!hand.holding ? -1 : hand.phase === 'throwing' ? .45 + .55 * hand.swing / NADE.swing : .45 * hand.power);
   } else tps.hide();
   if (third && state.canAct) { myTag.set(career.tag, (online.active && online.myName) || playerName()); myTag.place(pos.x, y + 2.05, pos.z, tps.cam.position, 30, .8); } else myTag.hide();
@@ -837,10 +904,7 @@ function update(dt: number) {
   cam.updateMatrixWorld();
   memory.tick(dt);
   tickNade(dt);
-  if (maps.current === NEWYEAR && (nextRocket -= dt) <= 0) { // le ciel du réveillon
-    nextRocket = .45 + Math.random() * 1.1; const a = Math.random() * Math.PI * 2, d = 45 + Math.random() * 25;
-    fx.firework(new THREE.Vector3(pos.x * .3 + Math.cos(a) * d, 20 + Math.random() * 18, pos.z * .3 + Math.sin(a) * d), NEWYEAR_COLORS[Math.floor(Math.random() * NEWYEAR_COLORS.length)]); audio.firework();
-  }
+  if (maps.current === NEWYEAR) celebrate(dt);
   if (online.active) online.update(dt, { x: pos.x, y, z: pos.z, yaw: cam.rotation.y, pitch: cam.rotation.x, move: local.move, combat: local.combat, weapon: guns.w.name, spare: guns.res.slice(0, BASE_WEAPONS) }, third ? tps.cam.position : cam.position);
   else if (arena.match) { arena.update(dt, e => audio.shot(e.weapon, Math.hypot(e.x - pos.x, e.z - pos.z))); if (arena.match.state === 'FINISHED') return end(''); }
   else for (const e of enemies) e.update(dt, cam.position, state.canAct, d => { audio.shot(e.weapon, Math.hypot(e.x - pos.x, e.z - pos.z)); fought = 0;
@@ -890,7 +954,7 @@ playMenu = createPlayMenu($('page-play'), {
 });
 showMenu();
 watchViewport(resize);
-initUI(clearInput);
+initUI(() => { clearInput(); tac.sync(); });
 const interrupted = () => { if (touch && input.playing && ((document.fullscreenEnabled && !document.fullscreenElement) || innerHeight > innerWidth)) setPlaying(false); };
 document.addEventListener('fullscreenchange', interrupted); addEventListener('resize', interrupted);
 const stage = menuScene(scene); let hd = -1;

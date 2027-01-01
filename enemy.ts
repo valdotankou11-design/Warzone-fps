@@ -1,4 +1,5 @@
 // Corps 3D et animations des soldats ; la réflexion est dans brain.ts
+import { EYE } from './config';
 import * as THREE from 'three';
 import { scene, shape, G, boxes, solids } from './world';
 import { Brain, THROW, World, Vec } from './brain';
@@ -24,7 +25,7 @@ function getWorld(): World {
   return world = {
     covers,
     free(x, z) { const k = Math.round(x * 2) * 1000 + Math.round(z * 2); let v = grid.get(k); if (v === undefined) grid.set(k, v = Math.abs(x) < 39 && Math.abs(z) < 39 && free(x, z)); return v; },
-    los(a, b, h) { A.set(a.x, h, a.z); B.set(b.x, h, b.z).sub(A); ray.far = B.length(); ray.set(A, B.normalize()); return !ray.intersectObjects(solids, false).length; },
+    los(a, b, h) { A.set(a.x, h, a.z); B.set(b.x, h + (b.y ?? 0), b.z).sub(A); ray.far = B.length(); ray.set(A, B.normalize()); return !ray.intersectObjects(solids, false).length; },
   };
 }
 const squad: Brain[] = [];
@@ -112,12 +113,12 @@ export class Enemy implements Damageable {
   lower(angle: number) { this.body.aim.rotation.x = angle; }
   wear(outfit: Outfit | null, mark = true) { this.body.dress(outfit, mark); }
   // avatar d'un joueur distant : aucune IA, positions fournies par le réseau
-  puppet(p: { x: number; y: number; z: number; yaw: number }, alive: boolean, crouch: boolean, color: number, firing: boolean, dt: number, weapon = -1, healing = false, show?: { id: string; t: number }) {
+  puppet(p: { x: number; y: number; z: number; yaw: number }, alive: boolean, crouch: boolean, color: number, firing: boolean, dt: number, weapon = -1, healing = false, show?: { id: string; t: number }, jet?: { air: boolean; vy: number; push: number; land: number }) {
     const yaw = p.yaw + Math.PI, dx = p.x - this.g.position.x, dz = p.z - this.g.position.z, k = Math.hypot(dx, dz) > 3 ? 0 : 1 / Math.max(dt, .001);
     if (!alive) { // chute visible puis disparition du corps
       if (!this.lived) { this.g.visible = false; return; }
       if (!this.fall) this.style = Math.floor(Math.random() * 3);
-      this.body.emote(null); this.fall += dt; this.g.visible = this.fall < 3; this.flash.visible = false; die(this.body, this.g, this.fall, this.style, p.y); return;
+      this.body.emote(null); this.body.thrust(0); this.fall += dt; this.g.visible = this.fall < 3; this.flash.visible = false; die(this.body, this.g, this.fall, this.style, p.y); return;
     }
     if (this.fall) { this.fall = 0; this.pose(); }
     this.lived = true; this.g.visible = true; this.g.position.set(p.x, p.y, p.z); this.g.rotation.set(0, yaw, 0); this.g.scale.set(1, 1, 1);
@@ -125,14 +126,15 @@ export class Enemy implements Damageable {
     if ((this.tagMesh.material as THREE.MeshBasicMaterial).color.getHex() !== color) this.paint(color);
     if (show) { this.body.emote(show.id, show.t); this.flash.visible = false; return; }
     this.body.emote(null);
-    animate(this.body, this.anim, { fwd: (dx * Math.sin(yaw) + dz * Math.cos(yaw)) * k, side: (dx * Math.cos(yaw) - dz * Math.sin(yaw)) * k, crouch, ready: !healing, reload: healing ? this.anim.t % 1 : -1, kick: firing ? .07 : 0, flinch: 0, scan: false, air: p.y > .15 && Math.abs(p.y % .3) > .02 }, dt);
+    animate(this.body, this.anim, { fwd: (dx * Math.sin(yaw) + dz * Math.cos(yaw)) * k, side: (dx * Math.cos(yaw) - dz * Math.sin(yaw)) * k, crouch, ready: !healing, reload: healing ? this.anim.t % 1 : -1, kick: firing ? .07 : 0, flinch: 0, scan: false, air: !!jet?.air, vy: jet?.vy, kick2: jet?.push, landed: jet?.land }, dt);
+    this.body.thrust(jet?.push ?? 0);
     this.aimFlash(); this.flash.visible = firing;
   }
   update(dt: number, eye: THREE.Vector3, alive: boolean, shoot: (d: number) => void, mates = squad) {
     this.playerAt = { x: eye.x, z: eye.z };
     if (!this.active) return;
     if (this.dead) { die(this.body, this.g, 6 - this.dead, this.style, 0); if ((this.dead -= dt) <= 0) { if (this.auto) this.spawn(this.playerAt); else this.retire(); } return; }
-    const b = this.brain, dmg = b.update(dt, { x: eye.x, z: eye.z, alive }, getWorld(), mates, Math.round(settings.diff) - 1);
+    const b = this.brain, dmg = b.update(dt, { x: eye.x, z: eye.z, alive, y: Math.max(0, eye.y - EYE) }, getWorld(), mates, Math.round(settings.diff) - 1);
     if (dmg !== null) { this.kick = .1; shoot(dmg); }
     this.body.hold(b.weapon);
     this.body.throwing(b.throwing > 0 ? 1 - b.throwing / THROW.time : -1);
