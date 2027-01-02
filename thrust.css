@@ -11,9 +11,9 @@
 #thrust[data-state=off],body:not([data-ui=play]) #thrust,body.emoting #thrust,body.cine #thrust,body:not([data-ui=play]) #thrustflash{display:none}
 #thrustflash{position:fixed;left:0;right:0;bottom:0;height:24vh;pointer-events:none;z-index:1;opacity:0;background:radial-gradient(60% 100% at 50% 100%,#7fe9d655,#3aa9c922 45%,transparent 75%)}
 body #touch>div#jump::before{content:'';position:absolute;inset:-5px;border-radius:50%;pointer-events:none;background:conic-gradient(#7fe9d6 var(--fuel,360deg),#ffffff22 0);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px))}
-body #touch>div#jump[data-thrust=ready]{border-color:#7fe9d6}
-body #touch>div#jump[data-thrust=air]{background:#2c7f7acc;border-color:#c9fff4;box-shadow:0 0 14px #7fe9d6aa}
-body #touch>div#jump:is([data-thrust=empty],[data-thrust=charge]){border-color:#e0763c}
+body #touch>div#jump[data-thrust=ready]{border-color:transparent}
+body #touch>div#jump[data-thrust=air]{background:#2c7f7acc;border-color:transparent;box-shadow:0 0 14px #7fe9d6aa}
+body #touch>div#jump:is([data-thrust=empty],[data-thrust=charge]){border-color:transparent}
 body #touch>div#jump:is([data-thrust=empty],[data-thrust=charge])>.ic{opacity:.4}
 body #touch>div#jump:is([data-thrust=empty],[data-thrust=charge])::before{background:conic-gradient(#e0763c var(--fuel,0deg),#ffffff22 0)}
 body #touch>div#jump.cool>.ic{transform:scale(.82)}

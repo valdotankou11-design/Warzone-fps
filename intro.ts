@@ -98,8 +98,6 @@ export function createIntro(renderer: THREE.WebGLRenderer) {
   const slot = widths.map(w => { const x = cx + w / 2; cx += w + gap; return x; }), O = slot[1];
   const cell = (k: number) => slot[k < 1 ? k : k + 1]; // case de la k-ième lettre portée
   const L = ['V', 'R', 'A', 'K', 'E', 'N'].map(c => letter(c, 0xe8e6da, 0x65745a));
-  // soulignement tactique : trois traits ambre qui se posent sous le mot, à la fin
-  const marks = [0, 1, 2].map(() => { const g = group(scene); prism(g, q(-1.9, 0, 1.9, .2), 0xd58b3f, 0x8a5a28); g.visible = false; return g; });
   const shade = (o: number) => new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: o, depthWrite: false });
   const disc = (x: number, m: THREE.Material) => { const d = new THREE.Mesh(G.cyl, m); d.position.set(x, -.02, 0); d.scale.set(.95, .01, .5); scene.add(d); return d; };
   const shadow = disc(0, shade(.35)), letterShadow = [0, 2, 3, 4, 5, 6].map(i => { const d = disc(slot[i], shade(.28)); d.visible = false; return d; });
@@ -181,10 +179,6 @@ export function createIntro(renderer: THREE.WebGLRenderer) {
         g.position.set(mix(px, sx, low), mix(2.75 + bob, 0, low), mix(pz, 0, low)); g.scale.set(sc, sc, sc); g.rotation.set(0, 0, moving ? Math.sin(phase * .5) * .05 : 0);
       } else on = false;
       g.visible = on; letterShadow[n].visible = time >= put.t1 - .1;
-    });
-    marks.forEach((g, i) => {
-      const u = ease(span(time, fpsAt[i], fpsAt[i] + .3));
-      g.visible = u > 0; g.position.set((i - 1) * 4.3 + (1 - u) * -3, -.85, .2); g.scale.set(u, 1, 1);
     });
     let used = 0, shake = 0;
     for (const at of drops) {

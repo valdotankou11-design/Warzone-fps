@@ -14,27 +14,27 @@ body #menu header .who .id{display:grid;gap:1px;flex:1;line-height:1.2}.who .id 
 /* navigation : deux niveaux d'importance */
 body #menu nav{justify-content:safe center;gap:12px}
 .nav-main{display:flex;flex-direction:column;gap:3px}
-.nav-more{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:3px;padding-top:10px;border-top:1px solid var(--line)}
+.nav-more{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:3px;padding-top:10px}
 body #menu .nav-main button{min-height:52px;padding:5px 12px;text-transform:uppercase;letter-spacing:.03em}
 body #menu nav button span{display:grid;line-height:1.05;text-align:left}
 body #menu .nav-main button small{font:400 11px var(--f-text);text-transform:none;letter-spacing:0;color:var(--v-steel)}
-body #menu .nav-main button[data-id=play]{font-size:28px;background:linear-gradient(90deg,#d58b3f33,transparent)}
+body #menu .nav-main button[data-id=play]{font-size:28px}
 body #menu .nav-more button{min-height:38px;padding:4px 8px;gap:8px;font:600 14px var(--f-title);animation:none}
 body #menu .nav-more button svg{width:16px;height:16px;fill:var(--v-steel)}
 body #menu .nav-more button[data-id=credits]{grid-column:1/-1;min-height:28px;font-size:12px;color:var(--v-steel)}
 /* actualités */
 .news{grid-area:news;align-self:start;display:flex;flex-direction:column;gap:8px;padding:14px 22px 0 0;min-height:0;overflow:auto}
-body #menu .news button{display:grid;gap:2px;width:100%;padding:9px 14px;border-left:3px solid var(--v-amber);font:600 14px var(--f-text)}
+body #menu .news button{display:grid;gap:2px;width:100%;padding:9px 14px;font:600 14px var(--f-text)}
 .news small{font:700 11px var(--f-title);letter-spacing:.08em;text-transform:uppercase;color:var(--v-amber)}
 /* lancement : la partie choisie, son illustration et le bouton principal */
 body #menu .dock{align-self:end;padding:10px 22px 14px;justify-content:flex-end}
-body #menu[data-page=""] .dock{padding:10px 10px 10px;margin:0 22px 14px 0;background:var(--glass);border:1px solid var(--edge);border-radius:var(--r)}
+body #menu[data-page=""] .dock{padding:10px 10px 10px;margin:0 22px 14px 0;background:var(--glass);border:1px solid transparent;border-radius:var(--r)}
 body #menu[data-page=""] .dock::before{content:"";display:block;aspect-ratio:64/30;background:var(--sel,none) center/cover no-repeat;border-radius:8px}
 body #menu .dock #play{font-size:28px;min-height:56px}
 /* ───── Cartes de mode ───── */
 body #menu #modes{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
-body #menu #modes button{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:3px;min-width:0;min-height:0;padding:0 0 10px;overflow:hidden;text-align:left;white-space:normal;border:2px solid var(--edge);border-radius:var(--r);background:var(--glass)}
-body #menu #modes button.sel{border-color:var(--v-amber)}
+body #menu #modes button{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:3px;min-width:0;min-height:0;padding:0 0 10px;overflow:hidden;text-align:left;white-space:normal;border:2px solid transparent;border-radius:var(--r);background:var(--glass)}
+body #menu #modes button.sel{border-color:transparent}
 #modes button>:not(.pic){margin:0 12px}
 #modes .pic{display:block;position:relative;aspect-ratio:64/34;margin-bottom:6px;background:#26342b var(--art,none) center/cover no-repeat}
 #modes button[data-id=dm]{--art:var(--art-dm)}#modes button[data-id=ffa]{--art:var(--art-ffa)}#modes button[data-id=tdm]{--art:var(--art-tdm)}
@@ -42,7 +42,7 @@ body #menu #modes button.sel{border-color:var(--v-amber)}
 #modes .name{font:800 22px/1.1 var(--f-title);text-transform:uppercase}
 #modes .desc{font:400 13px/1.35 var(--f-text);color:#c3c6bd}
 #modes .goal{font:600 13px var(--f-text);color:var(--v-amber)}
-#modes .meta{display:flex;flex-wrap:wrap;gap:4px}#modes .meta i{font:400 11px var(--f-data);font-style:normal;padding:2px 6px;border:1px solid var(--edge);border-radius:5px;color:var(--v-steel)}
+#modes .meta{display:flex;flex-wrap:wrap;gap:4px}#modes .meta i{font:400 11px var(--f-data);font-style:normal;padding:2px 6px;border:1px solid transparent;border-radius:5px;color:var(--v-steel)}
 #modes .cta{align-self:stretch;margin-top:auto;padding:7px;text-align:center;font:800 16px var(--f-title);text-transform:uppercase;letter-spacing:.05em;background:var(--v-card);border-radius:8px}
 #modes button>.cta{margin:6px 10px 0}
 body #menu #modes button:hover .cta,body #menu #modes button.sel .cta{background:var(--v-amber);color:var(--v-graphite)}

@@ -1,7 +1,7 @@
 
 *{box-sizing:border-box;margin:0}body{overflow:hidden;font:700 16px "Roboto Condensed",Arial Narrow,sans-serif;color:#fff;user-select:none}
 .p{position:fixed;background:#111613cc;padding:8px 14px;border-radius:4px}
-#top{top:10px;left:50%;transform:translateX(-50%);font-size:22px}#obj{top:14px;left:14px;border-left:4px solid #d58b3f}
+#top{top:10px;left:50%;transform:translateX(-50%);font-size:22px}#obj{top:14px;left:14px}
 #vit{left:14px;bottom:14px;font-size:26px}#ammo{right:14px;bottom:14px;font-size:30px;text-align:right}
 #map{position:fixed;right:14px;top:14px;border-radius:4px;background:#111613cc}
 #cross{position:fixed;left:50%;top:50%;width:22px;height:22px;margin:-11px;background:linear-gradient(#fff,#fff) center/2px 100% no-repeat,linear-gradient(#fff,#fff) center/100% 2px no-repeat}
@@ -11,7 +11,7 @@ h1{font:italic 900 clamp(48px,9vw,96px)/.85 Impact,sans-serif}h1 b{display:block
 button{font:inherit;font-size:22px;width:260px;padding:12px;border:0;background:#d58b3f;color:#111;cursor:pointer;text-align:left}
 #touch{display:none}canvas{touch-action:none}
 body{touch-action:none}#menu{overflow:auto;touch-action:pan-y;z-index:5}
-#touch div{position:fixed;width:58px;height:58px;border-radius:50%;background:#11161399;border:2px solid #fff8;display:grid;place-items:center;font-size:12px;touch-action:none;margin-right:env(safe-area-inset-right)}
+#touch div{position:fixed;width:58px;height:58px;border-radius:50%;background:#11161399;border:2px solid transparent;display:grid;place-items:center;font-size:12px;touch-action:none;margin-right:env(safe-area-inset-right)}
 #touch #joy{left:calc(24px + env(safe-area-inset-left));bottom:24px;width:130px;height:130px}
 #touch #knob{position:absolute;width:54px;height:54px;background:#fff9;pointer-events:none}
 #touch #fire{right:70px;bottom:46px;width:88px;height:88px;background:#c62828bb;font-size:16px}
@@ -26,7 +26,7 @@ body{touch-action:none}#menu{overflow:auto;touch-action:pan-y;z-index:5}
 #hit{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font-size:34px;opacity:0;pointer-events:none}
 #feed{position:fixed;right:14px;top:175px;text-align:right;font-size:13px;text-shadow:0 1px 3px #000;pointer-events:none}
 @media (pointer:coarse){#feed{top:auto;bottom:auto;right:130px;top:12px}}
-.p{border:1px solid #ffffff2e}
+.p{border:1px solid transparent}
 #scope{display:none;position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at center,transparent 0 34vh,#111 35vh 36vh,#000 36.5vh)}
 #settings label{display:flex;justify-content:space-between;gap:12px;width:min(340px,86vw);font-size:14px}
 #menu>*{flex-shrink:0}
@@ -41,11 +41,11 @@ body{touch-action:none}#menu{overflow:auto;touch-action:pan-y;z-index:5}
 #hint{position:fixed;left:50%;top:62%;transform:translateX(-50%);text-shadow:0 1px 3px #000;white-space:nowrap;pointer-events:none}
 body:not(.on) .p,body:not(.on) #map,body:not(.on) #cross,body:not(.on) #hint{display:none}
 /* ───── Santé, armure, dégâts, mort (Mission 4) ───── */
-#vit{width:230px;font-size:18px;border-left:4px solid #3fbf4a}
+#vit{width:230px;font-size:18px}
 #vit span{display:block;line-height:1.2}
 .bar{height:6px;background:#0008;margin:2px 0 4px;overflow:hidden}.bar:last-child{margin-bottom:0}
 .bar i{display:block;height:100%;width:100%;background:#3fbf4a}.bar.ar i{background:#4aa3df}
-#vit.low{border-left-color:#c64b43}#vit.low #hpb{background:#c64b43}
+#vit.low{}#vit.low #hpb{background:#c64b43}
 #vit.safe{outline:2px solid #d58b3f}
 #hurt{box-shadow:inset 0 0 120px 10px #e11}
 #dmg{position:fixed;left:50%;top:50%;pointer-events:none}
@@ -54,7 +54,7 @@ body:not(.on) .p,body:not(.on) #map,body:not(.on) #cross,body:not(.on) #hint{dis
 #death.show{opacity:1;visibility:visible;transition:opacity .5s,visibility .5s}#death.fading{opacity:0}
 #death h2{font:italic 900 clamp(34px,7vw,64px)/1 Impact,sans-serif;color:#c64b43}
 #count{font-size:24px;color:#d58b3f}
-#death dl{display:flex;gap:10px}#death dl div{background:#111613cc;border:1px solid #ffffff2e;border-radius:4px;padding:6px 16px;min-width:96px}
+#death dl{display:flex;gap:10px}#death dl div{background:#111613cc;border:1px solid transparent;border-radius:4px;padding:6px 16px;min-width:96px}
 #death dt{font-size:12px;opacity:.7}#death dd{font-size:26px}
 #death button{text-align:center}#death button:disabled{opacity:.35;cursor:default}
 #death small{opacity:.7}
@@ -80,7 +80,7 @@ body.dead #notice,body:not(.on) #notice{display:none}
 
 #menu{overflow-y:auto;justify-content:safe center}
 #modes{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:760px}
-#modes button{white-space:pre-line;width:230px;font-size:13px;text-align:left;padding:10px;background:#26342b;color:#e8e4d0;border:1px solid #66704a}
-#modes button.sel{border-color:#d58b3f;background:#26342b}
+#modes button{white-space:pre-line;width:230px;font-size:13px;text-align:left;padding:10px;background:#26342b;color:#e8e4d0;border:1px solid transparent}
+#modes button.sel{border-color:transparent;background:#26342b}
 #board{position:fixed;right:8px;top:170px;white-space:pre;font:11px sans-serif;color:#fff;text-shadow:0 0 3px #000;pointer-events:none;display:none}
 body.on #board{display:block}

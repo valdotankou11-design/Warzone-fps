@@ -1,13 +1,13 @@
 /* VORAKEN : la palette officielle et les règles communes (chargée en dernier) */
 :root{--v-graphite:#111613;--v-anthracite:#1b211e;--v-green:#26342b;--v-olive:#65745a;--v-steel:#858c87;--v-ivory:#e8e6da;--v-amber:#d58b3f;--v-red:#c64b43;
   --f-title:"Saira Condensed",Impact,sans-serif;--f-text:Barlow,"Segoe UI",sans-serif;--f-data:"Share Tech Mono",ui-monospace,monospace;
-  --ink:var(--v-graphite);--olive:var(--v-olive);--sand:var(--v-ivory);--steel:var(--v-steel);--blue:var(--v-amber);--line:#858c8744;--hl:var(--v-ivory);--tx:var(--v-ivory);--bad:var(--v-red);--warn:var(--v-amber)}
+  --ink:var(--v-graphite);--olive:var(--v-olive);--sand:var(--v-ivory);--steel:var(--v-steel);--blue:var(--v-amber);--line:transparent;--hl:var(--v-ivory);--tx:var(--v-ivory);--bad:var(--v-red);--warn:var(--v-amber)}
 body{color:var(--v-ivory)}
 /* action principale et sélection : ambre ; le reste reste sobre */
-.btn.primary,body #menu .btn.primary,#play,body #menu #play,#respawn{background:var(--v-amber);border-color:var(--v-amber);color:var(--v-graphite)}
+.btn.primary,body #menu .btn.primary,#play,body #menu #play,#respawn{background:var(--v-amber);border-color:transparent;color:var(--v-graphite)}
 .btn.primary:hover:not(:disabled),.btn.primary:focus-visible,body #menu #play:hover:not(:disabled),#play:focus-visible{background:#e59c52;color:var(--v-graphite)}
-#menu nav button.active,body #menu nav button.active{border-left-color:var(--v-amber);color:var(--v-ivory)}
-body #menu .tabs button[aria-selected=true]{color:var(--v-ivory);border-bottom-color:var(--v-amber)}
+#menu nav button.active,body #menu nav button.active{color:var(--v-ivory)}
+body #menu .tabs button[aria-selected=true]{color:var(--v-ivory)}
 :is(button,input,select,summary):focus-visible{outline:2px solid var(--v-amber);outline-offset:2px}
 ::selection{background:var(--v-amber);color:var(--v-graphite)}
 /* données de combat, identifiants, statistiques */
@@ -22,3 +22,20 @@ body #menu .tabs button[aria-selected=true]{color:var(--v-ivory);border-bottom-c
 body[data-ui=play] :is(#top,#obj,#vit,#ammo,#matchbar){animation:v-fade .35s ease-out both}
 @keyframes v-fade{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+/* ───── Ni contours ni filets : une sélection se voit par le remplissage ───── */
+*{scrollbar-width:none}*::-webkit-scrollbar{display:none}
+body #menu nav button.active,body #menu nav button.active:hover,body #menu .tabs button[aria-selected=true],body #menu .play-tabs button.active,body #menu .rail button.sel{background:var(--v-amber);color:var(--v-graphite)}
+body #menu nav button.active :is(small,span){color:var(--v-graphite)}body #menu nav button.active svg{fill:var(--v-graphite)}
+body #menu :is(#modes button,#mapgrid button,.item,.play-panel .card,.career button,.emote-slots button,.loadout .slots button).sel,.title-card.sel,.ward .emote-slots button.sel{background:#5a4526}
+.player.me{background:var(--v-green)}
+.chip{background:#ffffff14}.chip.ok{background:#7bd88f2b}.chip.wait{background:#d58b3f33}.chip.bad{background:#c64b4333}
+.toast.ok{background:#17301ff5}.toast.bad{background:#3a1512f5}
+#vit.safe{background:#3b3320e0}
+#wheel figure.on img{transform:scale(1.18);filter:brightness(1.25)}
+body #touch>div{background:#111613a6}body #touch>div.pressed{background:#e8e6da66}body #touch>div.active{background:#e8e6dacc}
+/* pastille de finition choisie : une coche, plus grande, sans anneau */
+body #menu button.swatch{position:relative}body #menu button.swatch.sel{transform:scale(1.16)}
+body #menu button.swatch.sel:not(:has(*))::after{content:"✓";position:absolute;inset:0;display:grid;place-items:center;font:800 17px/1 var(--f-text);color:#fff;text-shadow:0 1px 3px #000}
+/* boutons de vue du soldat : texte centré */
+body #menu .view-tools .btn{display:inline-flex;align-items:center;justify-content:center;text-align:center;flex:1 1 0;min-width:0;max-width:76px;padding-inline:2px;white-space:nowrap}
+@media (max-width:760px){body #menu .view-tools .btn{font-size:11px;padding-inline:1px}}

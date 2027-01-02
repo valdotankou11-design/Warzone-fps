@@ -1,27 +1,27 @@
 /* Glassmorphisme : mêmes couleurs (olive, sable, bleu, rouge), en verre dépoli au-dessus du jeu. */
-:root{--glass:#1b211e85;--glass-deep:#111613b3;--glass-lift:#26342b85;--edge:#ffffff1f;--shine:inset 0 1px 0 #ffffff1c;--float:0 10px 30px #00000045;--frost:blur(16px) saturate(150%);--r:14px}
+:root{--glass:#1b211e85;--glass-deep:#111613b3;--glass-lift:#26342b85;--edge:transparent;--shine:0 0 #0000;--float:0 10px 30px #00000045;--frost:blur(16px) saturate(150%);--r:14px}
 
 /* ── menu ── */
 #menu{background:linear-gradient(90deg,#11161399 0,#11161340 320px,transparent 62%),linear-gradient(0deg,#11161380,transparent 30%)}
 #menu:not([data-page=""]){background:linear-gradient(90deg,#11161399,#11161359)}
-#menu header{background:var(--glass);border-bottom:1px solid var(--edge);box-shadow:var(--shine);backdrop-filter:var(--frost);-webkit-backdrop-filter:var(--frost)}
-#menu nav{margin:10px 0 6px 12px;padding:10px 10px;background:var(--glass);border:1px solid var(--edge);border-radius:var(--r);box-shadow:var(--shine),var(--float);backdrop-filter:var(--frost);-webkit-backdrop-filter:var(--frost);align-self:center;max-height:calc(100% - 16px)}
-#menu footer{background:var(--glass);border-top:1px solid var(--edge)}
-#menu button,.btn,#modecfg button,#wpick button,#cine button,body #give button{clip-path:none;border-radius:10px;box-shadow:var(--shine)}
-#menu button{background-color:var(--glass-lift);border-color:var(--edge)}
+#menu header{background:var(--glass);box-shadow:none;backdrop-filter:var(--frost);-webkit-backdrop-filter:var(--frost)}
+#menu nav{margin:10px 0 6px 12px;padding:10px 10px;background:var(--glass);border:1px solid transparent;border-radius:var(--r);box-shadow:var(--float);backdrop-filter:var(--frost);-webkit-backdrop-filter:var(--frost);align-self:center;max-height:calc(100% - 16px)}
+#menu footer{background:var(--glass)}
+#menu button,.btn,#modecfg button,#wpick button,#cine button,body #give button{clip-path:none;border-radius:10px;box-shadow:none}
+#menu button{background-color:var(--glass-lift);border-color:transparent}
 #menu nav button{background-color:transparent;box-shadow:none}
 #menu nav button:hover{background:#65745a40}
-#menu nav button.active{background:linear-gradient(90deg,#65745a8c,#65745a14);box-shadow:var(--shine)}
-#menu #play{background:linear-gradient(180deg,#e9dcb6f2,#e8e6dad9);color:var(--ink);border:1px solid #fff6;box-shadow:inset 0 1px 0 #fff9,0 8px 24px #e8e6da33}
-#menu select,#menu input,#modecfg select,.field input,.field select,body #menu .field input,body #menu .field select,.career select,#confirm input{background:var(--glass-deep);border:1px solid var(--edge);border-radius:10px}
+#menu nav button.active{background:linear-gradient(90deg,#65745a8c,#65745a14);box-shadow:none}
+#menu #play{background:linear-gradient(180deg,#e9dcb6f2,#e8e6dad9);color:var(--ink);border:1px solid transparent;box-shadow:0 8px 24px #e8e6da33}
+#menu select,#menu input,#modecfg select,.field input,.field select,body #menu .field input,body #menu .field select,.career select,#confirm input{background:var(--glass-deep);border:1px solid transparent;border-radius:10px}
 
 /* ── cartes et panneaux ── */
-.guns article,.stats div,.room,.lobby-head,.player,.title-card,.career .ranks>div,.tag-zone,.loadout .kit span,#mapcard,body #menu .item,.ward-panel,.play-panel .sheet,body #menu .play-panel .card,body #menu .career button,.ward .emote-slots button,.balance,body #menu header .credits{background:var(--glass);border-radius:var(--r);box-shadow:var(--shine);backdrop-filter:var(--frost);-webkit-backdrop-filter:var(--frost)}
-.guns article,.stats div,.room,.lobby-head,.player,.title-card,.career .ranks>div,.tag-zone,#mapcard,.play-panel .sheet{border:1px solid var(--edge)}
-.guns article{border-top:2px solid var(--olive)}.play-panel .sheet{border-top:3px solid #e8e6da}
-body #menu .play-panel .card{border:2px solid var(--edge);backdrop-filter:none;-webkit-backdrop-filter:none}
+.guns article,.stats div,.room,.lobby-head,.player,.title-card,.career .ranks>div,.tag-zone,.loadout .kit span,#mapcard,body #menu .item,.ward-panel,.play-panel .sheet,body #menu .play-panel .card,body #menu .career button,.ward .emote-slots button,.balance,body #menu header .credits{background:var(--glass);border-radius:var(--r);box-shadow:none;backdrop-filter:var(--frost);-webkit-backdrop-filter:var(--frost)}
+.guns article,.stats div,.room,.lobby-head,.player,.title-card,.career .ranks>div,.tag-zone,#mapcard,.play-panel .sheet{border:1px solid transparent}
+.guns article{}.play-panel .sheet{}
+body #menu .play-panel .card{border:2px solid transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
 body #menu .play-panel .card.sel,body #menu .item.sel,body #menu .career button.sel{background:var(--glass-lift)}
-body #menu .play-panel .card.sel{border-color:#d58b3f}
+body #menu .play-panel .card.sel{border-color:transparent}
 .ward-panel,.page.ward[data-sub=weapons] .ward-panel{background:#0f140eb8}
 body #menu .item,.ward .emote-slots button{backdrop-filter:none;-webkit-backdrop-filter:none}
 .item img{background:#11161399;border-radius:10px}
@@ -38,24 +38,24 @@ body #menu .play-tabs button{background:#1b211e66;border-radius:10px}body #menu 
 #menu #modes button[data-id=dom]{--art:var(--art-dom)}
 #menu #modes button[data-id=ctf]{--art:var(--art-ctf)}
 #menu #modes button[data-id=surv]{--art:var(--art-surv)}
-#menu #modes button.sel{border:2px solid var(--blue);box-shadow:0 0 0 3px #d58b3f40,var(--float)}
-#menu #modes .mode-ic{padding:5px;border-radius:9px;background:var(--glass-deep);border:1px solid var(--edge);display:grid;top:8px;left:8px}
-body #menu #mapgrid button{background:var(--glass);border-radius:var(--r)}body #menu #mapgrid button.sel{border-color:#d58b3f}
+#menu #modes button.sel{border:2px solid transparent;box-shadow:var(--float)}
+#menu #modes .mode-ic{padding:5px;border-radius:9px;background:var(--glass-deep);border:1px solid transparent;display:grid;top:8px;left:8px}
+body #menu #mapgrid button{background:var(--glass);border-radius:var(--r)}body #menu #mapgrid button.sel{border-color:transparent}
 
 /* ── fenêtres ── */
 #modecfg{background:#0d110e59;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 #confirm,#results{background:#0d110e66;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-#modecfg section,#confirm .card,#results .card,#scoreboard,#wpick,#wheel p,#give,.toast,#aid,.apply,.lobby-actions{background:#1b211ea6;border:1px solid var(--edge);border-radius:var(--r);box-shadow:var(--shine),var(--float);backdrop-filter:var(--frost);-webkit-backdrop-filter:var(--frost)}
-#modecfg section{border-top:3px solid var(--sand)}
+#modecfg section,#confirm .card,#results .card,#scoreboard,#wpick,#wheel p,#give,.toast,#aid,.apply,.lobby-actions{background:#1b211ea6;border:1px solid transparent;border-radius:var(--r);box-shadow:var(--float);backdrop-filter:var(--frost);-webkit-backdrop-filter:var(--frost)}
+#modecfg section{}
 #modecfg section>footer{background:var(--glass-deep);border-radius:10px;padding:6px}
 #results .tiles div{background:var(--glass-deep);border-radius:10px}
 body.pause-sub #menu{background:#111613a6!important;backdrop-filter:var(--frost);-webkit-backdrop-filter:var(--frost)}
 
 /* ── affichage en partie : verre léger, flou réservé aux écrans avec souris (performances mobiles) ── */
-#vit,#ammo,#obj,#top>*,.mate,#healbar,#board{background-color:#1116136b;border-radius:10px;box-shadow:var(--shine)}
+#vit,#ammo,#obj,#top>*,.mate,#healbar,#board{background-color:#1116136b;border-radius:10px;box-shadow:none}
 .mate.danger{background-color:#3a0d0aa8}
-#map{border-radius:var(--r);box-shadow:var(--shine),var(--float);border:1px solid var(--edge)}
-body #touch>div{background:#11161359;box-shadow:inset 0 1px 0 #ffffff30,inset 0 -8px 16px #ffffff0a}
+#map{border-radius:var(--r);box-shadow:var(--float);border:1px solid transparent}
+body #touch>div{background:#11161359;box-shadow:none}
 body #touch #fire{background:#8a342f99}body #touch #fire2{background:#8a342f66}
 body #touch>div.pressed{background:#e8e6da66}body #touch>div.active{background:#e8e6dacc}
 body.nade-armed #touch>div#nade{background:#8a342fcc}

@@ -7,34 +7,34 @@
 .stage-zone{flex:1;min-width:0;position:relative;touch-action:none;cursor:grab}
 .view-tools{position:absolute;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
 body #menu .view-tools .btn{min-height:34px;padding:2px 10px;background:#111613d9;font-size:14px}
-.ward-panel{width:min(500px,57vw);display:flex;flex-direction:column;min-height:0;background:#0f140ef2;border-left:1px solid #858c8733;padding:max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) 10px}
+.ward-panel{width:min(500px,57vw);display:flex;flex-direction:column;min-height:0;background:#0f140ef2;padding:max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) 10px}
 .ward .page-head{margin-bottom:6px}.ward .page-head h2{font-size:24px}
 .ward-tabs{display:flex;gap:4px;margin-bottom:6px;flex:none}
 .ward-list{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px}
 .cols{flex:1;min-height:0;display:grid;grid-template-columns:112px minmax(0,1fr);gap:8px}
 .rail,.items,.wallet{overflow-y:auto;min-height:0;touch-action:pan-y;overscroll-behavior:contain}
 .rail{display:flex;flex-direction:column;gap:2px}
-body #menu .rail button{flex:none;clip-path:none;min-height:36px;padding:4px 8px;font:600 15px "Saira Condensed",sans-serif;background:transparent;border:0;border-left:3px solid transparent;color:#c3c6bd}
-body #menu .rail button.sel{border-left-color:#e8e6da;background:#65745a44;color:#e8e6da}
+body #menu .rail button{flex:none;clip-path:none;min-height:36px;padding:4px 8px;font:600 15px "Saira Condensed",sans-serif;background:transparent;border:0;color:#c3c6bd}
+body #menu .rail button.sel{background:#65745a44;color:#e8e6da}
 .items{display:flex;flex-direction:column;gap:5px;padding-right:2px}
 .swatches{display:flex;flex-wrap:wrap;gap:5px;flex:none;padding-bottom:2px}
-.swatch,body #menu button.swatch{width:30px!important;height:30px;min-height:30px;padding:0!important;flex:none;clip-path:none;border:2px solid #0006;border-radius:50%;background:var(--c)!important;display:grid;place-content:center}
+.swatch,body #menu button.swatch{width:30px!important;height:30px;min-height:30px;padding:0!important;flex:none;clip-path:none;border:2px solid transparent;border-radius:50%;background:var(--c)!important;display:grid;place-content:center}
 .swatch.camo{background-image:radial-gradient(circle at 30% 35%,#0007 0 22%,transparent 23%),radial-gradient(circle at 70% 62%,#0007 0 18%,transparent 19%),radial-gradient(circle at 62% 24%,#fff5 0 16%,transparent 17%),radial-gradient(circle at 28% 76%,#fff5 0 15%,transparent 16%)!important}
-body #menu button.swatch.sel{border-color:#fff;box-shadow:0 0 0 2px #e8e6da}body #menu button.swatch .ic{width:12px;height:12px;stroke:#fff;fill:none}
+body #menu button.swatch.sel{border-color:transparent;box-shadow:none}body #menu button.swatch .ic{width:12px;height:12px;stroke:#fff;fill:none}
 .swatch.big{width:56px!important;height:56px;min-height:56px}
-body #menu .item{display:flex;gap:10px;align-items:center;width:100%;flex:none;padding:5px 8px 5px 5px;text-align:left;clip-path:none;border:1px solid #858c8722;background:#1a2117e6;min-height:68px}
-body #menu .item.sel{border-color:#e8e6da;background:#26342b}
+body #menu .item{display:flex;gap:10px;align-items:center;width:100%;flex:none;padding:5px 8px 5px 5px;text-align:left;clip-path:none;border:1px solid transparent;background:#1a2117e6;min-height:68px}
+body #menu .item.sel{border-color:transparent;background:#26342b}
 .item img{width:58px;height:58px;flex:none;background:#111613;object-fit:cover}
 .item .body{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}.item b{font:700 16px "Saira Condensed",sans-serif;color:#e8e6da}
 .item small{font:400 11px/1.25 Barlow,sans-serif;color:#858c87}.item small.cat{color:#e8e6da}.item .tags{display:flex;flex-wrap:wrap;gap:3px}.item .tags .chip{font-size:10px;padding:1px 5px}
 .item .side{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none}.item .side strong{font:700 17px "Saira Condensed",sans-serif;color:#e8e6da}.item.locked img{filter:grayscale(.85)}
-.ward .foot{flex:none;border-top:1px solid #858c8733;padding-top:5px;display:flex;flex-direction:column;gap:4px}
+.ward .foot{flex:none;padding-top:5px;display:flex;flex-direction:column;gap:4px}
 .ward .foot .facts-row{display:flex;flex-wrap:wrap;gap:3px}.ward .foot .chip{font-size:11px}.ward .foot .hint{margin:0;font-size:11px}
 .ward .foot .row{display:flex;gap:6px;flex-wrap:wrap}.ward .foot .row .btn{flex:1;text-align:center;justify-content:center}.ward .foot .row:empty{display:none}
 .filters{display:flex;gap:4px;flex:none}body #menu .filters select{flex:1;min-width:0;font-size:14px;padding:4px;min-height:36px}
-.wallet{flex:1;display:block}.balance{display:flex;flex-direction:column;background:#1a2117;border-left:3px solid #e8e6da;padding:8px 14px;margin-bottom:8px}.balance b{font:800 38px/1.1 "Saira Condensed",sans-serif;color:#e8e6da}.balance small{color:#858c87;font-size:12px}
+.wallet{flex:1;display:block}.balance{display:flex;flex-direction:column;background:#1a2117;padding:8px 14px;margin-bottom:8px}.balance b{font:800 38px/1.1 "Saira Condensed",sans-serif;color:#e8e6da}.balance small{color:#858c87;font-size:12px}
 .wallet h3{margin:10px 0 4px;color:#e8e6da;font:700 18px "Saira Condensed",sans-serif}.wallet .bar{display:block;height:8px;background:#000a}.wallet .bar b{display:block;height:100%;background:#e8e6da}
-.history{list-style:none;padding:0;margin:0}.history li{display:flex;gap:8px;font:400 13px Barlow,sans-serif;padding:4px 0;border-bottom:1px solid #858c871c}.history li span{flex:1}.history li small{color:#858c87}.history .plus{color:#8fd48a}.history .minus{color:#e59a8a}
+.history{list-style:none;padding:0;margin:0}.history li{display:flex;gap:8px;font:400 13px Barlow,sans-serif;padding:4px 0}.history li span{flex:1}.history li small{color:#858c87}.history .plus{color:#8fd48a}.history .minus{color:#e59a8a}
 /* onglet Armes : panneau pleine largeur */
 .page.ward[data-sub=weapons] .stage-zone{display:none}.page.ward[data-sub=weapons] .ward-panel{width:100%;background:#111613f7}
 .page.ward:not([data-sub=weapons]) .gun-host{display:none}.page.ward[data-sub=weapons] .ward-list{display:none}
@@ -42,7 +42,7 @@ body #menu .item.sel{border-color:#e8e6da;background:#26342b}
 .page.ward .loadout{flex:1;min-height:0;overflow:auto;align-content:start;touch-action:pan-y}
 /* solde dans l'en-tête */
 body #menu header .credits{clip-path:none;margin-left:auto;margin-right:8px;font:700 18px "Saira Condensed",sans-serif;color:#e8e6da;background:#1b211ee6;min-height:36px;padding:4px 14px}
-@media (orientation:portrait){.page.ward:not([hidden]){flex-direction:column}.stage-zone{min-height:38%}.ward-panel{width:100%;flex:1.5;border-left:0;border-top:1px solid #858c8733}.page.ward[data-sub=weapons] .ward-panel{flex:1}}
+@media (orientation:portrait){.page.ward:not([hidden]){flex-direction:column}.stage-zone{min-height:38%}.ward-panel{width:100%;flex:1.5;border-left:0}.page.ward[data-sub=weapons] .ward-panel{flex:1}}
 @media (max-height:520px){.ward .page-head{margin-bottom:2px}.ward .page-head h2{font-size:19px}body #menu .ward .back{min-height:30px;padding:2px 8px}body #menu .ward-tabs button{min-height:30px;padding:2px 12px}
 .ward-tabs{margin-bottom:2px}.ward .foot .hint{display:none}.ward .foot .facts-row{flex-wrap:nowrap;overflow-x:auto;touch-action:pan-x}body #menu .ward .foot .btn{min-height:34px;padding:2px 8px}
 .item img{width:50px;height:50px}body #menu .item{min-height:60px;padding:3px 6px 3px 3px}.cols{grid-template-columns:96px minmax(0,1fr)}body #menu .rail button{min-height:32px;font-size:14px;padding:2px 6px}

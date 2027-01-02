@@ -1,20 +1,20 @@
 /* Escouade : compact, sans masquer le viseur ni les commandes */
 #squad{position:fixed;left:14px;top:74px;display:flex;flex-direction:column;gap:5px;width:216px;pointer-events:none;color:#e8e6da;font:400 12px Barlow,sans-serif;z-index:4}
 #squad[hidden],#give[hidden],#healbar[hidden]{display:none}
-.mate{background:#0b0f0ab8;border-left:3px solid #2f8cff;padding:3px 6px}
+.mate{background:#0b0f0ab8;padding:3px 6px}
 .mate .mh{display:flex;align-items:center;gap:5px;white-space:nowrap}.mate .me{display:flex}
 .mate b{font:700 14px "Saira Condensed",sans-serif;flex:none;max-width:96px;overflow:hidden;text-overflow:ellipsis}
 .mate em{font-style:normal;font-size:10px;color:#e8e6da;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}.mate small{margin-left:auto;opacity:.75;font-size:10px}
 .mate .life{height:5px;background:#ffffff24;margin-top:2px}.mate .life i{display:block;height:100%;transition:width .25s,background .25s}
 .mate u{text-decoration:none;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:#e8e6da}
-.mate.low{border-color:#d58b3f}.mate.low u{color:#d58b3f}.mate.danger{border-color:#ff4a3a;background:#3a0d0ac8}.mate.danger u{color:#ff8a7a}
-.mate.down{opacity:.55;border-color:#666}
-#give{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);background:#0b0f0ae8;border:1px solid #858c8766;padding:6px 8px;z-index:6;color:#e8e6da;font:400 12px Barlow,sans-serif;white-space:nowrap}
+.mate.low{border-color:transparent}.mate.low u{color:#d58b3f}.mate.danger{border-color:transparent;background:#3a0d0ac8}.mate.danger u{color:#ff8a7a}
+.mate.down{opacity:.55;border-color:transparent}
+#give{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);background:#0b0f0ae8;border:1px solid transparent;padding:6px 8px;z-index:6;color:#e8e6da;font:400 12px Barlow,sans-serif;white-space:nowrap}
 #give h4{margin:0 0 3px;font:700 13px "Saira Condensed",sans-serif;color:#d58b3f;text-transform:uppercase;letter-spacing:1px}
 #give .gl{display:flex;align-items:center;gap:6px;margin-top:4px}#give .gl span{min-width:86px}#give .gl b{min-width:30px;text-align:center;font:700 16px "Saira Condensed",sans-serif}
-body #give button{width:auto;flex:none;margin:0;min-height:32px;min-width:36px;padding:0 8px;letter-spacing:0;background:#26342b;color:#e8e6da;border:1px solid #858c8766;font:700 16px "Saira Condensed",sans-serif;touch-action:manipulation;cursor:pointer}
+body #give button{width:auto;flex:none;margin:0;min-height:32px;min-width:36px;padding:0 8px;letter-spacing:0;background:#26342b;color:#e8e6da;border:1px solid transparent;font:700 16px "Saira Condensed",sans-serif;touch-action:manipulation;cursor:pointer}
 body #give button.go{padding:0 14px;background:#e8e6da;color:#111613}
-#aid{position:fixed;left:50%;bottom:104px;width:54px;height:54px;margin:0 0 0 -27px;padding:9px;border-radius:50%;background:#1c2a18e6;border:2px solid #9fe39a;color:#d9f5d0;z-index:6;cursor:pointer;touch-action:manipulation;display:flex;align-items:center;justify-content:center}
+#aid{position:fixed;left:50%;bottom:104px;width:54px;height:54px;margin:0 0 0 -27px;padding:9px;border-radius:50%;background:#1c2a18e6;border:2px solid transparent;color:#d9f5d0;z-index:6;cursor:pointer;touch-action:manipulation;display:flex;align-items:center;justify-content:center}
 body #aid{width:54px;min-height:54px}
 #aid[hidden]{display:none}#aid svg{width:100%;height:100%}#aid small{position:absolute;right:-4px;top:-4px;background:#e8e6da;color:#111613;border-radius:8px;font:700 11px/16px Barlow,sans-serif;width:16px}
 #give h4{display:flex;align-items:center;justify-content:space-between;gap:12px}body #give h4 button.x{min-height:28px;min-width:32px;background:none;border:0;font-size:20px;color:#e8e6da}
@@ -31,7 +31,7 @@ body #vit{width:auto;display:flex;gap:12px;padding:3px 8px;font-size:13px;font-w
 body #vit .bar{display:none}
 body.dead #vit{display:none}
 #squad{left:calc(10px + env(safe-area-inset-left));top:89px;width:128px;gap:1px;font-size:9px;zoom:var(--hud-s,1)}
-.mate{padding:0 4px 1px;border-left-width:2px}.mate .mh{gap:3px;line-height:11px;height:11px}.mate .me{width:11px;height:11px}.mate .me>*{width:11px;height:11px}
+.mate{padding:0 4px 1px}.mate .mh{gap:3px;line-height:11px;height:11px}.mate .me{width:11px;height:11px}.mate .me>*{width:11px;height:11px}
 .mate b{font-size:11px;max-width:80px}.mate small{font-size:9px}.mate em{display:none}.mate .life{height:3px;margin-top:0}.mate u{display:none}
 #aid{bottom:calc(74px + env(safe-area-inset-bottom))}body #aid{margin-bottom:0}
 #give{bottom:58px;padding:4px 6px}#give h4{font-size:11px}#give .gl{margin-top:2px}#give .gl span{min-width:70px;font-size:11px}
