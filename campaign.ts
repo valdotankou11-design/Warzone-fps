@@ -128,6 +128,7 @@ export function createCampaign(host: Host) {
     get completed() { return save.done.includes(CAMPAIGN_ID); },
     get stats() { return { power: save.power, officer: save.officer, alive: !save.deaths, time: save.time, index: stage === 'ending' || !active && save.done.length ? GOALS.length : Math.max(0, GOALS.findIndex(g => g[0] === stage)) }; },
     map: compoundMap,
+    markDone(id: string) { if (!save.done.includes(id)) { save.done.push(id); persist(); } },
     // à appeler après le chargement de la map ; resume : reprendre au dernier point de passage
     start(resume: boolean) {
       ui.reset(); halfway = false; active = true; pending = []; download = 0; clock = 0; discovery = 0; use.nearest(0, 0, 0);

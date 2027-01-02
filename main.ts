@@ -63,7 +63,11 @@ import { Arena } from './arena';
 import { bindDirector } from './director';
 import { createViewmodel } from './viewmodel';
 import { createThirdPerson } from './camera';
-import { createCampaign, CAMPAIGN_ID, GOALS, BONUS, NEXT, useKey } from './campaign';
+import { CAMPAIGN_ID, useKey } from './campaign';
+import { createStory, isStory, chapterOf } from './storymode';
+import { CHAPTERS } from './story';
+import { runOf } from './chapters';
+import { getItem } from './catalog';
 import { audio, Ambience, Surface } from './audio';
 import { feed } from './effects';
 import { fx, Kind } from './fx';
@@ -245,9 +249,11 @@ function spawn() {
 }
 // campagne : lecture et saisie figent la partie sans ouvrir le menu pause
 let reading = false, resumeStory = false;
-const campaign = createCampaign({
+const campaign = createStory({
   get field() { return field; }, events,
   player: () => ({ x: pos.x, z: pos.z, yaw: cam.rotation.y, alive: state.canAct }),
+  look: () => ({ eye: cam.position.clone(), dir: cam.getWorldDirection(new THREE.Vector3()), aiming: input.aiming }),
+  hurt: (d, from, name) => hurt({ name }, d, 'bullet', from),
   place(x, z, yaw) { pos.set(x, 0, z); y = 0; resetJet(); cam.position.set(x, EYE, z); cam.rotation.set(0, yaw, 0); },
   modal(on) {
     reading = on; clearInput(); document.body.classList.toggle('reading', on);
@@ -347,13 +353,13 @@ function reset() {
   gameId = `solo-${Date.now()}`; time = ending = 0; over = false; started = true; deathSpot = undefined; running = selected; mission = null;
   state.reset(); respawner.reset(); death.reset(); healing.reset(); supplies.reset(); score.newMission(); objectiveHud.clear();
   for (const g of grenades) g.m.removeFromParent(); grenades.length = 0; fx.clear(); hand.reset(); arc.hide(); document.body.classList.remove('nade-held', 'nade-armed');
-  const story = !arena.cfg && selected === CAMPAIGN_ID;
+  const story = !arena.cfg && isStory(selected);
   const m = arena.cfg || story ? undefined : missions.get(selected);
-  arena.stop(); campaign.stop();
+  arena.stop(); campaign.stop(); if (story) campaign.select(selected);
   maps.use(story ? campaign.map() : m ? 0 : maps.pick());
   sites.show(arena.cfg ? arena.cfg.mode : m ? m.id : '');
   if (arena.cfg) { const d = MODES[arena.cfg.mode]; sites.intro(modeName(arena.cfg).toUpperCase(), `${MAP_NAMES[maps.current]} · ${d.teams ? 'Vous êtes dans l’équipe bleue' : arena.cfg.training ? 'Stand libre' : 'Chacun pour soi'}`, modeText(arena.cfg)); }
-  else if (story) sites.intro('OPÉRATION SILENT ENTRY', 'Station Kessar · Campagne', 'Récupérez les plans du protocole « Silence ».');
+  else if (story) { const c = chapterOf(selected); sites.intro(c.title, `${c.place} · Campagne`, c.briefing); }
   else if (m) sites.intro(m.name, `${MAP_NAMES[0]} · Opération`, m.description);
   field.load(m ? m.steps.flatMap(s => s.type === 'defend' || s.type === 'destroy' ? [s.target] : []) : []);
   death.maxDeaths = m?.maxDeaths ?? PLAYER.maxDeaths;
@@ -386,7 +392,7 @@ function damage(e: Enemy, d: number, type: DamageType, point: Point, multiplier 
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function end(title: string) {
   if (over) return; over = true; document.exitPointerLock();
-  if (selected === CAMPAIGN_ID && running === CAMPAIGN_ID) return endStory(title === 'VICTOIRE !');
+  if (isStory(running) && selected === running) return endStory(title === 'VICTOIRE !');
   const bonus: [string, string][] = [];
   if (mission) {
     const m = mission.mission, won = mission.status === 'COMPLETED';
@@ -443,28 +449,30 @@ function end(title: string) {
 }
 // fin de la mission de campagne : objectifs, statistiques, récompenses et suite
 function endStory(won: boolean) {
-  const st = campaign.stats, seconds = st.time, first = won && !rewards.profile.completed.includes(`paid-${CAMPAIGN_ID}`);
-  const reached = won ? GOALS.length : st.index, secondary = BONUS.map(([id, title]): [string, boolean] => [title, id === 'alive' ? won && st.alive : st[id]]);
+  const id = campaign.id, chapter = chapterOf(id), goals = campaign.goals, st = campaign.result, seconds = st.time, first = won && !rewards.profile.completed.includes(`paid-${id}`);
+  const reached = won ? goals.length : st.index, secondary = st.secondary.map(([title, ok]): [string, boolean] => [title, won && ok]);
   campaign.stop(); audio.hush(); finale = won ? 'victory' : 'defeat'; record(won ? 'COMPLETED' : 'FAILED', score.kills, death.deaths);
   const bonusCredits: [string, number][] = won ? [['Mission accomplie', first ? 200 : 25], ...secondary.filter(x => x[1]).map((x): [string, number] => [x[0], first ? 30 : 5])] : [];
   const xp: [string, number][] = won ? [['Mission de campagne', first ? 600 : 150], ...secondary.filter(x => x[1]).map((x): [string, number] => [x[0], first ? 80 : 20])] : [];
   const facts: [string, string][] = [
-    ...GOALS.map(([, title], i): [string, string] => [title, i < reached ? 'Accompli' : 'Manqué']),
+    ...goals.map((title, i): [string, string] => [title, i < reached ? 'Accompli' : 'Manqué']),
     ...secondary.map(([title, ok]): [string, string] => [`Bonus : ${title}`, ok ? 'Réussi' : 'Manqué']),
-    ...payout(gameId, `Campagne · Silent Entry · ${won ? 'victoire' : 'échec'}`, { seconds, kills: score.kills, assists: 0, objectives: reached, won, draw: false },
-      { deaths: death.deaths, objectives: reached, campaign: true, secondaries: secondary.filter(x => x[1]).length, ghost: st.alive && st.power }, bonusCredits, xp),
+    ...payout(gameId, `Campagne · ${chapter.title} · ${won ? 'victoire' : 'échec'}`, { seconds, kills: score.kills, assists: 0, objectives: reached, won, draw: false },
+      { deaths: death.deaths, objectives: reached, campaign: true, secondaries: secondary.filter(x => x[1]).length, ghost: st.ghost }, bonusCredits, xp),
   ];
   if (won) {
-    if (first && bank.gift('face.balaclava')) facts.push(['Déblocage', 'Cagoule (inventaire)']);
-    rewards.paid(CAMPAIGN_ID);
-    facts.push(['Mission suivante (en préparation)', `${NEXT.title} : ${NEXT.context}`]);
+    const gift = id === CAMPAIGN_ID ? 'face.balaclava' : runOf(id)?.gift;
+    if (first && gift && bank.gift(gift)) facts.push(['Déblocage', `${getItem(gift)!.name} (inventaire)`]);
+    rewards.paid(id);
+    const after = CHAPTERS[CHAPTERS.findIndex(c => c.id === id) + 1];
+    facts.push(after ? ['Mission suivante', `${after.title} : ${after.context}`] : ['Campagne', 'Ligne de silence terminée']);
   }
   const home = () => { started = over = false; running = ''; $('msg').textContent = ''; showMenu(); };
   const result: Result = {
-    outcome: won ? 'win' : 'lose', title: won ? 'VICTOIRE' : 'DÉFAITE', mode: 'Opération Silent Entry', map: 'Station Kessar', duration: clock(seconds),
-    winner: won ? 'Mission accomplie' : 'Mission échouée : plus de vies', rows: [{ name: 'Vous', kills: score.kills, deaths: death.deaths, score: score.total, me: true }], facts,
+    outcome: won ? 'win' : 'lose', title: won ? 'VICTOIRE' : 'DÉFAITE', mode: chapter.title, map: chapter.place, duration: clock(seconds),
+    winner: won ? 'Mission accomplie' : death.deaths >= death.maxDeaths ? 'Mission échouée : plus de vies' : 'Mission échouée', rows: [{ name: 'Vous', kills: score.kills, deaths: death.deaths, score: score.total, me: true }], facts,
     actions: [
-      { label: won ? 'Rejouer' : 'Reprendre au point de passage', primary: true, act: () => { resumeStory = !won && !!campaign.saved; $('play').click(); } },
+      { label: won ? 'Rejouer' : 'Reprendre au point de passage', primary: true, act: () => { resumeStory = !won && campaign.saved; $('play').click(); } },
       { label: 'Menu principal', act: () => { openPage(''); home(); } },
     ],
   };
@@ -483,10 +491,10 @@ function showMenu() {
   playMenu?.render();
   arena.menu($('modes'), () => { running = ''; showMenu(); });
   playMenu?.render();
-  const name = arena.cfg ? modeName(arena.cfg) : selected === CAMPAIGN_ID ? 'Opération Silent Entry' : missions.get(selected)?.name ?? 'Match à mort';
+  const name = arena.cfg ? modeName(arena.cfg) : isStory(selected) ? chapterOf(selected).title : missions.get(selected)?.name ?? 'Match à mort';
   if (/^(Choisissez|Sélection|$)/.test($('msg').textContent ?? '')) $('msg').textContent = `Sélection : ${name}`;
   // le bouton de lancement montre l'illustration de la partie choisie
-  const art = arena.cfg ? arena.cfg.training ? 'training' : arena.cfg.mode : selected === CAMPAIGN_ID || findMission(selected) ? 'campaign' : missions.get(selected) ? selected : 'dm';
+  const art = arena.cfg ? arena.cfg.training ? 'training' : arena.cfg.mode : isStory(selected) || findMission(selected) ? 'campaign' : missions.get(selected) ? selected : 'dm';
   $('play').parentElement!.style.setProperty('--sel', `var(--art-${art})`);
   $('play').textContent = !over && started && running === selected ? 'REPRENDRE' : over && !mission ? 'REJOUER' : 'JOUER';
 }
@@ -497,7 +505,7 @@ function boardData(): Board {
   if (online.active) return online.board();
   if (arena.match) return arena.scores();
   return {
-    title: mission ? mission.mission.name : campaign.active ? 'Opération Silent Entry' : 'Match à mort', subtitle: `${campaign.active ? 'Station Kessar' : MAP_NAMES[maps.current]} · ${clock(time)}`,
+    title: mission ? mission.mission.name : campaign.active ? chapterOf(campaign.id).title : 'Match à mort', subtitle: `${campaign.active ? chapterOf(campaign.id).place : MAP_NAMES[maps.current]} · ${clock(time)}`,
     rows: [{ name: 'Vous', kills: score.kills, deaths: death.deaths, score: score.total, me: true }],
     notes: [`Objectif : ${mission ? mission.objective.step.title : campaign.active ? campaign.view().goal : `${WIN_KILLS} éliminations`}`],
   };
@@ -513,10 +521,10 @@ function showPause() {
   const entering = online.active && !entered;
   pauseMenu.show({
     title: entering ? 'PARTIE PRÊTE' : online.active ? 'MENU' : 'PAUSE',
-    line: `${online.active ? MODES[online.mode].name : arena.match ? modeName(arena.match.cfg) : mission ? mission.mission.name : campaign.active ? 'Opération Silent Entry' : 'Match à mort'} · ${campaign.active ? 'Station Kessar' : MAP_NAMES[maps.current]}`,
+    line: `${online.active ? MODES[online.mode].name : arena.match ? modeName(arena.match.cfg) : mission ? mission.mission.name : campaign.active ? chapterOf(campaign.id).title : 'Match à mort'} · ${campaign.active ? chapterOf(campaign.id).place : MAP_NAMES[maps.current]}`,
     resume: entering ? 'Entrer dans la partie' : 'Reprendre',
     warning: online.active ? 'Partie en ligne : le match continue pendant que ce menu est ouvert.' : undefined,
-    details: mission ? [mission.objective.step.title, ...mission.mission.secondary.map(x => `Bonus : ${x.title}`)] : campaign.active ? [campaign.view().goal, ...BONUS.map(x => `Bonus : ${x[1]}`)] : [],
+    details: mission ? [mission.objective.step.title, ...mission.mission.secondary.map(x => `Bonus : ${x.title}`)] : campaign.active ? [campaign.view().goal, ...campaign.bonus.map(x => `Bonus : ${x}`)] : [],
     canGear: !online.active,
   });
 }
@@ -542,7 +550,8 @@ function fire() {
   if (shot !== 'shot') return;
   stopHeal(); respawner.protection = 0;
   audio.shot(guns.i); fought = 0;
-  const s = g.spread * (input.aiming ? .3 : 1) * (jet.air ? 1.6 : 1), targets = [...solids, ...field.installations.filter(i => i.g.visible).map(i => i.g), ...field.active.filter(e => !e.dead).map(e => e.g)];
+  const s = g.spread * (input.aiming ? .3 : 1) * (jet.air ? 1.6 : 1), targets = [...solids, ...field.installations.filter(i => i.g.visible).map(i => i.g), ...field.active.filter(e => !e.dead).map(e => e.g), ...(campaign.active ? campaign.targets() : [])];
+  if (campaign.active) campaign.fired();
   const base = third ? tps.aim(cam.position, targets, g.range) : cam.getWorldDirection(new THREE.Vector3());
   const power = online.active ? g.dmg : g.dmg * (1 + mastery.bonus(g.name)); let struck = false;
   for (let i = 0; i < g.pellets; i++) {
@@ -550,6 +559,7 @@ function fire() {
     if (third) { ray.set(cam.position, spreadDir(base, x, y)); ray.near = 0; } else ray.setFromCamera(new THREE.Vector2(x, y), cam);
     ray.far = g.range;
     const h = ray.intersectObjects(targets, true)[0];
+    const shootable = h?.object.userData.shot as ((damage: number) => void) | undefined; if (shootable) { confirmHit(false); shootable(power); }
     const e = h?.object.userData.enemy as Enemy | undefined, t = h?.object.userData.target as Installation | undefined;
     if (h && e && !e.dead) { struck = true; const up = h.point.y - e.g.position.y, head = up > BODY.head * e.g.scale.y; confirmHit(head); damage(e, power, 'bullet', h.point, head ? g.head : up < BODY.legs ? .7 : 1); }
     if (h && t?.hostile) { confirmHit(false); applyDamage({ source: { name: 'Vous', weapon: g.name }, target: t, amount: g.dmg, type: 'bullet', point: h.point }); }
@@ -720,13 +730,13 @@ function setPlaying(on: boolean) {
 }
 // construit la partie derrière l'écran de chargement (affiché avant le travail, sans fausse progression)
 function load() {
-  const story = !arena.cfg && selected === CAMPAIGN_ID;
+  const story = !arena.cfg && isStory(selected);
   const map = !arena.cfg && missions.get(selected) ? 0 : maps.choice;
-  const name = arena.cfg ? modeName(arena.cfg) : story ? 'Opération Silent Entry' : missions.get(selected)?.name ?? 'Match à mort';
+  const name = arena.cfg ? modeName(arena.cfg) : story ? chapterOf(selected).title : missions.get(selected)?.name ?? 'Match à mort';
   const m = arena.cfg || story ? undefined : missions.get(selected);
-  const goal = arena.cfg ? modeText(arena.cfg) : story ? 'Récupérez les plans du protocole « Silence ».' : m?.description ?? `Éliminez ${WIN_KILLS} ennemis.`;
+  const goal = arena.cfg ? modeText(arena.cfg) : story ? chapterOf(selected).briefing : m?.description ?? `Éliminez ${WIN_KILLS} ennemis.`;
   const tip = tipFor(arena.cfg ? MODES[arena.cfg.mode].teams ? 'equipe' : 'solo' : 'mission');
-  const card = (i: number) => ({ map: story ? 'Station Kessar' : i < 0 ? 'Map au hasard' : MAP_NAMES[i], mode: name, image: previews[i], goal, tip });
+  const card = (i: number) => ({ map: story ? chapterOf(selected).place : i < 0 ? 'Map au hasard' : MAP_NAMES[i], mode: name, image: previews[i], goal, tip });
   showLoading(card(map), 1);
   const fail = (error: unknown) => { console.error(error); started = false; running = ''; failLoading((error as Error).message, () => $('play').click(), () => { openPage(''); showMenu(); }); };
   // chaque étape attend que l'écran soit dessiné avant de travailler
@@ -740,7 +750,8 @@ function load() {
 $('play').onclick = () => {
   audio.unlock(); leaveSettings(); closeResults();
   if (online.active || !(over || !started || running !== selected)) return enter();
-  if (selected !== CAMPAIGN_ID || arena.cfg) return load();
+  if (!isStory(selected) || arena.cfg) return load();
+  campaign.stop(); campaign.select(selected);
   if (resumeStory || !campaign.saved) { load(); return; }
   confirmBox('Reprendre la mission ?', 'Un point de passage est enregistré. « Annuler » recommence depuis l’introduction.', 'Reprendre').then(r => { resumeStory = r !== false; load(); });
 };
@@ -786,7 +797,7 @@ const tac = createTacMap({
 const ctx = $('map').getContext('2d'); $('map').width = $('map').height = 450; ctx.setTransform(3, 0, 0, 3, 0, 0);
 function hud(dt: number) {
   const i = guns.i;
-  if (!arena.match && !online.active && campaign.active) matchBar([['Éliminations', `${score.kills}`], ['Temps', clock(campaign.stats.time)], ['Morts', `${death.deaths}/${death.maxDeaths}`]]);
+  if (!arena.match && !online.active && campaign.active) matchBar([['Éliminations', `${score.kills}`], ['Temps', clock(campaign.time)], ['Morts', `${death.deaths}/${death.maxDeaths}`]]);
   else if (!arena.match && !online.active) matchBar([['Score', `${score.total}`], ['Éliminations', mission ? `${score.kills}` : `${score.kills}/${WIN_KILLS}`], ['Temps', clock(time)], ['Morts', `${death.deaths}/${death.maxDeaths}`]]);
   const story = campaign.active ? campaign.view() : undefined;
   objectiveHud.update(dt, mission, `Éliminez ${WIN_KILLS} ennemis`, story);
@@ -920,9 +931,13 @@ function update(dt: number) {
   if (maps.current === NEWYEAR) celebrate(dt);
   if (online.active) online.update(dt, { x: pos.x, y, z: pos.z, yaw: cam.rotation.y, pitch: cam.rotation.x, move: local.move, combat: local.combat, weapon: guns.w.name, spare: guns.res.slice(0, BASE_WEAPONS) }, third ? tps.cam.position : cam.position);
   else if (arena.match) { arena.update(dt, e => audio.shot(e.weapon, Math.hypot(e.x - pos.x, e.z - pos.z))); if (arena.match.state === 'FINISHED') return end(''); }
-  else for (const e of enemies) e.update(dt, cam.position, state.canAct, d => { audio.shot(e.weapon, Math.hypot(e.x - pos.x, e.z - pos.z)); fought = 0;
-      const from = new THREE.Vector3(e.x, 1.5, e.z), to = cam.position.clone(); if (!d) { to.x += Math.random() * 3 - 1.5; to.y -= Math.random(); to.z += Math.random() * 3 - 1.5; } fx.tracer(from, to);
-      if (d) hurt({ name: e.name }, d, 'bullet', { x: e.x, y: 1.3, z: e.z }); });
+  else for (const e of enemies) {
+    // un allié escorté plus proche que le joueur attire le tir
+    const ally = campaign.active ? campaign.prey(e) : null, aim = ally ? ally.eye : cam.position;
+    e.update(dt, aim, ally ? true : state.canAct, d => { audio.shot(e.weapon, Math.hypot(e.x - pos.x, e.z - pos.z)); fought = 0;
+      const from = new THREE.Vector3(e.x, 1.5, e.z), to = aim.clone(); if (!d) { to.x += Math.random() * 3 - 1.5; to.y -= Math.random(); to.z += Math.random() * 3 - 1.5; } fx.tracer(from, to);
+      if (d) { if (ally) ally.hurt(d); else hurt({ name: e.name }, d, 'bullet', { x: e.x, y: 1.3, z: e.z }); } });
+  }
   for (const e of field.active) e.lod(cam.position);
   labelBots((third ? tps.cam : cam).position, !online.active);
   if (campaign.active && !over) { campaign.update(dt); if (campaign.active) { const v = campaign.view().target; field.mark(v, 1.2); } if (campaign.busy) return; }
@@ -947,6 +962,7 @@ function update(dt: number) {
       for (const e of field.active) if (e.g.position.distanceTo(at) < 6) damage(e, 120, 'grenade', at, 1, 'Grenade');
       exploits.blast(false);
       field.blast(at.x, at.z, 200, 'Grenade');
+      if (campaign.active) campaign.blast(at);
       if (cam.position.distanceTo(at) < 5) hurt(player, 60, 'grenade', at);
     }
     sound(90, .6); sound(45, 1); sound(600, .07); noise(n.m.position.x, n.m.position.z, 45); n.m.removeFromParent(); grenades.splice(i, 1);

@@ -7,7 +7,7 @@ assert.equal(new Set(ids).size, 9);
 assert.equal(missionState(c, 0, []), 'playable');
 for (let i = 1; i < 9; i++) assert.equal(missionState(c, i, []), 'locked');
 assert.equal(missionState(c, 0, [ids[0]]), 'done');
-assert.equal(missionState(c, 1, [ids[0]]), 'soon', 'mission 2 ouverte mais pas encore construite');
+assert.equal(missionState(c, 1, [ids[0]]), 'playable');
 assert.equal(missionState(c, 2, [ids[0]]), 'locked');
 // avec des missions construites, chacune ouvre la suivante
 const full = { ...c, missions: c.missions.map(m => ({ ...m, playable: true })) };

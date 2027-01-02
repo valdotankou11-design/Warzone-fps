@@ -17,5 +17,5 @@ test('le soleil : plein jour à midi, nuit à 23 h, continu', () => {
   assert.equal(clockText(18.5), '18:30');
 });
 test('nuit et mauvais temps réduisent la vue des soldats', () => { assert.equal(sightFor('clair', 12), 1); assert.ok(sightFor('clair', 23) < .8); assert.ok(sightFor('brouillard', 23) >= .5); });
-test('renseignements et radio de la mission 1', () => { assert.equal(new Set(INTEL.map(i => i.id)).size, 3); assert.ok(Object.values(RADIO).every(l => l.length)); assert.equal(CHAPTERS.length, 9); assert.equal(CHAPTERS.filter(c => c.playable).length, 1); });
+test('renseignements et radio de la mission 1', () => { assert.equal(new Set(INTEL.map(i => i.id)).size, 3); assert.ok(Object.values(RADIO).every(l => l.length)); assert.equal(CHAPTERS.length, 9); assert.equal(CHAPTERS.filter(c => c.playable).length, 9); });
 console.log(`${ok} tests passés`);

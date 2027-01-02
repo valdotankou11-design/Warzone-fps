@@ -79,3 +79,6 @@ body.nade-armed #touch>div#nade{background:#8a342fcc}
 .play-panel .sheet,.dossier-top{background:#0f1411d9}
 .dossier-top{border-radius:var(--r);padding:10px}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){#menu:not([data-page=""],[data-page=gear],[data-page=shop]),#modecfg,#confirm,#results{background:#0b0e0cf2}}
+
+/* fiche de l’arme : fond plus dense pour lire les chiffres */
+#page-gear .loadout .info { background: rgba(9,13,9,.66); border-radius: 12px; padding: 8px 10px; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }

@@ -52,11 +52,17 @@ export function createStoryUi(modal: (open: boolean) => void) {
     pad.append(el('small', '', title), screen, grid, note, button('Fermer', close, 'small'));
     open(pad, press);
   }
+  // décision à prendre : la mission attend la réponse, la fenêtre ne se ferme pas sans choisir
+  function choose(title: string, paragraphs: string[], options: (string | (() => void))[][]) {
+    const sheet = el('article', 'sheet');
+    sheet.append(el('h3', '', title), ...paragraphs.map(t => el('p', '', t)), ...options.map(([label, act]) => button(label as string, () => { close(); (act as () => void)(); }, 'primary')));
+    open(sheet, () => {});
+  }
   // liaison radio : les répliques défilent en bandeau pendant le jeu, sans figer la partie
   const hide = () => { bar?.remove(); bar = null; };
   function radio(lines: Line[]) { queue.push(...lines); }
   return {
-    read, keypad, radio, close,
+    read, keypad, choose, radio, close,
     get talking() { return !!bar || queue.length > 0; },
     tick(dt: number) {
       if ((wait -= dt) > 0) return;

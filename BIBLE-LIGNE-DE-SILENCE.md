@@ -64,42 +64,42 @@ Station Kessar (enceinte, salle serveur, héliport) · Base avancée Vigie · Cr
 - **Facultatif** : trois renseignements à examiner (bon de commande 114, registre des rondes, note de Lenz).
 - **Fin** : hélicoptère ; « Il y en a sept. »
 
-### 2. YEUX SUR LA CRÊTE — reconnaissance
-- **Identité** : ne pas tirer. L’alerte fait échouer l’objectif secondaire et déplace les antennes.
-- **Objectifs** : marquer trois antennes aux jumelles ; secondaire : aucune alerte.
-- **Systèmes à créer** : jumelles avec marquage, jauge de détection.
+### 2. YEUX SUR LA CRÊTE — reconnaissance *(jouable)*
+- **Identité** : rester discret. L’alerte fait échouer l’objectif secondaire et envoie des renforts.
+- **Objectifs** : marquer trois antennes en les gardant en visée ; secondaire : aucune alerte.
+- **Systèmes** : marquage à la visée, alerte si l’on reste vu ou si l’on tire près d’un soldat.
 
-### 3. LE CARNET GRIS — récupération de renseignements
+### 3. LE CARNET GRIS — récupération de renseignements *(jouable)*
 - **Identité** : intérieur dense, archives qui brûlent : un compte à rebours naturel.
-- **Objectifs** : atteindre le bureau, saisir le registre, sortir avant l’effondrement ; secondaire : épargner les employés civils.
-- **Systèmes à créer** : feu qui ferme des passages, personnages non combattants.
+- **Objectifs** : atteindre le bureau, saisir le registre, sortir avant que les archives ne brûlent ; secondaire : épargner les employés civils.
+- **Systèmes** : incendie visuel avec compte à rebours, personnages non combattants.
 
-### 4. LA MAIN TENDUE — sauvetage et escorte
+### 4. LA MAIN TENDUE — sauvetage et escorte *(jouable)*
 - **Identité** : protéger quelqu’un de vulnérable. Mbarga marche blessé et s’abrite quand on le lui demande.
 - **Objectifs** : localiser la cellule, escorter Mbarga avant le convoi ; secondaire : aucune mort.
-- **Systèmes à créer** : suivi et ordres à un allié de mission.
+- **Systèmes** : suivi et ordres à un allié de mission.
 
-### 5. COURANT COUPÉ — sabotage
+### 5. COURANT COUPÉ — sabotage *(jouable)*
 - **Identité** : précision. Deux charges à poser, sans toucher à la ligne civile.
 - **Objectifs** : saboter deux transformateurs ; secondaire : moins de six minutes.
-- **Systèmes à créer** : pose de charge maintenue, éléments à ne pas endommager.
+- **Systèmes** : pose de charge maintenue, éléments à ne pas endommager.
 
-### 6. LE COL DE FER — grande bataille et défense
+### 6. LE COL DE FER — grande bataille et défense *(jouable)*
 - **Identité** : la section entière, des vagues et un blindé.
 - **Objectifs** : tenir trois positions ; secondaire : n’en perdre aucune.
 - **Déjà disponible** : modes Domination et Survie, soins et partage, escouade IA.
 
-### 7. LES OMBRES DE KESSAR — infiltration et confrontation
+### 7. LES OMBRES DE KESSAR — infiltration et confrontation *(jouable)*
 - **Identité** : de nuit, projecteurs coupés. Face à face avec Calder.
 - **Objectifs** : franchir le périmètre, trouver Calder, obtenir les codes. Choix : le livrer à la Coalition ou le laisser évacuer ses hommes.
-- **Systèmes à créer** : cônes de projecteur, dialogue à choix.
+- **Systèmes** : cônes de projecteur, dialogue à choix.
 
-### 8. PROTOCOLE SILENCE — mission décisive
+### 8. PROTOCOLE SILENCE — mission décisive *(jouable)*
 - **Identité** : compte à rebours affiché, salle serveur disputée.
 - **Objectifs** : protéger Lenz pendant qu’elle termine la clé, arrêter le protocole.
-- **Systèmes à créer** : protection d’un personnage à un poste fixe.
+- **Systèmes** : protection d’un personnage à un poste fixe.
 
-### 9. EXTRACTION FINALE — conclusion
+### 9. EXTRACTION FINALE — conclusion *(jouable)*
 - **Identité** : tempête de poussière sur le plateau, dernier assaut.
 - **Objectifs** : escorter les ingénieurs à l’héliport et le tenir jusqu’à l’embarquement ; secondaire : tous les ingénieurs.
 - **Conclusion** : la vallée garde sa lumière. Vasseur est arrêté sur la foi des preuves. Sarr refuse la médaille : « Rendez-leur plutôt leurs terres. »
@@ -115,5 +115,5 @@ Station Kessar (enceinte, salle serveur, héliport) · Base avancée Vigie · Cr
 | Cinématiques passables | `cinematic.ts` | Oui |
 | Liseré sur l’objet à utiliser | `loot.ts` (`halo`) | Oui |
 | Heure et météo imposées par la mission | `Host.weather` | Oui |
-| Décor et personnages | `compound.ts` | Modèle à suivre : un fichier par lieu |
-| Enchaînement des étapes, renforts, sauvegarde | `campaign.ts` | **Non** : il reste propre à la mission 1 et devra être généralisé avec la mission 2 |
+| Décor et personnages | `compound.ts` (mission 1), `chapterset.ts` (missions 2 à 9) | Oui : décor posé sur une map existante |
+| Enchaînement des étapes, renforts, sauvegarde | `chapterrun.ts` | Oui : une mission n’est que des données dans `chapters.ts` |

@@ -3,6 +3,7 @@ import { lit } from './matter';
 import * as THREE from 'three';
 import { buildGun } from './gunmodels';
 import { weapons, PLAYER, BASE_WEAPONS, CARRY_SLOTS, Weapon } from './config';
+import { crate } from './weaponcrate';
 import { mastery, MASTERY_MAX, BONUS_PER_LEVEL } from './mastery';
 import { icon } from './icons';
 import { toast } from './kit';
@@ -17,22 +18,44 @@ const ABOUT = ['Automatique et polyvalent : tir continu tant que la détente est
 export const startWeapon = () => { try { const n = Number(localStorage.getItem(KEY)); return Number.isInteger(n) && n >= 0 && n < BASE_WEAPONS ? n : 0; } catch { return 0; } };
 
 export function buildLoadout(page: HTMLElement, renderer: THREE.WebGLRenderer, equip: (n: number) => void) {
-  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x2a3325);
+  const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xeaf2ff, 0x6a6048, 1.8)); lit(scene, 1);
   const sun = new THREE.DirectionalLight(0xffe2b0, 2.2); sun.position.set(2, 3, 2); scene.add(sun);
   const cam = new THREE.PerspectiveCamera(30, 2, .05, 20);
   const models = weapons.map((_, i) => { const g = buildGun(i).group, pivot = new THREE.Group(); const k = weapons[i].like; g.position.z = [.16, .065, .27, .18][k]; g.position.y = [.04, -.02, -.01, .0][k]; pivot.add(g); pivot.visible = false; scene.add(pivot); return pivot; });
   const dist = [1.65, .75, 2.15, 1.7, 1.55, 1.15, 2.25, 1.65, 2, .88];
+  // fond : la caisse de l'arme, avec l'ombre de sa silhouette exacte portée sur les planches
+  const back = document.createElement('canvas'), ink = document.createElement('canvas');
+  const white = new THREE.Color(0xffffff), black = new THREE.MeshBasicMaterial({ color: 0, toneMapped: false });
+  const woods = new Map<string, HTMLCanvasElement>();
+  let texture: THREE.CanvasTexture | null = null;
+  function dress(i: number, w: number, h: number, named: boolean) {
+    const c = renderer.domElement, k = Math.min(1, 1280 / c.width), W = Math.round(c.width * k), H = Math.round(c.height * k);
+    const cw = Math.round(w * k), ch = Math.round(h * k), cx = Math.round((W - cw) / 2), cy = Math.round((H - ch) / 2);
+    scene.background = white; scene.overrideMaterial = black; renderer.render(scene, cam); scene.overrideMaterial = null;
+    ink.width = W; ink.height = H; ink.getContext('2d')!.drawImage(c, 0, 0, W, H);
+    const key = `${named ? i : ''}:${cw}x${ch}`;
+    let wood = woods.get(key); if (!wood) { if (woods.size > 40) woods.clear(); wood = crate(cw, ch, named ? weapons[i].name : undefined, weapons[i].ammo); woods.set(key, wood); }
+    if (back.width !== W || back.height !== H) { back.width = W; back.height = H; texture?.dispose(); texture = null; }
+    const x = back.getContext('2d')!;
+    x.fillStyle = '#14170f'; x.fillRect(0, 0, W, H); x.drawImage(wood, cx, cy);
+    x.globalCompositeOperation = 'multiply'; x.globalAlpha = .6; x.filter = `blur(${Math.max(2, cw / 180)}px)`;
+    x.drawImage(ink, cw * .01, ch * .045);
+    x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.filter = 'none';
+    if (!texture) { texture = new THREE.CanvasTexture(back); texture.colorSpace = THREE.SRGBColorSpace; }
+    texture.needsUpdate = true; scene.background = texture;
+  }
   // une image par rendu : la boucle principale reprend la main à l'image suivante
   // ratio : largeur / hauteur de la zone à remplir ; la longueur de l'arme y garde toujours la même place
-  const shot = (i: number, yaw: number, ratio = 2) => {
+  const shot = (i: number, yaw: number, ratio = 2, named = true) => {
     const c = renderer.domElement; cam.aspect = c.width / c.height; cam.updateProjectionMatrix();
     const w = Math.min(c.width, c.height * ratio), h = w / ratio;
     const wide = 1.07 * dist[i] * Math.max(1, .42 * ratio); // largeur visible voulue dans l'image recadrée
     const d = wide / (2 * Math.tan(cam.fov * Math.PI / 360) * w / c.height);
     models.forEach((m, n) => { m.visible = n === i; }); models[i].rotation.y = yaw;
-    cam.position.set(0, d * .12, d); cam.lookAt(0, -.08 * wide / ratio, 0); 
-    renderer.render(scene, cam); // cadrage un peu haut : le nom de l’arme occupe le bas
+    cam.position.set(0, d * .12, d); cam.lookAt(0, -.08 * wide / ratio, 0); // cadrage un peu haut : le nom de l’arme occupe le bas
+    dress(i, w, h, named);
+    renderer.render(scene, cam);
     const out = document.createElement('canvas'); out.width = 640; out.height = Math.round(640 / ratio);
     out.getContext('2d')!.drawImage(c, (c.width - w) / 2, (c.height - h) / 2, w, h, 0, 0, out.width, out.height);
     return out.toDataURL('image/jpeg', .9);
@@ -50,7 +73,7 @@ export function buildLoadout(page: HTMLElement, renderer: THREE.WebGLRenderer, e
     ['Mobilité', w => w.mobility, w => `${Math.round(w.mobility * 100)} %`], ['Tête', w => w.head, w => `× ${num(w.head)}`],
     ['Chargeur', w => w.mag, w => `${w.mag} + ${w.res}`], ['Rechargement', w => 1 / w.rel, w => `${num(w.rel)} s`],
   ];
-  const thumbs = weapons.map((_, i) => shot(i, -Math.PI / 2 + .25));
+  const thumbs = weapons.map((_, i) => shot(i, -Math.PI / 2 + .25, 2, false));
   const GROUPS: [string, string, (w: Weapon) => boolean][] = [['all', 'Toutes', () => true], ['base', 'De départ', w => weapons.indexOf(w) < BASE_WEAPONS], ['field', 'Sur le terrain', w => weapons.indexOf(w) >= BASE_WEAPONS]];
   // le modèle est redessiné au format exact de sa zone (et à chaque changement de taille)
   let zone = 2;
@@ -90,4 +113,6 @@ export function buildLoadout(page: HTMLElement, renderer: THREE.WebGLRenderer, e
     if (equipButton) equipButton.onclick = () => { try { localStorage.setItem(KEY, `${sel}`); toast(`${weapons[sel].name} sera en main au départ.`, 'ok'); } catch { toast('Impossible d’enregistrer le choix sur cet appareil.', 'bad'); } equip(sel); draw(); };
   }
   draw();
+  // le pochoir utilise la police du jeu : on le repeint dès qu'elle est chargée
+  document.fonts?.load('900 40px "Saira Condensed"').then(() => { woods.clear(); redraw(); }).catch(() => {});
 }
