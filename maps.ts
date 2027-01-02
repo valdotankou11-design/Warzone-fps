@@ -53,7 +53,8 @@ function building(x: number, z: number, w: number, d: number, h: number, wall: n
     for (const t of [-d / 4, d / 4]) { deco(x + k * (w / 2 + .28), z + t, .06, 1, 1.4, 0x25333f, 1.4); deco(x + k * (w / 2 + .3), z + t, .1, .1, 1.6, roof, 1.3); }
     deco(x, z + k * d / 2, 3.6, h - 2.7, .5, wall, 2.7);
   }
-  deco(x, z, w + .8, .4, d + .8, roof, h); deco(x + w / 4, z, 1.8, .8, 1.4, 0x6b7074, h + .4);
+  // toit et groupe de toit : on s'y pose, et on ne les traverse plus en propulsion
+  solid(x, z, w + .8, .4, d + .8, roof, h); solid(x + w / 4, z, 1.8, .8, 1.4, 0x6b7074, h + .4);
   detailBuilding(role, x, z, w, d, h, wall, roof, g, block);
 }
 // épave ou pick-up abandonné, avec collision
@@ -91,8 +92,8 @@ const BUILD: (Spec | null)[] = [null, {
     wrecks(3, [0xc9a227, 0x3a5f8a, 0x9aa0a4], false);
     many(10, 6.4, 3, (x, z, i) => { const c = [0x2f62a8, 0x9a4034, 0x3f7a55, 0xb0872f][i % 4]; block(x, z, 6, 2.6, 2.6); mesh(containerParts(6, 2.6, 2.6, c), x, 0, z, g); if (i % 3 === 0) { block(x + 1, z, 4, 2.4, 2.4, 2.6); mesh(containerParts(4, 2.4, 2.4, 0x9a4034), x + 1, 2.6, z, g); } });
     many(5, 3.6, 3.6, (x, z) => { block(x, z, 3, 3.6, 3); put(G.cyl, 0xc3c7c4, x, 1.8, z, 1.7, 3.6, 1.7); for (const y of [.8, 2.8]) put(G.cyl, 0x5d6468, x, y, z, 1.75, .15, 1.75); });
-    many(6, 2, 2, (x, z) => { solid(x, z, 1.6, 1.3, 1.6, 0x4b6a72); deco(x, z, .9, .7, .9, 0xc9a227, 1.3); });
-    for (const x of [-12, 12]) { for (let z = -30; z <= 30; z += 12) if (clear(x, z, .5, .5, 1)) solid(x, z, .4, 4.2, .4, 0x4b4f52); for (const [dx, c] of [[-.35, 0xb5642f], [.35, 0x8a9096]]) deco(x + dx, 0, .5, .5, 62, c, 4.2); }
+    many(6, 2, 2, (x, z) => { solid(x, z, 1.6, 1.3, 1.6, 0x4b6a72); solid(x, z, .9, .7, .9, 0xc9a227, 1.3); });
+    for (const x of [-12, 12]) { for (let z = -30; z <= 30; z += 12) if (clear(x, z, .5, .5, 1)) solid(x, z, .4, 4.2, .4, 0x4b4f52); for (const [dx, c] of [[-.35, 0xb5642f], [.35, 0x8a9096]]) solid(x + dx, 0, .5, .5, 62, c, 4.2); }
     ring(14, 62, (x, z, i) => { const h = r(8, 24); if (i % 3) deco(x, z, r(8, 14), h / 2, r(8, 14), 0x6f767d, -1); else { put(G.cyl, 0x8a5a48, x, h / 2, z, 2, h + 6, 2); put(G.ball, 0xb9bdc0, x, h + 6, z, 3, 2, 3); } });
     for (const s of [-1, 1]) deco(s * 6, -55, 1, 28, 1, 0xc9a227); deco(4, -55, 34, 1, 1, 0xc9a227, 28);
   },
@@ -101,14 +102,14 @@ const BUILD: (Spec | null)[] = [null, {
     ground(0x5f7238, 0x7a6244, 0x5a4a32);
     HOMES.slice(1, 3).forEach(([x, z], i) => building(x, z, 9, 8, 3.2, 0x6d5138, 0x3f4a2e, i ? 'bunker' : 'comms'));
     wrecks(2, [0x4d5a3a, 0x6b4a32], true);
-    const tree = (x: number, z: number, s: number) => { put(G.cyl, 0x4e3624, x, s * 1.6, z, .3, s * 3.2, .3); put(G.pine, [0x274a2c, 0x30592f, 0x3d6a37][Math.abs(Math.round(x + z)) % 3], x, s * 3.9, z, 1.9 * s, 4.4 * s, 1.9 * s).rotation.y = x; };
+    const tree = (x: number, z: number, s: number) => { put(G.cyl, 0x4e3624, x, s * 1.6, z, .3, s * 3.2, .3); put(G.conifer, [0x274a2c, 0x30592f, 0x3d6a37][Math.abs(Math.round(x + z)) % 3], x, s * 3.9, z, 1.9 * s, 4.4 * s, 1.9 * s).rotation.y = x; };
     many(70, 1.2, 1.2, (x, z) => { block(x, z, .6, 3, .6); tree(x, z, r(.9, 1.5)); });
     many(10, 4.4, 1, (x, z) => { block(x, z, 4, .9, .8); put(G.cyl, 0x5b3d26, x, .45, z, .45, 4, .45).rotation.z = Math.PI / 2; });
     many(8, 3, 2.4, (x, z) => { block(x, z, 2.4, 1.5, 1.8); put(G.rock, 0x7d8076, x, .7, z, 1.5, 1, 1.2).rotation.y = r(0, 6); });
     many(5, 4, 2, sandbags); many(4, 3, 2, crates);
     for (let i = 0; i < 90; i++) put(G.ball, i % 2 ? 0x4a6b30 : 0x6b8238, r(-38, 38), .15, r(-38, 38), r(.3, .7), r(.2, .45), r(.3, .7));
     tufts(260, 0x7d9440);
-    ring(70, 48, (x, z) => tree(x + r(-3, 3), z + r(-3, 3), r(1.6, 2.6)));
+    ring(70, 48, (x, z) => { const px = x + r(-3, 3), pz = z + r(-3, 3), s = r(1.6, 2.6), out = (41.5 + s * 1.4) / Math.max(Math.abs(px), Math.abs(pz)); tree(px * Math.max(1, out), pz * Math.max(1, out), s); });
     ring(14, 90, (x, z) => { put(G.peak, 0x4d6a5c, x, 8, z, 26, 22, 26).rotation.y = x; });
   },
 }, {
@@ -116,9 +117,12 @@ const BUILD: (Spec | null)[] = [null, {
     const bulbs = new Bulbs();
     ground(0xe4ebf5, 0x9aa6b8, 0x8d857c);
     for (const s of [-40, 40]) { mesh([['box', SNOW, 0, 2.48, 0, 81, .2, 1.15]], 0, 0, s, g); mesh([['box', SNOW, 0, 2.47, 0, 1.15, .2, 81]], s, 0, 0, g); }
-    HOMES.forEach(([x, z], i) => { const w = 11, d = i % 2 ? 8 : 10; building(x, z, w, d, 3.6, [0xa8553f, 0xd9ccb4, 0x8a9aa8, 0xb98d5a][i], 0x5c4638, ROLES[i]); chalet(x, z, w, d, 3.6, g, bulbs, i); });
+    HOMES.forEach(([x, z], i) => { const w = 11, d = i % 2 ? 8 : 10; building(x, z, w, d, 3.6, [0xa8553f, 0xd9ccb4, 0x8a9aa8, 0xb98d5a][i], 0x5c4638, ROLES[i]); chalet(x, z, w, d, 3.6, g, bulbs, i);
+      // toit en pente : des marches invisibles plus basses que le pas du soldat, et la cheminée
+      const half = d / 2 + .55; for (let k = 0; k < 6; k++) block(x, z, w + .9, 1.9 / 6 + .2, 2 * half * (1 - (k + .5) / 6), 3.8 + k * 1.9 / 6);
+      block(x + w / 4, z - d / 5, .8, 1.8, .8, 4.6); });
     // le grand sapin, ses cadeaux, puis le marché et le traîneau : autant de couverts
-    const tree = (x: number, z: number) => { block(x, z, 3.2, 5, 3.2); firTree(x, z, 2.1, g, bulbs); const p = [0, 1, 2, 3, 4, 5, 6].flatMap(k => gift(.45 + (k % 3) * .12, .32 + (k % 2) * .16, Math.cos(k * .9) * 2.3, 0, Math.sin(k * .9) * 2.3, k)); mesh(p, x, 0, z, g); };
+    const tree = (x: number, z: number) => { block(x, z, 3.2, 5, 3.2); block(x, z, 1.8, 3.6, 1.8, 5); firTree(x, z, 2.1, g, bulbs); const p = [0, 1, 2, 3, 4, 5, 6].flatMap(k => gift(.45 + (k % 3) * .12, .32 + (k % 2) * .16, Math.cos(k * .9) * 2.3, 0, Math.sin(k * .9) * 2.3, k)); mesh(p, x, 0, z, g); };
     if (clear(12, 12, 4, 4, .5)) { placed.push([12, 12, 6, 6]); tree(12, 12); }
     let n = 0;
     many(4, 3.4, 1.8, (x, z, i) => { block(x, z, 3.1, 2.6, 1.5); stall(x, z, g, bulbs, i); });

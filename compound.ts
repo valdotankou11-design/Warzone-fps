@@ -26,6 +26,9 @@ function build(g: THREE.Group) {
   const deco = (x: number, z: number, w: number, h: number, d: number, c: number, y = 0) => box(x, z, w, h, d, c, y, false, g);
   const block = (x: number, z: number, w: number, h: number, d: number) => { wall(x, z, w, h, d, 0).userData.hidden = true; };
   const put = (geo: THREE.BufferGeometry, c: number, x: number, y: number, z: number, w: number, h: number, d: number) => shape(geo, c, x, y, z, w, h, d, g);
+  // toits des salles (dessinés à part) : on s'y pose au lieu de les traverser
+  for (const [x, y, z, w, d] of [[-20, 3.3, 28, 12.6, 10.6], [16, 2.9, 16, 6.6, 5.6], [0, 3.7, -30, 12.8, 10.6]]) wall(x, z, w, .2 / 1.1, d, 0, (y - .1) / 1.1).userData.hidden = true;
+  wall(0, 2, 4, .6, .6, 0x55554c, 3.8);
   wall(0, 0, 80, 1, 80, 0x8d8566, -1); put(G.box, 0x8d8566, 0, -1.2, 0, 300, .2, 300);
   for (const s of [-40, 40]) { wall(0, s, 81, 2.4, 1, 0x6c6a55); wall(s, 0, 1, 2.4, 81, 0x6c6a55); }
   deco(0, -12, 5, .02, 52, 0x6b6455);
@@ -54,7 +57,6 @@ function build(g: THREE.Group) {
   const W = 0x77776b;
   wall(-21.1, 2, 37.8, 4, .6, W); wall(21.1, 2, 37.8, 4, .6, W);
   for (const x of [-2.4, 2.4]) wall(x, 2, .9, 4.4, .9, 0x55554c);
-  deco(0, 2, 4, .6, .6, 0x55554c, 3.8);
   for (let x = -39; x < 40; x += 1.3) if (Math.abs(x) > 2.5) put(G.ball, 0x33352f, x, 4.15, 2, .28, .16, .16);
 
   // intérieur : conteneurs, sacs, caisses
@@ -83,7 +85,7 @@ function build(g: THREE.Group) {
   const truck = (x: number, z: number) => { block(x, z, 2.4, 2.4, 5.6); deco(x, z - 1.9, 2.3, 1.5, 1.7, 0x4b5236, .8); deco(x, z + .9, 2.4, 1.8, 3.8, 0x6a6a44, .8); deco(x, z - 2.6, 1.9, .6, .2, 0x25333f, 1.5); for (const s of [-1.15, 1.15]) for (const k of [-1.8, .6, 2]) put(G.cyl, 0x14160f, x + s, .55, z + k, .55, .35, .55).rotation.z = Math.PI / 2; };
   truck(-29, -31); truck(31, -19); truck(-31, -4);
   put(G.cyl, 0x4a4c44, 28, .02, -6, 4, .02, 4); for (const dx of [-1, 1]) deco(28 + dx, -6, .35, .02, 2.6, 0xe8e6dc, .03); deco(28, -6, 2, .02, .35, 0xe8e6dc, .035);
-  for (let i = 0; i < 60; i++) { const a = i / 60 * 6.283, d = r(48, 56), x = Math.cos(a) * d, z = Math.sin(a) * d, s = r(1.4, 2.4); put(G.cyl, 0x4e3624, x, s, z, .3, s * 2, .3); put(G.cone, 0x30592f, x, s * 3, z, 1.8 * s, 3 * s, 1.8 * s); }
+  for (let i = 0; i < 60; i++) { const a = i / 60 * 6.283, d = r(48, 56), s = r(1.4, 2.4), out = Math.max(1, (41.5 + s * 1.8) / (d * Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))))), x = Math.cos(a) * d * out, z = Math.sin(a) * d * out; put(G.cyl, 0x4e3624, x, s * 1.4, z, .3, s * 2.8, .3); put(G.conifer, i % 2 ? 0x30592f : 0x274a2c, x, s * 3, z, 1.8 * s, 3.8 * s, 1.8 * s); }
   for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283; put(G.cone, 0x6b7466, Math.cos(a) * 95, 9, Math.sin(a) * 95, 28, 26, 28); }
 }
 

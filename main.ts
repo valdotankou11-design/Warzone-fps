@@ -818,7 +818,7 @@ function hud(dt: number) {
   ctx.save(); tac.apply(ctx);
   const grow = tac.open ? tac.view.zoom : 1;
   const dot = (x: number, z: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(75 + x * 1.8 - 2.5 / grow, 75 + z * 1.8 - 2.5 / grow, 5 / grow, 5 / grow); };
-  for (const b of boxes) if (b.max.y > 2.5 && b.max.x - b.min.x < 20 && b.max.z - b.min.z < 20) { ctx.fillStyle = '#8886'; ctx.fillRect(75 + b.min.x * 1.8, 75 + b.min.z * 1.8, (b.max.x - b.min.x) * 1.8, (b.max.z - b.min.z) * 1.8); }
+  for (const b of boxes) if (b.max.y > 2.5 && b.min.y < 2 && b.max.x - b.min.x < 20 && b.max.z - b.min.z < 20) { ctx.fillStyle = '#8886'; ctx.fillRect(75 + b.min.x * 1.8, 75 + b.min.z * 1.8, (b.max.x - b.min.x) * 1.8, (b.max.z - b.min.z) * 1.8); }
   for (const e of field.active) if (!e.dead && (e.alert > 0 || e.tag || e.commander || (arena.match && !arena.hostile(e)) || Math.hypot(e.x - pos.x, e.z - pos.z) < gear.radar)) dot(e.g.position.x, e.g.position.z, e.commander ? '#ffc414' : arena.match && !arena.hostile(e) ? '#2f8cff' : '#f33');
   if (story?.target) { ctx.strokeStyle = '#ffc414'; ctx.lineWidth = 2 / grow; ctx.beginPath(); ctx.arc(75 + story.target.x * 1.8, 75 + story.target.z * 1.8, 7 / grow, 0, 7); ctx.stroke(); }
   if (mission) { const a = mission.objective.step.at; ctx.strokeStyle = '#ffc414'; ctx.lineWidth = 2 / grow; ctx.beginPath(); ctx.arc(75 + a.x * 1.8, 75 + a.z * 1.8, 7 / grow, 0, 7); ctx.stroke(); }

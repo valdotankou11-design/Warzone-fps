@@ -71,3 +71,11 @@ body.nade-armed #touch>div#nade{background:#8a342fcc}
 @media (max-height:520px){.view-tools{flex-wrap:nowrap;gap:2px;left:4px;right:4px}body #menu .view-tools .btn{min-width:0;flex:1;padding:0 1px;font-size:11px;min-height:32px}}
 #menu .apply{background:#111613f7;border-radius:12px}
 @media (max-height:520px){body #menu .view-tools .btn{font-size:10px;letter-spacing:-.2px}}
+
+/* lecture : derrière les pages de texte, la scène est assombrie et nettement floutée (pas l'atelier ni la boutique, qui montrent le soldat) */
+#menu:not([data-page=""],[data-page=gear],[data-page=shop]){background:linear-gradient(90deg,#0b0e0cd9,#0b0e0cc2);backdrop-filter:blur(22px) saturate(115%);-webkit-backdrop-filter:blur(22px) saturate(115%)}
+#modecfg{background:#0a0d0bb8;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+#confirm,#results{background:#0a0d0bc2;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.play-panel .sheet,.dossier-top{background:#0f1411d9}
+.dossier-top{border-radius:var(--r);padding:10px}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){#menu:not([data-page=""],[data-page=gear],[data-page=shop]),#modecfg,#confirm,#results{background:#0b0e0cf2}}

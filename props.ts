@@ -6,8 +6,10 @@ import { scene, statics, box, baseMap, shape, G, collider, placed } from './worl
 import { animateHeli } from './vehicles';
 let seed = 7; const r = (a: number, b: number) => a + (seed = seed * 16807 % 2147483647) / 2147483647 * (b - a);
 function tree(x: number, z: number, s: number) {
-  shape(G.cyl, 0x5b3d26, x, s, z, .25, s * 2, .25);
-  for (let i = 0; i < 3; i++) shape(G.cone, [0x2f5d34, 0x376b3a, 0x427a40][i], x, s * (2 + i * .85), z, (1.7 - i * .4) * s, 1.8 * s, (1.7 - i * .4) * s);
+  const k = Math.abs(Math.round(x * 3 + z)) % 3;
+  shape(G.cyl, 0x5b3d26, x, s * 1.6, z, .2 * s, s * 3.2, .2 * s);
+  shape(G.conifer, [0x24442a, 0x2d5232, 0x385f38][k], x, s * 3.25, z, 1.75 * s, 4.1 * s, 1.75 * s).rotation.y = x + z;
+  for (let i = 0; i < 3; i++) { const a = i * 2.1 + x; shape(G.cyl, 0x4e3624, x + Math.cos(a) * .22 * s, .08, z + Math.sin(a) * .22 * s, .1 * s, .16, .1 * s); }
 }
 for (let i = -44; i <= 44; i += 5.5) for (const s of [-44, 44]) { tree(s + r(-2, 2), i, r(1, 1.9)); tree(i, s + r(-2, 2), r(1, 1.9)); }
 for (const [x, z] of [[-35, 9], [-31, 11], [-11, 34], [9, -35], [14, -33], [34, -9]]) { tree(x, z, r(.9, 1.3)); collider(x, z, .6, 3, .6); }
@@ -20,6 +22,8 @@ for (const [x, z] of [[-6, -9], [7, 5], [-9, 12], [-15, -27], [28, -27], [-28, -
 for (const [x, z] of [[-6, -14], [-7, 6], [10, 9], [-15, 4], [14, -5], [8, -20]]) { collider(x, z, 4, 1.1, .9); mesh(sandbagWall(4, 3), x, 0, z, baseMap); }
 for (const [x, z] of [[-3, 18], [3, 12], [-3, -20], [3, -10]]) { box(x, z, 2.6, .5, .8, 0xbdbab0); box(x, z, 2.6, .6, .4, 0xbdbab0, .5); for (let i = -1; i <= 1; i++) box(x + i * .8, z, .35, .5, .46, 0xc92f2f, .55, false); }
 // clôture du parking
+// la clôture arrête aussi le soldat, sauf au passage
+collider(10, 14.5, .14, 1.8, 5); collider(10, 27, .14, 1.8, 10);
 for (let z = 12; z <= 32; z += 2.5) { box(10, z, .14, 1.8, .14, 0x4b4f52, 0, false); if (z < 17 || z > 22) for (const y of [.8, 1.6]) box(10, z + 1.25, .06, .06, 2.5, 0x6b7074, y, false); }
 for (let i = 0; i < 50; i++) { const b = box(r(-18, 18), r(-32, 30), r(.2, .8), .06, r(.1, .4), 0x6c6459, 0, false); b.rotation.y = r(0, 6); }
 

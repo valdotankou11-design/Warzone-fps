@@ -37,7 +37,7 @@ for (let i = 0; i < (lite ? 140 : 300); i++) {
 const windowX = (x: number, y: number, z: number, out: number) => { deco(x, z, .08, 1.1, 1.5, 0x55584f, y); deco(x + out * .05, z, .06, .9, 1.3, 0x2b3d4c, y + .1); deco(x + out * .09, z, .03, .9, .07, 0x55584f, y + .1); deco(x + out * .08, z, .25, .1, 1.7, 0x9a968b, y - .08); };
 // entrepôt : fenêtres hautes, descentes, climatiseurs de toit, antenne
 for (const s of [-1, 1]) { for (const z of [-28, -25, -22]) windowX(24 + s * 8.34, 3.6, z, s); deco(24 + s * 8.4, -20.2, .18, 6, .18, 0x4b4f52); }
-for (const x of [19, 27]) { deco(x, -26, 2, .8, 1.6, 0x8a9096, 6.5); deco(x, -26, 1.2, .15, 1, 0x333a40, 7.3); }
+for (const x of [19, 27]) { collider(x, -26, 2, .95, 1.6, 6.5); deco(x, -26, 2, .8, 1.6, 0x8a9096, 6.5); deco(x, -26, 1.2, .15, 1, 0x333a40, 7.3); }
 deco(30, -22, .1, 3.5, .1, 0x333a40, 6.5); for (const y of [8.6, 9.4]) deco(30, -22, 1.2, .06, .06, 0x333a40, y);
 // casernes : toit à deux pans, cheminée, fenêtres, encadrement de porte
 for (const z of [15, 29]) {
@@ -66,9 +66,10 @@ for (let z = -45; z <= 45; z += 30) {
 }
 // lisière au-delà de l'enceinte
 for (let i = 0; i < (lite ? 50 : 90); i++) {
-  const a = r(0, 6.283), d = r(47, 56), x = Math.cos(a) * d, z = Math.sin(a) * d, s = r(1.2, 2.6);
-  shape(G.pine, [0x2c5232, 0x3a6538, 0x4d7240][i % 3], x, s * 2.6, z, s * 1.25, s * 4.2, s * 1.25).rotation.y = i;
-  shape(G.cyl, 0x4e3624, x, s * .45, z, s * .14, s * .9, s * .14);
+  const a = r(0, 6.283), d = r(47, 56), s = r(1.2, 2.6); let x = Math.cos(a) * d, z = Math.sin(a) * d;
+  const out = (41.5 + s * 1.3) / Math.max(Math.abs(x), Math.abs(z)); if (out > 1) { x *= out; z *= out; }
+  shape(G.conifer, [0x2c5232, 0x3a6538, 0x4d7240][i % 3], x, s * 2.7, z, s * 1.35, s * 4.3, s * 1.35).rotation.y = i;
+  shape(G.cyl, 0x4e3624, x, s * 1.2, z, s * .15, s * 2.4, s * .15);
 }
 // lumière de fin d'après-midi, ombres allégées sur mobile
 scene.fog = new THREE.Fog(0xc9d3d6, 50, 185);

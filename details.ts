@@ -122,7 +122,7 @@ export function detailBase(parent: THREE.Object3D) {
 // ───── bâtiments des autres maps : même gabarit praticable, quatre fonctions distinctes ─────
 export type Role = 'command' | 'comms' | 'depot' | 'bunker';
 export const ROLES: Role[] = ['command', 'comms', 'depot', 'bunker'];
-export function detailBuilding(role: Role, x: number, z: number, w: number, d: number, h: number, wall: number, roof: number, parent: THREE.Object3D, block: (x: number, z: number, w: number, h: number, d: number) => void) {
+export function detailBuilding(role: Role, x: number, z: number, w: number, d: number, h: number, wall: number, roof: number, parent: THREE.Object3D, block: (x: number, z: number, w: number, h: number, d: number, y?: number) => void) {
   const parts: Part[] = [], top = h + .4;
   for (const k of [-1, 1]) {
     parts.push(...damage(x + k * (w / 2 + .27), 1.6, z + k * 1.2, 'x', x + k), ['box', DARK, x, 2.62, z + k * (d / 2 + .27), 4, .16, .06]);
@@ -135,6 +135,7 @@ export function detailBuilding(role: Role, x: number, z: number, w: number, d: n
   // intérieur : contre les murs latéraux, hors de l'axe des deux portes
   const left = x - w / 2 + .65, right = x + w / 2 - .65;
   if (role === 'command') {
+    for (const k of [-1, 1]) block(x, z + k * d / 2, w, .5, .4, h + .4);
     for (let i = 0; i < 10; i++) parts.push(['box', wall, x - w / 2 + .2 + i * (w - .4) / 9, top + .25, z + d / 2, .6, .5, .4], ['box', wall, x - w / 2 + .2 + i * (w - .4) / 9, top + .25, z - d / 2, .6, .5, .4]);
     parts.push(...aerial(x - w / 3, top, z, 4), ['cyl', METAL, x + w / 3, top + 1.8, z, .05, 3.6, .05], ['box', 0x2f62a8, x + w / 3 + .6, top + 3.2, z, 1.15, .7, .03], ...table(left + .4, z), ...chair(left + .4, z + .75, 1), ...console3(right, z, -1));
     block(left + .4, z, 1.3, .8, .8); block(right, z, .7, 1.6, 1.9);
@@ -143,13 +144,14 @@ export function detailBuilding(role: Role, x: number, z: number, w: number, d: n
     block(left, z, .7, 1.6, 1.9); block(right, z, .7, 1.6, 1.9);
   } else if (role === 'depot') {
     for (let y = .3; y < 2.6; y += .26) parts.push(['box', METAL, x, 2.72 + y * .12, z + d / 2 + .33 + y * .01, 3.4, .05, .05]);
-    parts.push(...roofUnit(x - w / 4, top - .2, z), ...lockers(left, z, 1), ['box', OLIVE, right, .5, z - .8, 1, 1, 1.1], ['box', WOOD, right, .4, z + .5, .9, .8, .9], ['box', OLIVE, right, 1.3, z - .8, .8, .6, .8]);
+    block(x - w / 4, z, 1.7, .8, 1.2, h + .4); parts.push(...roofUnit(x - w / 4, top - .2, z), ...lockers(left, z, 1), ['box', OLIVE, right, .5, z - .8, 1, 1, 1.1], ['box', WOOD, right, .4, z + .5, .9, .8, .9], ['box', OLIVE, right, 1.3, z - .8, .8, .6, .8]);
     block(left, z, .55, 2, 1.9); block(right, z - .15, 1, 1.6, 2.3);
   } else {
     for (const k of [-1, 1]) {
-      parts.push(['box', 0x7a776d, x + k * (w / 2 + .75), .75, z, .7, 2, d - 1, 0, 0, k * .45]);
+      parts.push(['box', 0x7a776d, x + k * (w / 2 + .75), .75, z, .7, 2, d - 1, 0, 0, k * .45]); block(x + k * (w / 2 + .75), z, .9, 1.7, d - 1);
       for (const t of [-d / 4, d / 4]) parts.push(['box', 0x1b1c1a, x + k * (w / 2 + .34), 1.75, z + t, .1, .22, 1.5]);
     }
+    block(x, z, w - .5, .4, d - .5, h + .35);
     parts.push(['box', 0x7a776d, x, top + .15, z, w - .5, .4, d - .5], ['cyl', DARK, x - w / 4, top + .75, z, .28, .8, .28], ['cyl', METAL, x - w / 4, top + 1.2, z, .4, .12, .4]);
     for (let i = 0; i < 9; i++) parts.push(['bag', i % 2 ? 0xa8915f : 0xbda474, x - w / 2 + 1 + i * (w - 2) / 8, top + .5, z + d / 2 - .5, .45, .2, .3]);
     parts.push(...bunk(left + .1, z), ['box', OLIVE, right, .45, z, .8, .9, 1.8], ['box', RED, right, .93, z + .5, .5, .06, .3]);

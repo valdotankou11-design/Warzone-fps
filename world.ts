@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { weathered } from './surface';
 import { kindOf, Kind, KIND, lit } from './matter';
-import { chamfer, rugged, ragged, limbGeometry, bagGeometry, pine, peak, tuftGeometry, mesa, dome, curved } from './forms';
+import { chamfer, rugged, ragged, limbGeometry, bagGeometry, pine, conifer, peak, tuftGeometry, mesa, dome, curved } from './forms';
 export const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x7fb4ea); scene.fog = new THREE.Fog(0xbdd6ea, 45, 170);
 scene.add(new THREE.HemisphereLight(0xdcefff, 0x8a7550, 1));
@@ -20,7 +20,7 @@ export const statics = new THREE.Group(); scene.add(statics);
 export const baseMap = new THREE.Group(); scene.add(baseMap); // décor propre à la base d'origine
 export const G: Record<string, THREE.BufferGeometry> & { box: THREE.BufferGeometry; cyl: THREE.BufferGeometry; cone: THREE.BufferGeometry; rock: THREE.BufferGeometry; ball: THREE.BufferGeometry } = {
   box: geo, cyl: new THREE.CylinderGeometry(1, 1, 1, 16), cone: ragged(14), rock: rugged(new THREE.IcosahedronGeometry(1, 2), .3), ball: new THREE.SphereGeometry(1, 16, 11),
-  mesa: mesa(), strata: mesa(true), pine: pine(), peak: peak(), snowcap: peak(true), tuft: tuftGeometry(), limb: limbGeometry(), bag: bagGeometry(), ring: new THREE.TorusGeometry(1, .14, 6, 18), dome: dome(), plate: curved(), backplate: curved(true),
+  mesa: mesa(), strata: mesa(true), pine: pine(), conifer: conifer(), peak: peak(), snowcap: peak(true), tuft: tuftGeometry(), limb: limbGeometry(), bag: bagGeometry(), ring: new THREE.TorusGeometry(1, .14, 6, 18), dome: dome(), plate: curved(), backplate: curved(true),
 };
 // géométrie définitive d'un décor, placée dans son repère : les boîtes y gagnent des arêtes adoucies
 export function placed(o: THREE.Mesh) {

@@ -66,6 +66,26 @@ function faceted(tris: number[][][], both: boolean) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.computeVertexNormals(); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); return g;
 }
+// conifère : branches séparées, de longueurs inégales, qui retombent ; le tronc se devine entre elles (rayon 1, hauteur 1)
+export function conifer() {
+  const tris: number[][][] = [], at = (a: number, r: number, y: number) => [Math.cos(a) * r, y, Math.sin(a) * r], TIERS = 11;
+  for (let t = 0; t < TIERS; t++) {
+    const k = t / TIERS, y = -.46 + k * .92, reach = (1 - k) * .92 + .12, n = Math.max(4, Math.round(9 - k * 5));
+    for (let i = 0; i < n; i++) {
+      const a = (i + rand(t * 19 + i * 3) * .7) / n * Math.PI * 2 + t * 2.4, r = reach * (.7 + rand(t * 37 + i * 11) * .5), w = 1.5 / n, h = y + (rand(i * 13 + t * 5) - .5) * .05;
+      const root = at(a, .03, h + .1), mid = at(a, r * .55, h + .035), tip = at(a, r, h - .055 - rand(i * 7 + t) * .04);
+      // chaque rameau : une arête centrale et des barbes dentelées de part et d'autre
+      for (const s of [-1, 1]) {
+        const in1 = at(a + s * w * .75, r * .4, h - .012), notch = at(a + s * w * .22, r * .58, h - .005), out1 = at(a + s * w * .6, r * .76, h - .05);
+        const q = [[root, in1, mid], [mid, in1, notch], [mid, notch, out1], [mid, out1, tip]];
+        for (const [p0, p1, p2] of q) tris.push(s < 0 ? [p0, p1, p2] : [p0, p2, p1]);
+      }
+    }
+  }
+  const top = [0, .58, 0];
+  for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; tris.push([top, at(a + 1.25, .07, .4), at(a, .07, .4)]); }
+  return faceted(tris, true);
+}
 // sapin : étages de branches retombantes et dentelées (même gabarit qu'un cône : rayon 1, hauteur 1)
 export function pine() {
   const tris: number[][][] = [], at = (a: number, r: number, y: number) => [Math.cos(a) * r, y, Math.sin(a) * r];
