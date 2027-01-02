@@ -3,7 +3,7 @@ export type Vec = { x: number; z: number };
 export type ModeId = 'ffa' | 'tdm' | 'dom' | 'ctf' | 'surv';
 export type MatchState = 'WAITING' | 'COUNTDOWN' | 'PLAYING' | 'PAUSED' | 'FINISHED';
 export type Fighter = { id: string; name: string; team: number; x: number; z: number; alive: boolean; respawn: number; kills: number; deaths: number; score: number; assists: number };
-export type Config = { mode: ModeId; duration: number; target: number; bots: number; difficulty: number; friendlyFire?: boolean };
+export type Config = { mode: ModeId; duration: number; target: number; bots: number; difficulty: number; friendlyFire?: boolean; training?: boolean; safe?: boolean };
 export type Flag = { team: number; home: Vec; x: number; z: number; carrier: string | null; idle: number };
 export type Zone = Vec & { name: string; owner: number; side: number; gauge: number; contested: boolean };
 export const BASES: Vec[] = [{ x: 0, z: 34 }, { x: 4, z: -36 }];
@@ -15,6 +15,10 @@ export const MODES = {
   ctf: { name: 'Capture du drapeau', teams: true, target: 3, duration: 480, bots: 9, text: 'Rapportez leur drapeau quand le vôtre est à la base.' },
   surv: { name: 'Survie', teams: true, target: 8, duration: 900, bots: 0, text: 'Tenez contre les vagues. Une seule vie.' },
 } as const;
+export const modeName = (c: { mode: ModeId; training?: boolean }) => c.training ? 'Entraînement' : MODES[c.mode].name;
+export const modeText = (c: { mode: ModeId; training?: boolean }) => c.training ? 'Stand libre contre des cibles IA. Aucun gain, aucune statistique.' : MODES[c.mode].text;
+// ce que chaque mode demande, en une ligne
+export const OBJECTIVE: Record<ModeId, string> = { ffa: 'Premier à 15 éliminations', tdm: 'Équipe à 30 éliminations', dom: '150 points de zone', ctf: '3 drapeaux capturés', surv: 'Survivre à 8 vagues' };
 const near = (a: Vec, b: Vec, r: number) => Math.hypot(a.x - b.x, a.z - b.z) < r;
 
 export class Match {

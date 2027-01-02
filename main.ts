@@ -26,7 +26,7 @@ import { KIND_NAME, clockText } from './weather';
 import { visibility } from './brain';
 import { ObjectiveHUD } from './objectivehud';
 import { PlayerManager, LocalPlayer, NetworkManager, NET } from './net';
-import { buildShell, menuScene, record, openPage } from './shell';
+import { buildShell, menuScene, record, openPage, syncNav, onPlayTab, onNews } from './shell';
 import { enterFullscreen, watchViewport } from './mobile';
 import { initUI, updateUI } from './ui';
 import { showResults, closeResults, outcomeOf, Row, Result } from './results';
@@ -51,6 +51,8 @@ import { TIERS } from './titles';
 import { playerName } from './shell';
 import { grenadeAt } from './enemy';
 import { createPlayMenu } from './playmenu';
+import { createTraining } from './training';
+import { findMission } from './campaigns';
 import { openBoard, closeBoard, boardOpen, Board } from './scoreboard';
 import { createPause } from './pause';
 import { confirmBox, toast } from './kit';
@@ -66,7 +68,7 @@ import { audio, Ambience, Surface } from './audio';
 import { feed } from './effects';
 import { fx, Kind } from './fx';
 import { sites } from './sites';
-import { MODES } from './modes';
+import { MODES, modeName, modeText } from './modes';
 import { MAP_NAMES, NEWYEAR, yearSign, refreshNames } from './maps';
 import { EVENT, eventYear } from './event';
 import { combatHud, matchBar, confirmHit, confirmKill, shotPulse, resetHud } from './hudfx';
@@ -97,7 +99,8 @@ import { createWheel } from './emotewheel';
 import { getEmote } from './emotes';
 import './screens.css'; // en dernier : complète les styles précédents
 import './glass.css'; // puis le verre dépoli, mêmes couleurs
-import './theme.css'; // palette VORAKEN, en dernier
+import './theme.css'; // palette VORAKEN
+import './menu.css'; // menu principal, cartes de mode, entraînement
 import { modeArt } from './modeart';
 const $ = (id: string) => document.getElementById(id) as any;
 const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.shadowMap.enabled = true;
@@ -186,6 +189,7 @@ const player: Damageable = {
 const exploits = new Exploits();
 // compteurs d'exploits : un titre gagné est annoncé et enregistré tout de suite
 function tally(adds: Adds) {
+  if (arena.cfg?.training) return; // l'entraînement ne fait avancer ni titres ni statistiques
   const won = career.count(adds);
   for (const u of won) toast(`Titre obtenu : ${u.name} (${TIERS[u.tier - 1].name})`, 'ok');
   if (won.length) career.save();
@@ -201,7 +205,7 @@ function die(source: Source) {
   if (campaign.active) campaign.playerDied();
   if (death.final && !mission && !arena.match) ending = 3;
 }
-const hurt = (source: Source, amount: number, type: DamageType, point: Point) => applyDamage({ source, target: player, amount: type === 'bullet' || type === 'grenade' ? amount * (1 - gear.protect) : amount, type, point });
+const hurt = (source: Source, amount: number, type: DamageType, point: Point) => arena.cfg?.safe ? null : applyDamage({ source, target: player, amount: type === 'bullet' || type === 'grenade' ? amount * (1 - gear.protect) : amount, type, point });
 // ───── Propulsion des bottes ─────
 const jet = newJet(), terrain = groundOf(boxes);
 let wantBoost = false, wantHop = false, push = 0, landing = 0, dip = 0;
@@ -348,7 +352,7 @@ function reset() {
   arena.stop(); campaign.stop();
   maps.use(story ? campaign.map() : m ? 0 : maps.pick());
   sites.show(arena.cfg ? arena.cfg.mode : m ? m.id : '');
-  if (arena.cfg) { const d = MODES[arena.cfg.mode]; sites.intro(d.name.toUpperCase(), `${MAP_NAMES[maps.current]} · ${d.teams ? 'Vous êtes dans l’équipe bleue' : 'Chacun pour soi'}`, d.text); }
+  if (arena.cfg) { const d = MODES[arena.cfg.mode]; sites.intro(modeName(arena.cfg).toUpperCase(), `${MAP_NAMES[maps.current]} · ${d.teams ? 'Vous êtes dans l’équipe bleue' : arena.cfg.training ? 'Stand libre' : 'Chacun pour soi'}`, modeText(arena.cfg)); }
   else if (story) sites.intro('OPÉRATION SILENT ENTRY', 'Station Kessar · Campagne', 'Récupérez les plans du protocole « Silence ».');
   else if (m) sites.intro(m.name, `${MAP_NAMES[0]} · Opération`, m.description);
   field.load(m ? m.steps.flatMap(s => s.type === 'defend' || s.type === 'destroy' ? [s.target] : []) : []);
@@ -395,24 +399,25 @@ function end(title: string) {
   }
   const mine = arena.match?.fighters[0];
   audio.hush();
-  record(arena.match ? arena.match.winner : mission ? mission.status : title, mine ? mine.kills : score.kills, mine ? mine.deaths : death.deaths);
-  const match = arena.match, winner = match ? match.winner : mission ? mission.status : title;
-  const outcome = outcomeOf(winner);
+  const drill = !!arena.cfg?.training;
+  if (!drill) record(arena.match ? arena.match.winner : mission ? mission.status : title, mine ? mine.kills : score.kills, mine ? mine.deaths : death.deaths);
+  const match = arena.match, winner = drill ? 'SÉANCE TERMINÉE' : match ? match.winner : mission ? mission.status : title;
+  const outcome = drill ? 'draw' : outcomeOf(winner);
   finale = outcome === 'win' ? 'victory' : outcome === 'lose' ? 'defeat' : null;
   const rows: Row[] = match ? match.ranking().map(f => ({ name: f.name, team: match.teams && match.cfg.mode !== 'surv' ? f.team : undefined, kills: f.kills, deaths: f.deaths, assists: f.assists, score: f.score, me: f.id === 'p1', ai: f.id !== 'p1' }))
     : [{ name: 'Vous', kills: score.kills, deaths: death.deaths, score: score.total, me: true }];
-  const facts: [string, string][] = match ? match.summary() : mission ? [
+  const facts: [string, string][] = drill ? [] : match ? match.summary() : mission ? [
     ...mission.mission.steps.map((s, i): [string, string] => [s.title, i < mission!.index ? 'Accompli' : 'Manqué']),
     ...mission.mission.secondary.map((s): [string, string] => [`Bonus : ${s.title}`, mission!.state(s) === 'ok' ? 'Réussi' : 'Manqué']), ...bonus] : [['Objectif', `${WIN_KILLS} éliminations`]];
   // on quitte l'écran de fin : la partie terminée ne doit plus être proposée à « Rejouer »
   const home = () => { started = over = false; running = ''; $('msg').textContent = ''; showMenu(); };
   const lobby = () => { home(); if (arena.cfg) arena.prepare(); openPage('play'); };
-  const name = match ? MODES[match.cfg.mode].name : mission ? mission.mission.name : 'Match à mort';
+  const name = match ? modeName(match.cfg) : mission ? mission.mission.name : 'Match à mort';
   const done = mission?.status === 'COMPLETED', again = !!mission && rewards.profile.completed.includes(`paid-${mission.mission.id}`);
   const bonus2: [string, number][] = done ? [['Mission accomplie', again ? 15 : 80]] : [];
   const xp2: [string, number][] = done ? [['Opération réussie', again ? 100 : 400]] : [];
   const mode = match?.cfg.mode;
-  facts.push(...payout(gameId, `${name} · ${outcome === 'win' ? 'victoire' : outcome === 'draw' ? 'égalité' : 'défaite'}`, {
+  if (drill) { mastery.discard(); facts.push(['Entraînement', 'Rien n’est enregistré']); } else facts.push(...payout(gameId, `${name} · ${outcome === 'win' ? 'victoire' : outcome === 'draw' ? 'égalité' : 'défaite'}`, {
     seconds: match ? match.time : mission ? mission.time : time, kills: mine ? mine.kills : score.kills, assists: mine ? mine.assists : 0,
     objectives: match ? match.myObjectives() : mission ? mission.index + score.objectives : 0, won: outcome === 'win', draw: outcome === 'draw',
   }, {
@@ -423,8 +428,8 @@ function end(title: string) {
   if (mission?.status === 'COMPLETED') rewards.paid(mission.mission.id);
   const result: Result = {
     outcome, title: outcome === 'win' ? 'VICTOIRE' : outcome === 'lose' ? 'DÉFAITE' : winner,
-    mode: match ? MODES[match.cfg.mode].name : mission ? mission.mission.name : 'Match à mort', map: MAP_NAMES[maps.current], duration: clock(match ? match.time : mission ? mission.time : time),
-    winner: match ? (outcome === 'draw' ? 'Aucun vainqueur' : match.cfg.mode === 'surv' ? (outcome === 'win' ? 'Toutes les vagues sont repoussées' : 'Votre escouade est tombée') : match.winner.replace(/^Vous gagne$/, 'Vous remportez la partie').replace(/ gagne$/, ' remporte la partie'))
+    mode: match ? modeName(match.cfg) : mission ? mission.mission.name : 'Match à mort', map: MAP_NAMES[maps.current], duration: clock(match ? match.time : mission ? mission.time : time),
+    winner: drill ? 'Rien n’est enregistré' : match ? (outcome === 'draw' ? 'Aucun vainqueur' : match.cfg.mode === 'surv' ? (outcome === 'win' ? 'Toutes les vagues sont repoussées' : 'Votre escouade est tombée') : match.winner.replace(/^Vous gagne$/, 'Vous remportez la partie').replace(/ gagne$/, ' remporte la partie'))
       : mission ? (outcome === 'win' ? 'Mission terminée' : `Mission échouée : ${mission.reason}`) : outcome === 'win' ? 'Objectif atteint' : 'Plus de vies',
     teamScore: match && match.teams && match.cfg.mode !== 'surv' ? [...match.teamScore] : undefined, rows, facts,
     actions: [
@@ -478,8 +483,11 @@ function showMenu() {
   playMenu?.render();
   arena.menu($('modes'), () => { running = ''; showMenu(); });
   playMenu?.render();
-  const name = arena.cfg ? MODES[arena.cfg.mode].name : selected === CAMPAIGN_ID ? 'Opération Silent Entry' : missions.get(selected)?.name ?? 'Match à mort';
+  const name = arena.cfg ? modeName(arena.cfg) : selected === CAMPAIGN_ID ? 'Opération Silent Entry' : missions.get(selected)?.name ?? 'Match à mort';
   if (/^(Choisissez|Sélection|$)/.test($('msg').textContent ?? '')) $('msg').textContent = `Sélection : ${name}`;
+  // le bouton de lancement montre l'illustration de la partie choisie
+  const art = arena.cfg ? arena.cfg.training ? 'training' : arena.cfg.mode : selected === CAMPAIGN_ID || findMission(selected) ? 'campaign' : missions.get(selected) ? selected : 'dm';
+  $('play').parentElement!.style.setProperty('--sel', `var(--art-${art})`);
   $('play').textContent = !over && started && running === selected ? 'REPRENDRE' : over && !mission ? 'REJOUER' : 'JOUER';
 }
 const choose = (id: string) => { arena.cfg = null; arena.match = null; selected = id; running = ''; $('msg').textContent = ''; showMenu(); };
@@ -505,7 +513,7 @@ function showPause() {
   const entering = online.active && !entered;
   pauseMenu.show({
     title: entering ? 'PARTIE PRÊTE' : online.active ? 'MENU' : 'PAUSE',
-    line: `${online.active ? MODES[online.mode].name : arena.match ? MODES[arena.match.cfg.mode].name : mission ? mission.mission.name : campaign.active ? 'Opération Silent Entry' : 'Match à mort'} · ${campaign.active ? 'Station Kessar' : MAP_NAMES[maps.current]}`,
+    line: `${online.active ? MODES[online.mode].name : arena.match ? modeName(arena.match.cfg) : mission ? mission.mission.name : campaign.active ? 'Opération Silent Entry' : 'Match à mort'} · ${campaign.active ? 'Station Kessar' : MAP_NAMES[maps.current]}`,
     resume: entering ? 'Entrer dans la partie' : 'Reprendre',
     warning: online.active ? 'Partie en ligne : le match continue pendant que ce menu est ouvert.' : undefined,
     details: mission ? [mission.objective.step.title, ...mission.mission.secondary.map(x => `Bonus : ${x.title}`)] : campaign.active ? [campaign.view().goal, ...BONUS.map(x => `Bonus : ${x[1]}`)] : [],
@@ -714,9 +722,9 @@ function setPlaying(on: boolean) {
 function load() {
   const story = !arena.cfg && selected === CAMPAIGN_ID;
   const map = !arena.cfg && missions.get(selected) ? 0 : maps.choice;
-  const name = arena.cfg ? MODES[arena.cfg.mode].name : story ? 'Opération Silent Entry' : missions.get(selected)?.name ?? 'Match à mort';
+  const name = arena.cfg ? modeName(arena.cfg) : story ? 'Opération Silent Entry' : missions.get(selected)?.name ?? 'Match à mort';
   const m = arena.cfg || story ? undefined : missions.get(selected);
-  const goal = arena.cfg ? MODES[arena.cfg.mode].text : story ? 'Récupérez les plans du protocole « Silence ».' : m?.description ?? `Éliminez ${WIN_KILLS} ennemis.`;
+  const goal = arena.cfg ? modeText(arena.cfg) : story ? 'Récupérez les plans du protocole « Silence ».' : m?.description ?? `Éliminez ${WIN_KILLS} ennemis.`;
   const tip = tipFor(arena.cfg ? MODES[arena.cfg.mode].teams ? 'equipe' : 'solo' : 'mission');
   const card = (i: number) => ({ map: story ? 'Station Kessar' : i < 0 ? 'Map au hasard' : MAP_NAMES[i], mode: name, image: previews[i], goal, tip });
   showLoading(card(map), 1);
@@ -956,7 +964,10 @@ place(SPAWNS[0]); showMenu(); buildShell();
 playMenu = createPlayMenu($('page-play'), {
   missions, done: () => campaign.done, selected: () => selected, arena: () => !!arena.cfg, running: () => started && !over && !!running,
   pick: choose, launch: id => { if (id !== selected || arena.cfg) choose(id); $('play').click(); },
+  shown: syncNav,
 });
+onPlayTab(tab => playMenu!.open(tab)); onNews(() => campaign.done);
+createTraining($('page-training'), cfg => { arena.cfg = cfg; arena.match = null; running = ''; $('msg').textContent = ''; showMenu(); $('play').click(); });
 showMenu();
 watchViewport(resize);
 initUI(() => { clearInput(); tac.sync(); });

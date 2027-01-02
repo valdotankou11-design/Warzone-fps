@@ -1,0 +1,83 @@
+/* ───── Menu principal ───── */
+body #menu{grid-template:"head head head" auto "nav main news" minmax(0,1fr) "nav main dock" auto "foot foot foot" auto/280px minmax(0,1fr) minmax(0,340px)}
+body #menu:not([data-page=""]){grid-template-areas:"head head head" "nav main main" "nav main main" "foot foot foot"}
+body #menu:not([data-page=""]) .news,body #menu:not([data-page=""]) .dock{display:none}
+/* équipement et boutique gardent leur propre mise en page (wardrobe.css) */
+body #menu:is([data-page=gear],[data-page=shop]){grid-template:"main" minmax(0,1fr)/minmax(0,1fr)!important}body #menu:is([data-page=gear],[data-page=shop]) .news{display:none}
+body #menu[data-page=play]:not(.own-launch){grid-template-areas:"head head head" "nav main main" "nav dock dock" "foot foot foot"}
+body #menu[data-page=play]:not(.own-launch) .dock{display:flex}
+/* profil */
+body #menu header{gap:10px}body #menu header .brand{margin-right:auto}
+body #menu header .who{display:flex;align-items:center;gap:10px;min-width:200px;padding:5px 12px 7px;text-align:left}
+body #menu header .who .id{display:grid;gap:1px;flex:1;line-height:1.2}.who .id b{font:700 16px var(--f-title)}.who .id small{font:400 11px var(--f-text);color:var(--v-steel)}
+.who .xp{display:block;height:3px;margin-top:3px;background:linear-gradient(90deg,var(--v-amber) var(--p),#ffffff22 var(--p))}
+/* navigation : deux niveaux d'importance */
+body #menu nav{justify-content:safe center;gap:12px}
+.nav-main{display:flex;flex-direction:column;gap:3px}
+.nav-more{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:3px;padding-top:10px;border-top:1px solid var(--line)}
+body #menu .nav-main button{min-height:52px;padding:5px 12px;text-transform:uppercase;letter-spacing:.03em}
+body #menu nav button span{display:grid;line-height:1.05;text-align:left}
+body #menu .nav-main button small{font:400 11px var(--f-text);text-transform:none;letter-spacing:0;color:var(--v-steel)}
+body #menu .nav-main button[data-id=play]{font-size:28px;background:linear-gradient(90deg,#d58b3f33,transparent)}
+body #menu .nav-more button{min-height:38px;padding:4px 8px;gap:8px;font:600 14px var(--f-title);animation:none}
+body #menu .nav-more button svg{width:16px;height:16px;fill:var(--v-steel)}
+body #menu .nav-more button[data-id=credits]{grid-column:1/-1;min-height:28px;font-size:12px;color:var(--v-steel)}
+/* actualités */
+.news{grid-area:news;align-self:start;display:flex;flex-direction:column;gap:8px;padding:14px 22px 0 0;min-height:0;overflow:auto}
+body #menu .news button{display:grid;gap:2px;width:100%;padding:9px 14px;border-left:3px solid var(--v-amber);font:600 14px var(--f-text)}
+.news small{font:700 11px var(--f-title);letter-spacing:.08em;text-transform:uppercase;color:var(--v-amber)}
+/* lancement : la partie choisie, son illustration et le bouton principal */
+body #menu .dock{align-self:end;padding:10px 22px 14px;justify-content:flex-end}
+body #menu[data-page=""] .dock{padding:10px 10px 10px;margin:0 22px 14px 0;background:var(--glass);border:1px solid var(--edge);border-radius:var(--r)}
+body #menu[data-page=""] .dock::before{content:"";display:block;aspect-ratio:64/30;background:var(--sel,none) center/cover no-repeat;border-radius:8px}
+body #menu .dock #play{font-size:28px;min-height:56px}
+/* ───── Cartes de mode ───── */
+body #menu #modes{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+body #menu #modes button{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:3px;min-width:0;min-height:0;padding:0 0 10px;overflow:hidden;text-align:left;white-space:normal;border:2px solid var(--edge);border-radius:var(--r);background:var(--glass)}
+body #menu #modes button.sel{border-color:var(--v-amber)}
+#modes button>:not(.pic){margin:0 12px}
+#modes .pic{display:block;position:relative;aspect-ratio:64/34;margin-bottom:6px;background:#26342b var(--art,none) center/cover no-repeat}
+#modes button[data-id=dm]{--art:var(--art-dm)}#modes button[data-id=ffa]{--art:var(--art-ffa)}#modes button[data-id=tdm]{--art:var(--art-tdm)}
+#modes button[data-id=dom]{--art:var(--art-dom)}#modes button[data-id=ctf]{--art:var(--art-ctf)}#modes button[data-id=surv]{--art:var(--art-surv)}
+#modes .name{font:800 22px/1.1 var(--f-title);text-transform:uppercase}
+#modes .desc{font:400 13px/1.35 var(--f-text);color:#c3c6bd}
+#modes .goal{font:600 13px var(--f-text);color:var(--v-amber)}
+#modes .meta{display:flex;flex-wrap:wrap;gap:4px}#modes .meta i{font:400 11px var(--f-data);font-style:normal;padding:2px 6px;border:1px solid var(--edge);border-radius:5px;color:var(--v-steel)}
+#modes .cta{align-self:stretch;margin-top:auto;padding:7px;text-align:center;font:800 16px var(--f-title);text-transform:uppercase;letter-spacing:.05em;background:var(--v-card);border-radius:8px}
+#modes button>.cta{margin:6px 10px 0}
+body #menu #modes button:hover .cta,body #menu #modes button.sel .cta{background:var(--v-amber);color:var(--v-graphite)}
+/* ───── Entraînement ───── */
+.training{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:10px 18px;align-items:start}
+.training .pic{grid-row:span 3;aspect-ratio:64/34;background:#26342b var(--art-training,none) center/cover no-repeat;border-radius:var(--r)}
+.training .desc{margin:0}.training>*{min-width:0}.training .fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+body #menu .training select{width:100%;min-width:0}
+.training label{display:grid;gap:3px;font:600 13px var(--f-text)}
+body #menu .training .go{width:100%;min-height:50px;text-align:center;font:800 20px var(--f-title);background:var(--v-amber);color:var(--v-graphite)}
+/* ───── Écrans étroits et bas ───── */
+@media (orientation:landscape) and (max-height:520px){
+  body #menu{grid-template-columns:calc(200px + var(--sl)) minmax(0,1fr) minmax(0,240px)}
+  body #menu header .who{min-width:150px;padding:2px 8px 4px}.who .id b{font-size:13px}
+  body #menu nav{gap:4px;justify-content:flex-start;margin:6px 0 6px 8px;padding:5px}
+  body #menu .nav-main{gap:1px}body #menu .nav-main button{min-height:36px;padding:2px 8px;font-size:15px}
+  body #menu .nav-main button[data-id=play]{font-size:18px}body #menu .nav-main button small{display:none}
+  .nav-more{padding-top:4px}body #menu .nav-more button{min-height:32px;font-size:11px;padding:2px;gap:3px;min-width:0}body #menu .nav-more button svg{width:13px;height:13px}
+  body #menu .nav-more button[data-id=credits]{min-height:24px}
+  .news{padding:8px 10px 0 0;gap:5px}body #menu .news button{padding:4px 10px;font-size:12px;min-height:38px}.news button:nth-child(n+3){display:none!important}
+  body #menu[data-page=""] .dock{flex-direction:column;align-items:stretch;gap:4px;margin:0 10px 8px 0;padding:6px}
+  body #menu[data-page=""] .dock::before{aspect-ratio:64/22}
+  body #menu[data-page=""] #msg{display:none}body #menu .dock #play{min-width:0;min-height:46px;font-size:22px}
+  body #menu #modes{grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
+  #modes .name{font-size:16px}#modes .desc{display:none}#modes .goal{font-size:11px}#modes button>:not(.pic){margin:0 8px}#modes button>.cta{margin:4px 6px 0;padding:5px;font-size:13px}
+  body #menu[data-page=play]:not(.own-launch) .dock{padding-top:2px;padding-bottom:4px;align-items:center}body #menu[data-page=play] #msg{display:none}body #menu[data-page=play] .dock #play{min-height:36px;font-size:18px}
+  #modes .pic{aspect-ratio:64/24;margin-bottom:3px}body #menu #modes button{padding-bottom:6px;gap:1px}
+  .training{gap:6px 10px}.training .desc{font-size:12px}body #menu .training .go{min-height:42px;font-size:16px}
+}
+@media (orientation:portrait) and (max-width:760px){
+  body #menu,body #menu:not([data-page=""]),body #menu[data-page=play]:not(.own-launch){grid-template:"head" auto "news" auto "main" minmax(0,1fr) "dock" auto "nav" auto/minmax(0,1fr)}
+  body #menu header .who{min-width:0}.who .id small,.who .xp,.news{display:none}
+  body #menu nav{display:block;overflow:auto;max-height:46vh}.nav-main{display:grid;grid-template-columns:repeat(3,1fr)}.nav-more{grid-template-columns:repeat(4,1fr)}
+  body #menu .nav-main button small{display:none}body #menu .nav-main button,body #menu .nav-main button[data-id=play]{font-size:14px;flex-direction:column}
+  .training{grid-template-columns:minmax(0,1fr)}.training .pic{grid-row:auto}
+}
+/* pages ouvertes : décor assombri pour que le texte reste lisible */
+body:not(.pause-sub) #menu:not([data-page=""]):not([data-page=gear]):not([data-page=shop]){background:linear-gradient(90deg,#111613e0,#111613c4)}

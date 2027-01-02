@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { scene } from './world';
 import { Enemy, free } from './enemy';
-import { Match, MODES, TEAM, BASES, ModeId, Config, Fighter, Vec } from './modes';
+import { modeCard } from './modecard';
+import { Match, MODES, OBJECTIVE, modeName, TEAM, BASES, ModeId, Config, Fighter, Vec } from './modes';
 import { applyDamage } from './damage';
 import { chooseSpawn } from './respawn';
 import { SPAWNS } from './config';
@@ -177,7 +178,7 @@ export class Arena {
     if (mode === 'dom') notes.push(m.zones.map(z => `Zone ${z.name} : ${z.contested ? 'contestée' : z.owner < 0 ? 'neutre' : TEAM[z.owner].name}`).join(' · '));
     if (mode === 'ctf') notes.push(m.flags.map(f => `Drapeau ${TEAM[f.team].name} : ${f.carrier ? 'porté par ' + m.get(f.carrier)!.name : f.x === f.home.x && f.z === f.home.z ? 'à la base' : 'au sol'}`).join(' · '));
     return {
-      title: MODES[mode].name,
+      title: modeName(m.cfg),
       subtitle: mode === 'surv' ? `${MAP_NAMES[maps.current]} · vague ${m.wave}/${m.cfg.target}` : `${MAP_NAMES[maps.current]} · ${clock(Math.max(0, m.cfg.duration - m.time))} restantes · objectif ${m.cfg.target}`,
       teamScore: m.teams && mode !== 'surv' ? [...m.teamScore] : undefined, notes,
       rows: m.fighters.map((f, i) => ({ name: f.name, team: m.teams ? f.team : undefined, kills: f.kills, deaths: f.deaths, assists: f.assists, score: f.score, me: !i, ai: !!i, down: !f.alive })),
@@ -195,10 +196,10 @@ export class Arena {
       box.textContent = '';
       for (const id of Object.keys(MODES) as ModeId[]) {
         const d = MODES[id], b = document.createElement('button');
-        b.className = this.cfg?.mode === id ? 'sel' : ''; b.dataset.id = id;
-        b.textContent = `${d.name}\n${d.text}\n${id === 'surv' ? 'Solo' : `${d.bots + 1} combattants`} · ${d.duration / 60} min max`;
+        b.className = this.cfg?.mode === id && !this.cfg.training ? 'sel' : ''; b.dataset.id = id;
+        modeCard(b, d.name, d.text, OBJECTIVE[id], id === 'surv' ? 'Solo' : `${d.bots + 1} combattants`, `${d.duration / 60} min max`, 'Préparer');
         b.onclick = () => { this.cfg = { mode: id, duration: d.duration, target: d.target, bots: d.bots, difficulty: Math.round(settings.diff) }; this.match = null; chosen(); sheet(); };
-        b.insertAdjacentHTML('beforeend', `<span class="mode-ic">${icon(id)}</span>`);
+        b.querySelector('.pic')!.innerHTML = `<span class="mode-ic">${icon(id)}</span>`;
         box.append(b);
       }
     };
@@ -238,7 +239,7 @@ export class Arena {
       left.append(shot, fields); cols.append(left, roster); picture(); compose();
       actions.append(back, go); card.append(el('h2', '', `${d.name} · préparation`), el('p', '', `${d.text} Partie solo contre des bots.`), cols, actions); veil.append(card); document.body.append(veil);
     };
-    this.prepare = () => { if (this.cfg) sheet(); };
+    this.prepare = () => { if (this.cfg && !this.cfg.training) sheet(); };
     draw();
   }
 }

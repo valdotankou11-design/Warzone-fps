@@ -32,7 +32,6 @@ body #menu .play-tabs button{background:#1b211e66;border-radius:10px}body #menu 
 #modes button,#mapgrid button{overflow:hidden}
 #modes{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
 /* image entière en tête de carte (rapport 640 × 340), texte en dessous */
-#menu #modes button{display:block;min-height:0;border-radius:var(--r);border:1px solid var(--edge);padding:calc(53.2% + 8px) 12px 12px;background:var(--art,none) center top/100% auto no-repeat,var(--glass);box-shadow:var(--shine),var(--float)}
 #menu #modes button[data-id=dm]{--art:var(--art-dm)}
 #menu #modes button[data-id=ffa]{--art:var(--art-ffa)}
 #menu #modes button[data-id=tdm]{--art:var(--art-tdm)}
@@ -66,8 +65,6 @@ body.nade-armed #touch>div#nade{background:#8a342fcc}
 #menu .play-tabs,#menu #page-play .page-head{background:#111613f2;border-radius:12px}
 @media (max-height:520px){
  #modes{grid-template-columns:repeat(auto-fill,minmax(165px,1fr))}
- #menu #modes button{padding:calc(53.2% + 4px) 8px 8px;font-size:11px;line-height:1.25}
- #menu #modes button::first-line{font-size:15px}
  #menu #modes .mode-ic{transform:scale(.8);transform-origin:top left}
 }
 /* aperçu du personnage sur téléphone : une seule rangée de vues, les jambes restent visibles */
