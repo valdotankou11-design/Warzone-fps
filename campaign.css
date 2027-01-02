@@ -1,20 +1,20 @@
 /* Cinématiques, sous-titres, document et clavier à code */
-#cine{position:fixed;inset:0;z-index:25;display:none;pointer-events:none;font-family:Barlow,sans-serif;color:#f1efe6}
+#cine{position:fixed;inset:0;z-index:25;display:none;pointer-events:none;font-family:Barlow,sans-serif;color:#e8e6da}
 #cine.on{display:block}
 #cine .bar{position:absolute;left:0;right:0;height:9vh;background:#000}
 #cine .bar:first-child{top:0}#cine .bar:last-child{bottom:0}
 #cine .sub{position:absolute;left:50%;bottom:calc(9vh + 14px);transform:translateX(-50%);width:min(760px,90vw);text-align:center;text-shadow:0 1px 3px #000,0 0 12px #000}
-#cine .sub b{display:block;font:700 14px "Saira Condensed",sans-serif;letter-spacing:2px;color:#e8c766;text-transform:uppercase}
+#cine .sub b{display:block;font:700 14px "Saira Condensed",sans-serif;letter-spacing:2px;color:#d58b3f;text-transform:uppercase}
 #cine .sub p{margin:4px 0 0;font-size:clamp(15px,2.3vw,21px);line-height:1.4}
-#cine button{position:absolute;right:calc(14px + env(safe-area-inset-right));top:calc(9vh + 10px);pointer-events:auto;min-height:40px;padding:8px 18px;background:#0b0f0ccc;color:#f1efe6;border:1px solid #d9c79a;border-radius:4px;font:700 15px "Saira Condensed",sans-serif;letter-spacing:1px;text-align:center}
+#cine button{position:absolute;right:calc(14px + env(safe-area-inset-right));top:calc(9vh + 10px);pointer-events:auto;min-height:40px;padding:8px 18px;background:#111613cc;color:#e8e6da;border:1px solid #e8e6da;border-radius:4px;font:700 15px "Saira Condensed",sans-serif;letter-spacing:1px;text-align:center}
 body:not([data-ui=play]) #cine{visibility:hidden}
 body.cine :is(#top,#obj,#map,#vit,#ammo,#cross,#hint,#feed,#notice,#touch,#mapbtn,#sbbtn,#pausebtn,#matchbar,#nadewarn,#dmg,#hit){display:none!important}
 #story{position:fixed;inset:0;z-index:26;display:grid;place-items:center;padding:12px;background:#05070599;overflow:auto;font-family:Barlow,sans-serif}
 #story .sheet{width:min(460px,100%);max-height:100%;overflow:auto;padding:22px 26px;background:#eee6cc;color:#26261f;border-radius:2px;box-shadow:0 18px 60px #000a;transform:rotate(-.6deg)}
-#story .sheet small{font-weight:600;letter-spacing:1px;color:#8f241e;font-size:11px}
+#story .sheet small{font-weight:600;letter-spacing:1px;color:#8a342f;font-size:11px}
 #story .sheet h3{margin:6px 0 8px;font:700 24px "Saira Condensed",sans-serif;text-transform:uppercase}
 #story .sheet p{margin:8px 0;line-height:1.45;font-size:15px}
-#story .sheet .code{text-align:center;font:800 40px "Saira Condensed",monospace;letter-spacing:6px;border:2px dashed #8f241e;padding:6px}
+#story .sheet .code{text-align:center;font:800 40px "Saira Condensed",monospace;letter-spacing:6px;border:2px dashed #8a342f;padding:6px}
 #story .keypad{width:min(270px,100%);padding:14px;background:#22282b;border:2px solid #555d60;border-radius:8px;color:#d8d8d0;text-align:center;box-shadow:0 18px 60px #000a}
 #story .keypad output{display:block;margin:8px 0;padding:6px;background:#0c1a14;color:#7fd8c0;font:700 34px monospace;letter-spacing:10px;border-radius:3px}
 #story .keypad.ok output{background:#123b22;color:#8dff9e}#story .keypad.bad output{background:#3a1512;color:#ff8a80}
@@ -28,7 +28,7 @@ body.reading :is(#touch,#cross,#hint,#pausebtn,#mapbtn){display:none!important}
 /* dossier de campagne (page Jouer) */
 
 /* liaison radio pendant le jeu : au-dessus des commandes, sans capter les touchers */
-#radio { position: fixed; left: 50%; transform: translateX(-50%); top: 64px; z-index: 3; width: min(520px, 46vw); pointer-events: none; text-align: center; color: #fff; padding: 5px 14px 6px; line-height: 1.3; background: #0c100cc9; border-left: 3px solid #e8c766; font: 500 13px Barlow, sans-serif; }
-#radio b { display: block; font: 700 11px "Saira Condensed", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #e8c766; }
+#radio { position: fixed; left: 50%; transform: translateX(-50%); top: 64px; z-index: 3; width: min(520px, 46vw); pointer-events: none; text-align: center; color: #fff; padding: 5px 14px 6px; line-height: 1.3; background: #111613c9; border-left: 3px solid #d58b3f; font: 500 13px Barlow, sans-serif; }
+#radio b { display: block; font: 700 11px "Saira Condensed", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #d58b3f; }
 body.reading #radio, body:not([data-ui="play"]) #radio { display: none; }
 @media (max-height: 500px) { #radio { top: 46px; width: min(360px, 42vw); font-size: 11.5px; } }

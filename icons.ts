@@ -1,4 +1,4 @@
-// Jeu d'icônes vectorielles d'ECLIPSE : grille 24, trait de 2
+// Jeu d'icônes vectorielles de VORAKEN : grille 24, trait de 2
 const P: Record<string, string> = {
   fire: 'M9 21v-3h6v3zM9 16V9c0-3 1.500-5 3-6 1.500 1 3 3 3 6v7z',
   aim: 'M12 5a7 7 0 1 0 .1 0M12 1v7M12 16v7M1 12h7M16 12h7',

@@ -1,5 +1,6 @@
-// Habillage d'WARZONE FPS : démarrage, navigation, pages et scène 3D du menu. Aucune règle de jeu ici.
+// Habillage de VORAKEN : démarrage, navigation, pages et scène 3D du menu. Aucune règle de jeu ici.
 import './shell.css';
+import { wordmark } from './logo';
 import * as THREE from 'three';
 import { Enemy, free } from './enemy';
 import { button } from './kit';
@@ -36,7 +37,7 @@ let pageHook: (id: string, tab?: 'wallet') => void = () => {};
 export const onPage = (fn: typeof pageHook) => { pageHook = fn; };
 export function buildShell() {
   const menu = $('menu'), head = h('header'), nav = h('nav'), main = h('main'), dock = h('div', 'dock'), pages: Record<string, HTMLElement> = {};
-  const brand = h('div', 'brand', 'WARZONE FPS'), who = h('button', 'who'); head.append(brand, who);
+  const brand = h('div', 'brand', wordmark()), who = h('button', 'who'); head.append(brand, who);
   const back = () => { const paused = document.body.classList.contains('pause-sub'); open(''); if (paused) document.body.classList.remove('pause-sub'); };
   const header = (title: string) => { const d = h('div', 'page-head'); d.append(button('Retour', back, 'back', 'back'), h('h2', '', title)); return d; };
   const page = (id: string, title: string) => { const p = pages[id] = h('section', 'page'); p.append(header(title)); p.id = `page-${id}`; p.hidden = true; main.append(p); return p; };
@@ -69,10 +70,10 @@ export function buildShell() {
   const money = h('button', 'credits'); head.insertBefore(money, who); money.title = 'Portefeuille';
   const balance = () => { money.textContent = `${bank.wallet.credits.toLocaleString('fr-FR')} cr`; };
   money.onclick = () => { open('shop'); pageHook('shop', 'wallet'); }; bank.onChange(balance); balance();
-  page('credits', 'Crédits').append(h('p', '', 'WARZONE FPS, FPS militaire low-poly. Rendu avec Three.js.'));
+  page('credits', 'Crédits').append(h('p', '', 'VORAKEN, FPS militaire tactique. Rendu avec Three.js.'));
   dock.append($('msg'), $('play'));
   menu.querySelector('h1')?.remove();
-  menu.append(head, nav, main, dock, h('footer', '', 'WARZONE FPS · version de développement'));
+  menu.append(head, nav, main, dock, h('footer', '', 'VORAKEN · version de développement'));
   // Échap : ferme la fenêtre de préparation, sinon la page ouverte
   addEventListener('keydown', e => {
     if (e.code !== 'Escape' || document.pointerLockElement || document.getElementById('confirm')) return;

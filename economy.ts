@@ -1,4 +1,4 @@
-// Portefeuille WARZONE CREDITS : solde, inventaire, tenue, historiques. Sans rendu : testable seul.
+// Portefeuille VORAKEN CREDITS : solde, inventaire, tenue, historiques. Sans rendu : testable seul.
 // Tout est local à l'appareil. Aucun avantage en ligne : l'équipement y est uniquement cosmétique.
 import { ITEMS, FINISHES, getItem, getFinish, cleanOutfit, DEFAULT_OUTFIT, Outfit, Slot } from './catalog.ts';
 

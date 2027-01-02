@@ -1,0 +1,24 @@
+/* VORAKEN : la palette officielle et les règles communes (chargée en dernier) */
+:root{--v-graphite:#111613;--v-anthracite:#1b211e;--v-green:#26342b;--v-olive:#65745a;--v-steel:#858c87;--v-ivory:#e8e6da;--v-amber:#d58b3f;--v-red:#c64b43;
+  --f-title:"Saira Condensed",Impact,sans-serif;--f-text:Barlow,"Segoe UI",sans-serif;--f-data:"Share Tech Mono",ui-monospace,monospace;
+  --ink:var(--v-graphite);--olive:var(--v-olive);--sand:var(--v-ivory);--steel:var(--v-steel);--blue:var(--v-amber);--line:#858c8744;--hl:var(--v-ivory);--tx:var(--v-ivory);--bad:var(--v-red);--warn:var(--v-amber)}
+body{color:var(--v-ivory)}
+/* action principale et sélection : ambre ; le reste reste sobre */
+.btn.primary,body #menu .btn.primary,#play,body #menu #play,#respawn{background:var(--v-amber);border-color:var(--v-amber);color:var(--v-graphite)}
+.btn.primary:hover:not(:disabled),.btn.primary:focus-visible,body #menu #play:hover:not(:disabled),#play:focus-visible{background:#e59c52;color:var(--v-graphite)}
+#menu nav button.active,body #menu nav button.active{border-left-color:var(--v-amber);color:var(--v-ivory)}
+body #menu .tabs button[aria-selected=true]{color:var(--v-ivory);border-bottom-color:var(--v-amber)}
+:is(button,input,select,summary):focus-visible{outline:2px solid var(--v-amber);outline-offset:2px}
+::selection{background:var(--v-amber);color:var(--v-graphite)}
+/* données de combat, identifiants, statistiques */
+.code,.stats dd,#ammo .count,#count,.balance b,body #menu header .credits,#matchbar b,#tacpanel .tac-status,#loading .step{font-family:var(--f-data)}
+/* marque */
+.brand{display:flex;align-items:center;line-height:0;letter-spacing:0}#menu .brand .wordmark{height:30px;width:auto}
+@media (max-width:820px),(max-height:520px){#menu .brand .wordmark{height:20px}}
+#loading .logo{line-height:0}#loading .logo .wordmark{height:26px;width:auto}
+/* transitions entre écrans : les nouveaux contenus arrivent en fondu */
+@keyframes v-in{from{opacity:0;translate:0 10px}to{opacity:1;translate:0 0}}
+#menu:not([style*="none"]),#menu .page:not([hidden]),#online>*,#results,#pausemenu,#scoreboard,#confirm,#loading{animation:v-in .28s ease-out both}
+body[data-ui=play] :is(#top,#obj,#vit,#ammo,#matchbar){animation:v-fade .35s ease-out both}
+@keyframes v-fade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}

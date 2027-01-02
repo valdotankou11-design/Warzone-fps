@@ -1,21 +1,21 @@
-.career{font:400 13px/1.45 Barlow,sans-serif;color:#c9cec4;margin-top:12px}
-.career h3{font:800 22px "Saira Condensed",sans-serif;color:#e8c766;margin:10px 0 4px}.career h4{font:700 14px "Saira Condensed",sans-serif;color:#d9c79a;text-transform:uppercase;margin:0 0 4px}
-.career p{margin:3px 0}.career .hint{color:#9aa4a6}
+.career{font:400 13px/1.45 Barlow,sans-serif;color:#c3c6bd;margin-top:12px}
+.career h3{font:800 22px "Saira Condensed",sans-serif;color:#d58b3f;margin:10px 0 4px}.career h4{font:700 14px "Saira Condensed",sans-serif;color:#e8e6da;text-transform:uppercase;margin:0 0 4px}
+.career p{margin:3px 0}.career .hint{color:#858c87}
 .career-head{display:flex;gap:14px;align-items:center}.career-head>div{flex:1;min-width:0}
 body #menu .career svg,.career svg{fill:revert-layer;stroke:revert-layer;flex:none}
 .career .rank-badge{width:auto}
-.xpbar{display:block;height:6px;margin:3px 0;background:linear-gradient(90deg,#e8c766 var(--p),#ffffff1a var(--p))}
-.tag-zone{margin:10px 0;padding:10px;background:#10150fee;border-top:3px solid #d9c79a}
+.xpbar{display:block;height:6px;margin:3px 0;background:linear-gradient(90deg,#d58b3f var(--p),#ffffff1a var(--p))}
+.tag-zone{margin:10px 0;padding:10px;background:#111613ee;border-top:3px solid #e8e6da}
 .tag-preview{display:block;max-width:100%;height:auto;margin:0 auto 8px;background:linear-gradient(#5d7d99,#8aa0a8)}
 .tag-choice,.title-card .row{display:flex;gap:8px;flex-wrap:wrap}
-body #menu .career button{width:auto;min-height:36px;padding:4px 14px;clip-path:none;font:700 14px "Saira Condensed",sans-serif;background:#1b2117;color:#d9c79a;border:1px solid #d9c79a44}
-body #menu .career button.sel{border-color:#5fb4e8;background:#2b3522}body #menu .career button:disabled{opacity:.4;cursor:default}
-.career summary{cursor:pointer;color:#e8c766;padding:6px 0;font:700 15px "Saira Condensed",sans-serif}
+body #menu .career button{width:auto;min-height:36px;padding:4px 14px;clip-path:none;font:700 14px "Saira Condensed",sans-serif;background:#1b211e;color:#e8e6da;border:1px solid #858c8744}
+body #menu .career button.sel{border-color:#d58b3f;background:#26342b}body #menu .career button:disabled{opacity:.4;cursor:default}
+.career summary{cursor:pointer;color:#d58b3f;padding:6px 0;font:700 15px "Saira Condensed",sans-serif}
 .career .ranks{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}
-.career .ranks>div{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;padding:8px 4px;background:#141a12;opacity:.45}.career .ranks>div.on{opacity:1}
-.career select{min-height:38px;margin-bottom:8px;background:#0c100c;color:#fff;border:1px solid #d9c79a55;padding:6px;font:400 14px Barlow,sans-serif}
+.career .ranks>div{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;padding:8px 4px;background:#1b211e;opacity:.45}.career .ranks>div.on{opacity:1}
+.career select{min-height:38px;margin-bottom:8px;background:#111613;color:#fff;border:1px solid #858c8755;padding:6px;font:400 14px Barlow,sans-serif}
 .career .titles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:8px}
-.title-card{display:flex;gap:10px;padding:10px;background:#141a12;border:2px solid #d9c79a1f;min-width:0}.title-card.sel{border-color:#5fb4e8}
-.title-card>div{min-width:0;flex:1}.title-card b{display:block;font:700 17px "Saira Condensed",sans-serif;color:#f1efe6}.title-card small{display:block;color:#9aa4a6}
+.title-card{display:flex;gap:10px;padding:10px;background:#1b211e;border:2px solid #858c871f;min-width:0}.title-card.sel{border-color:#d58b3f}
+.title-card>div{min-width:0;flex:1}.title-card b{display:block;font:700 17px "Saira Condensed",sans-serif;color:#e8e6da}.title-card small{display:block;color:#858c87}
 .title-card .steps{font-size:10px;margin:2px 0 6px}
 #menu header .who .rank-badge{width:18px;height:auto;vertical-align:-4px;margin-right:6px;fill:revert-layer}

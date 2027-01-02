@@ -31,7 +31,7 @@ import { enterFullscreen, watchViewport } from './mobile';
 import { initUI, updateUI } from './ui';
 import { showResults, closeResults, outcomeOf, Row, Result } from './results';
 import { mapPreview, previews } from './scenery';
-import { showLoading, hideLoading, failLoading } from './loading';
+import { showLoading, hideLoading, failLoading, progress, tipFor } from './loading';
 import { playIntro } from './intro';
 import { memory } from './tactics';
 import { mastery } from './mastery';
@@ -97,6 +97,7 @@ import { createWheel } from './emotewheel';
 import { getEmote } from './emotes';
 import './screens.css'; // en dernier : complète les styles précédents
 import './glass.css'; // puis le verre dépoli, mêmes couleurs
+import './theme.css'; // palette VORAKEN, en dernier
 import { modeArt } from './modeart';
 const $ = (id: string) => document.getElementById(id) as any;
 const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.shadowMap.enabled = true;
@@ -714,15 +715,19 @@ function load() {
   const story = !arena.cfg && selected === CAMPAIGN_ID;
   const map = !arena.cfg && missions.get(selected) ? 0 : maps.choice;
   const name = arena.cfg ? MODES[arena.cfg.mode].name : story ? 'Opération Silent Entry' : missions.get(selected)?.name ?? 'Match à mort';
-  showLoading({ map: story ? 'Station Kessar' : map < 0 ? 'Map au hasard' : MAP_NAMES[map], mode: name, image: previews[map] }, 'Préparation de la partie…');
-  requestAnimationFrame(() => setTimeout(() => {
-    try { reset(); resumeStory = false; } catch (error) {
-      console.error(error); started = false; running = '';
-      return failLoading((error as Error).message, () => $('play').click(), () => { openPage(''); showMenu(); });
-    }
-    showLoading({ map: story ? 'Station Kessar' : MAP_NAMES[maps.current], mode: name, image: previews[maps.current] }, 'Entrée dans la partie…');
-    enter();
-  }, 30));
+  const m = arena.cfg || story ? undefined : missions.get(selected);
+  const goal = arena.cfg ? MODES[arena.cfg.mode].text : story ? 'Récupérez les plans du protocole « Silence ».' : m?.description ?? `Éliminez ${WIN_KILLS} ennemis.`;
+  const tip = tipFor(arena.cfg ? MODES[arena.cfg.mode].teams ? 'equipe' : 'solo' : 'mission');
+  const card = (i: number) => ({ map: story ? 'Station Kessar' : i < 0 ? 'Map au hasard' : MAP_NAMES[i], mode: name, image: previews[i], goal, tip });
+  showLoading(card(map), 1);
+  const fail = (error: unknown) => { console.error(error); started = false; running = ''; failLoading((error as Error).message, () => $('play').click(), () => { openPage(''); showMenu(); }); };
+  // chaque étape attend que l'écran soit dessiné avant de travailler
+  const next = (work: () => void) => requestAnimationFrame(() => setTimeout(() => { try { work(); } catch (error) { fail(error); } }, 30));
+  next(() => {
+    if (!story && map >= 0) maps.use(map);
+    progress(2);
+    next(() => { reset(); resumeStory = false; showLoading(card(maps.current), 3); enter(); });
+  });
 }
 $('play').onclick = () => {
   audio.unlock(); leaveSettings(); closeResults();

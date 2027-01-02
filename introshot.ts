@@ -50,9 +50,10 @@ export function makeShatter(picture: HTMLCanvasElement, w: number, h: number) {
 }
 
 // image figée au moment de l'impact : fond de l'intro + rendu 3D
-export function snapshot(scene: HTMLCanvasElement, w: number, h: number) {
+export function snapshot(scene: HTMLCanvasElement, w: number, h: number, behind?: HTMLCanvasElement) {
   const out = document.createElement('canvas'); out.width = Math.round(w); out.height = Math.round(h); const c = out.getContext('2d')!;
   const g = c.createRadialGradient(w * .5, h * .45, 0, w * .5, h * .45, Math.hypot(w * .5, h * .55));
-  g.addColorStop(0, '#56603c'); g.addColorStop(.45, '#252b1c'); g.addColorStop(1, '#0b0d08'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+  g.addColorStop(0, '#38463a'); g.addColorStop(.45, '#1b211e'); g.addColorStop(1, '#111613'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+  if (behind) { const k = Math.max(w / behind.width, h / behind.height); c.drawImage(behind, (w - behind.width * k) / 2, h - behind.height * k, behind.width * k, behind.height * k); }
   c.drawImage(scene, 0, 0, w, h); return out;
 }

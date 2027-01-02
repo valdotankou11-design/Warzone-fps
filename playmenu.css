@@ -1,29 +1,29 @@
 /* Page Jouer : onglets toujours visibles, listes à gauche et fiche à droite */
-.play-tabs{position:sticky;top:-12px;z-index:3;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:4px 0 8px;background:#0c100cf7}
-body #menu .play-tabs button{width:auto;min-width:0;min-height:44px;padding:4px 8px;clip-path:none;font:700 17px "Saira Condensed",sans-serif;text-align:center;justify-content:center;background:#1b2117;color:#b9bfae;border:1px solid #d9c79a33;border-bottom:3px solid transparent}
-body #menu .play-tabs button.active{background:#2b3522;color:#f1efe6;border-bottom-color:#e8c766}
-.play-panel{font:400 13px/1.45 Barlow,sans-serif;color:#c9cec4}
-.play-panel .intro{margin:0 0 8px;color:#9aa4a6}
+.play-tabs{position:sticky;top:-12px;z-index:3;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:4px 0 8px;background:#111613f7}
+body #menu .play-tabs button{width:auto;min-width:0;min-height:44px;padding:4px 8px;clip-path:none;font:700 17px "Saira Condensed",sans-serif;text-align:center;justify-content:center;background:#1b211e;color:#b9bfae;border:1px solid #858c8733;border-bottom:3px solid transparent}
+body #menu .play-tabs button.active{background:#26342b;color:#e8e6da;border-bottom-color:#d58b3f}
+.play-panel{font:400 13px/1.45 Barlow,sans-serif;color:#c3c6bd}
+.play-panel .intro{margin:0 0 8px;color:#858c87}
 .play-panel .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:12px;align-items:start}
 .play-panel .cards{display:flex;flex-direction:column;gap:6px;min-width:0}
 .play-panel .cards.wide{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
-body #menu .play-panel .card{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:0;padding:8px 12px;clip-path:none;text-align:left;background:#141a12;color:#c9cec4;border:2px solid #d9c79a22;font:400 12px/1.4 Barlow,sans-serif}
-body #menu .play-panel .card.sel{border-color:#5fb4e8;background:#1c251a}
-body #menu .play-panel .card b{font:700 17px "Saira Condensed",sans-serif;color:#e8c766}
-.play-panel .card small{color:#9aa4a6;text-transform:uppercase;font-size:10px;letter-spacing:.04em}
-.play-panel .mission.locked{opacity:.55}.play-panel .mission.done small{color:#7fd88f}.play-panel .mission.playable small{color:#e8c766}
+body #menu .play-panel .card{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:0;padding:8px 12px;clip-path:none;text-align:left;background:#1b211e;color:#c3c6bd;border:2px solid #858c8722;font:400 12px/1.4 Barlow,sans-serif}
+body #menu .play-panel .card.sel{border-color:#d58b3f;background:#26342b}
+body #menu .play-panel .card b{font:700 17px "Saira Condensed",sans-serif;color:#d58b3f}
+.play-panel .card small{color:#858c87;text-transform:uppercase;font-size:10px;letter-spacing:.04em}
+.play-panel .mission.locked{opacity:.55}.play-panel .mission.done small{color:#7fd88f}.play-panel .mission.playable small{color:#d58b3f}
 .play-panel .art{width:100%;aspect-ratio:8/3;overflow:hidden}.play-panel .art svg{display:block;width:100%;height:100%;fill:revert-layer;stroke:revert-layer}
 body #menu .play-panel .art svg{width:100%;height:100%}
-.play-panel .gauge{display:block;width:100%;height:5px;margin:4px 0;background:linear-gradient(90deg,#e8c766 var(--p),#ffffff1a var(--p))}
-.play-panel .sheet{position:sticky;top:52px;min-width:0;padding:10px 14px;background:#10150fee;border-top:3px solid #d9c79a}
-.play-panel h3{font:800 24px/1.1 "Saira Condensed",sans-serif;color:#e8c766;margin-bottom:4px}
-.play-panel h4{font:700 14px "Saira Condensed",sans-serif;color:#d9c79a;margin:8px 0 2px;text-transform:uppercase}
-.play-panel ul{margin:0;padding-left:18px}.play-panel p{margin:4px 0}.play-panel b{color:#f1efe6}
-body #menu .play-panel .go{width:100%;min-height:46px;margin-top:10px;clip-path:none;justify-content:center;text-align:center;font:800 19px "Saira Condensed",sans-serif;background:#d9c79a;color:#0c100c;position:sticky;bottom:0}
-body #menu .play-panel .go:disabled{background:#2b3522;color:#8b928a;cursor:default}
+.play-panel .gauge{display:block;width:100%;height:5px;margin:4px 0;background:linear-gradient(90deg,#d58b3f var(--p),#ffffff1a var(--p))}
+.play-panel .sheet{position:sticky;top:52px;min-width:0;padding:10px 14px;background:#111613ee;border-top:3px solid #e8e6da}
+.play-panel h3{font:800 24px/1.1 "Saira Condensed",sans-serif;color:#d58b3f;margin-bottom:4px}
+.play-panel h4{font:700 14px "Saira Condensed",sans-serif;color:#e8e6da;margin:8px 0 2px;text-transform:uppercase}
+.play-panel ul{margin:0;padding-left:18px}.play-panel p{margin:4px 0}.play-panel b{color:#e8e6da}
+body #menu .play-panel .go{width:100%;min-height:46px;margin-top:10px;clip-path:none;justify-content:center;text-align:center;font:800 19px "Saira Condensed",sans-serif;background:#e8e6da;color:#111613;position:sticky;bottom:0}
+body #menu .play-panel .go:disabled{background:#26342b;color:#8b928a;cursor:default}
 .play-panel .dossier-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:12px;margin-bottom:12px;align-items:start}
-.play-panel summary{cursor:pointer;color:#e8c766;padding:4px 0}
-body #menu .play-panel .up{width:auto;min-height:36px;padding:4px 12px;margin-bottom:8px;clip-path:none;font:700 14px "Saira Condensed",sans-serif;background:#1b2117;color:#d9c79a;border:1px solid #d9c79a33}
+.play-panel summary{cursor:pointer;color:#d58b3f;padding:4px 0}
+body #menu .play-panel .up{width:auto;min-height:36px;padding:4px 12px;margin-bottom:8px;clip-path:none;font:700 14px "Saira Condensed",sans-serif;background:#1b211e;color:#e8e6da;border:1px solid #858c8733}
 body #menu[data-page=play].own-launch .dock{display:none}
 #modes button[data-id=dm]{white-space:pre-line}
 @media (max-width:600px){.play-panel .split,.play-panel .dossier-top{grid-template-columns:minmax(0,1fr)}.play-panel .sheet{position:static}body #menu .play-tabs button{font-size:14px}}

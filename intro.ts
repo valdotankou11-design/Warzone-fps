@@ -1,6 +1,7 @@
-// Cinématique de chargement : la mascotte pose les lettres de WARZONE et prend la place du O.
+// Cinématique de chargement : la mascotte pose les lettres de VORAKEN et prend la place du O.
 // Un toucher (ou une touche) saute à l'image finale ; un second toucher ouvre le menu.
 import './intro.css';
+import { backdrop } from './backdrop';
 import * as THREE from 'three';
 import { composeMusic } from './intromusic';
 import { addShotSounds, makeShatter, snapshot, SHOT, IMPACT, BREAK } from './introshot';
@@ -75,6 +76,8 @@ export function createIntro(renderer: THREE.WebGLRenderer) {
   }
   const q = (x0: number, y0: number, x1: number, y1: number): P2[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
   const GLYPH: Record<string, [number, P2[][]]> = {
+    V: [2.1, [[[0, 2.6], [.75, 0], [1.3, 0], [.55, 2.6]], [[.75, 0], [1.3, 0], [2.1, 2.6], [1.55, 2.6]]]],
+    K: [1.8, [q(0, 0, .5, 2.6), [[.5, .95], [1.8, 2.6], [1.18, 2.6], [.5, 1.7]], [[.68, 1.28], [1.16, 0], [1.8, 0], [1.08, 1.8]]]],
     W: [2.5, [[[0, 2.6], [.45, 0], [.95, 0], [.5, 2.6]], [[.45, 0], [.95, 0], [1.5, 1.9], [1, 1.9]], [[1, 1.9], [1.55, 0], [2.05, 0], [1.5, 1.9]], [[1.55, 0], [2.05, 0], [2.5, 2.6], [2, 2.6]]]],
     A: [2, [[[0, 0], [.52, 0], [1.15, 2.6], [.7, 2.6]], [[1.48, 0], [2, 0], [1.3, 2.6], [.85, 2.6]], q(.45, .65, 1.55, 1.05), q(.75, 2.25, 1.25, 2.6)]],
     R: [1.75, [q(0, 0, .5, 2.6), q(.5, 2.15, 1.35, 2.6), [[1.3, 1.1], [1.75, 1.45], [1.75, 2.3], [1.3, 2.6]], q(.5, 1.1, 1.35, 1.55), [[1.18, 0], [1.75, 0], [1.2, 1.2], [.65, 1.2]]]],
@@ -90,14 +93,16 @@ export function createIntro(renderer: THREE.WebGLRenderer) {
     quads.forEach((pts, i) => prism(group(g, 0, 0, i * .004), pts.map(([x, y]) => [x - w / 2, y]), front, side));
     g.visible = false; return g;
   }
-  // cases du mot : la cinquième (le O) reste réservée à la mascotte
-  const gap = .3, widths = [2.5, 2, 1.75, 1.75, 1.9, 1.8, 1.6]; let cx = -(widths.reduce((a, b) => a + b) + gap * 6) / 2;
-  const slot = widths.map(w => { const x = cx + w / 2; cx += w + gap; return x; }), O = slot[4];
-  const L = ['W', 'A', 'R', 'Z', 'N', 'E'].map(c => letter(c, 0xf0e4bd, 0x7d7a45));
-  const fps = ['F', 'P', 'S'].map(c => letter(c, 0xe4543c, 0x7c2417));
+  // cases du mot : la deuxième (le O) reste réservée à la mascotte
+  const gap = .3, widths = [2.1, 1.9, 1.75, 2, 1.8, 1.6, 1.8]; let cx = -(widths.reduce((a, b) => a + b) + gap * 6) / 2;
+  const slot = widths.map(w => { const x = cx + w / 2; cx += w + gap; return x; }), O = slot[1];
+  const cell = (k: number) => slot[k < 1 ? k : k + 1]; // case de la k-ième lettre portée
+  const L = ['V', 'R', 'A', 'K', 'E', 'N'].map(c => letter(c, 0xe8e6da, 0x65745a));
+  // soulignement tactique : trois traits ambre qui se posent sous le mot, à la fin
+  const marks = [0, 1, 2].map(() => { const g = group(scene); prism(g, q(-1.9, 0, 1.9, .2), 0xd58b3f, 0x8a5a28); g.visible = false; return g; });
   const shade = (o: number) => new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: o, depthWrite: false });
   const disc = (x: number, m: THREE.Material) => { const d = new THREE.Mesh(G.cyl, m); d.position.set(x, -.02, 0); d.scale.set(.95, .01, .5); scene.add(d); return d; };
-  const shadow = disc(0, shade(.35)), letterShadow = [0, 1, 2, 3, 5, 6].map(i => { const d = disc(slot[i], shade(.28)); d.visible = false; return d; });
+  const shadow = disc(0, shade(.35)), letterShadow = [0, 2, 3, 4, 5, 6].map(i => { const d = disc(slot[i], shade(.28)); d.visible = false; return d; });
   const dust = Array.from({ length: 24 }, () => { const m = new THREE.Mesh(G.rock, new THREE.MeshBasicMaterial({ color: 0xcdbf92, transparent: true })); m.visible = false; scene.add(m); return m; });
 
   // ───── scénario ─────
@@ -116,7 +121,7 @@ export function createIntro(renderer: THREE.WebGLRenderer) {
   }
   // apporte la lettre k, se retourne (dos à la caméra) et la pose dans sa case
   function deliver(k: number, dur: number) {
-    const sx = slot[k < 4 ? k : k + 1];
+    const sx = cell(k);
     step('carry', dur, sx, LANE, sx > x ? RIGHT : LEFT, k);
     step('turn', .45, sx, STAND, BACK, k);
     step('place', .65, sx, STAND, BACK, k); drops.push(t - .1);
@@ -125,7 +130,8 @@ export function createIntro(renderer: THREE.WebGLRenderer) {
     if (k) { step('run', .25, x, LANE, LEFT); step('run', .5 + k * .08, -OFF, LANE, LEFT); }
     deliver(k, 1 + k * .09);
   }
-  step('run', .3, x, LANE, RIGHT); step('run', .35, O, LANE, RIGHT); step('run', .35, O, 0, BACK); step('look', 1, O, 0, 0);
+  // il s'arrête à la place vide du O, réfléchit, puis va chercher la fin du mot
+  step('run', .3, x, LANE, LEFT); step('run', .4, O, LANE, LEFT); step('run', .35, O, 0, BACK); step('look', 1, O, 0, 0);
   for (let k = 4; k < 6; k++) { step('run', .3, x, LANE, RIGHT); step('run', .65, OFF, LANE, RIGHT); deliver(k, 1); }
   step('run', .3, x, LANE, x > O ? LEFT : RIGHT); step('run', .45, O, LANE, LEFT); step('run', .4, O, 0, BACK);
   const END = t;
@@ -163,7 +169,7 @@ export function createIntro(renderer: THREE.WebGLRenderer) {
     shadow.position.set(px, -.02, pz);
 
     L.forEach((g, n) => {
-      const sx = slot[n < 4 ? n : n + 1], put = segs.find(o => o.kind === 'place' && o.letter === n)!;
+      const sx = cell(n), put = segs.find(o => o.kind === 'place' && o.letter === n)!;
       let on = true;
       if (time >= put.t1 - .1) { // posée : petit rebond
         const after = time - (put.t1 - .1), squash = Math.exp(-after * 9) * Math.cos(after * 28) * .12;
@@ -176,15 +182,15 @@ export function createIntro(renderer: THREE.WebGLRenderer) {
       } else on = false;
       g.visible = on; letterShadow[n].visible = time >= put.t1 - .1;
     });
-    fps.forEach((g, i) => {
-      const u = span(time, fpsAt[i], fpsAt[i] + .25), after = time - fpsAt[i] - .25, sq = after > 0 ? Math.exp(-after * 10) * Math.cos(after * 30) * .12 : 0;
-      g.visible = u > 0; g.position.set((i - 1) * 1.55, -2.1, mix(9, .2, u * u)); g.scale.set(.62 * (1 + sq), .62 * (1 - sq), .62);
+    marks.forEach((g, i) => {
+      const u = ease(span(time, fpsAt[i], fpsAt[i] + .3));
+      g.visible = u > 0; g.position.set((i - 1) * 4.3 + (1 - u) * -3, -.85, .2); g.scale.set(u, 1, 1);
     });
     let used = 0, shake = 0;
     for (const at of drops) {
       const age = time - at; if (age < 0 || age > .45) continue;
       shake += Math.sin(age * 70) * Math.max(0, .3 - age) * .2;
-      const sx = slot[drops.indexOf(at) < 4 ? drops.indexOf(at) : drops.indexOf(at) + 1];
+      const sx = cell(drops.indexOf(at));
       for (let j = 0; j < 8; j++) {
         const m = dust[used++ % dust.length], an = j / 8 * 6.28, sc = .15 * (1 - age * 1.8); m.visible = true;
         m.position.set(sx + Math.cos(an) * (.8 + age * 3), .1 + age * .5, Math.sin(an) * (.4 + age * 1.6)); m.scale.set(sc, sc, sc);
@@ -194,7 +200,7 @@ export function createIntro(renderer: THREE.WebGLRenderer) {
     for (; used < dust.length; used++) dust[used].visible = false;
     // caméra : le mot entier reste visible quel que soit le format de l'écran
     const zoom = ease(span(time, END, END + 1.1)), half = Math.tan(cam.fov * Math.PI / 360);
-    const dist = Math.max(mix(25, 23.5, zoom), 9 / (half * cam.aspect));
+    const dist = Math.max(mix(25, 23.5, zoom), 8.4 / (half * cam.aspect));
     cam.position.set(0, mix(4.3, 3.2, zoom) + shake, dist); cam.lookAt(0, mix(1.6, .55, zoom) + shake, 0);
     // final : il lève son arme vers nous, la caméra se rapproche, il tire
     gun.visible = outro > .05; flash.visible = bullet.visible = false;
@@ -233,6 +239,7 @@ export function playIntro(done: () => void) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   const title = box.querySelector('b'), hint = box.querySelector('small')!;
   box.prepend(renderer.domElement);
+  const scenery = backdrop(); box.prepend(scenery);
   const intro = createIntro(renderer);
   const white = box.appendChild(document.createElement('i'));
   const resize = () => { if (shards) return; const w = box.clientWidth || innerWidth, h = box.clientHeight || innerHeight; renderer.setSize(w, h); intro.fit(w, h); };
@@ -307,14 +314,14 @@ export function playIntro(done: () => void) {
         const outro = time - musicEnd, broken = outro - IMPACT;
         if (still && skipped) return close();
         if (outro > 0) hint.textContent = '';
-        white.style.opacity = outro > SHOT && outro < SHOT + .2 ? `${(1 - (outro - SHOT) / .2) * .75}` : '0';
+        white.style.opacity = outro > SHOT && outro < SHOT + .2 ? `${(1 - (outro - SHOT) / .2) * .3}` : '0';
         if (broken < 0) intro.frame(skipped ? intro.duration : Math.min(time * SPEED, intro.duration), outro);
         else {
           if (!shards) { // impact : l'image devient du verre, le menu apparaît derrière
             intro.frame(intro.duration, IMPACT);
             const w = box.clientWidth, h = box.clientHeight, sheet = document.createElement('canvas');
-            sheet.width = w; sheet.height = h; glass = sheet.getContext('2d')!; shards = makeShatter(snapshot(renderer.domElement, w, h), w, h);
-            renderer.domElement.remove(); hint.remove(); box.style.background = 'transparent'; box.prepend(sheet); done();
+            sheet.width = w; sheet.height = h; glass = sheet.getContext('2d')!; shards = makeShatter(snapshot(renderer.domElement, w, h, scenery), w, h);
+            renderer.domElement.remove(); scenery.remove(); hint.remove(); box.style.background = 'transparent'; box.prepend(sheet); done();
           }
           glass.clearRect(0, 0, glass.canvas.width, glass.canvas.height); shards(glass, broken);
         }

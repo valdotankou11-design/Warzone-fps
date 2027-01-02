@@ -7,16 +7,16 @@ body[data-ui=map] :is(#mapbtn,#top,#obj,#ammo,#cross,#hint,#feed,#board,#notice,
 /* ── Icônes et boutons ── */
 .ic{width:1.3em;height:1.3em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #touch .ic{width:50%;height:50%;fill:none;pointer-events:none}#hit .ic{width:28px;height:28px}
-#mapclose{position:fixed;z-index:7;width:44px;height:44px;padding:0;display:grid;place-items:center;color:#d9c79a;background:#0c100cd9;border:1px solid #d9c79a66;border-radius:6px;font-size:18px;touch-action:none;cursor:pointer}
-#mapclose:hover{border-color:#d9c79a}:is(#mapclose,#touch>div):active{filter:brightness(1.6)}button:disabled .ic{opacity:.4}
+#mapclose{position:fixed;z-index:7;width:44px;height:44px;padding:0;display:grid;place-items:center;color:#e8e6da;background:#111613d9;border:1px solid #858c8766;border-radius:6px;font-size:18px;touch-action:none;cursor:pointer}
+#mapclose:hover{border-color:#e8e6da}:is(#mapclose,#touch>div):active{filter:brightness(1.6)}button:disabled .ic{opacity:.4}
 #map{z-index:3;width:150px;height:150px;cursor:pointer}
-body[data-ui=map] #map{left:50%;top:50%;right:auto;margin:0;transform:translate(-50%,-50%);width:min(78vh,72vw);height:min(78vh,72vw);background:#101722e6;border:1px solid #d9c79a;z-index:6}
+body[data-ui=map] #map{left:50%;top:50%;right:auto;margin:0;transform:translate(-50%,-50%);width:min(78vh,72vw);height:min(78vh,72vw);background:#111613e6;border:1px solid #e8e6da;z-index:6}
 #mapclose{left:calc(50% + min(39vh,36vw) - 50px);top:calc(50% - min(39vh,36vw) + 6px)}
 #hpv::before,#arv::before,#play::before{content:"";display:inline-block;width:.9em;height:.9em;margin-right:6px;background:currentColor;vertical-align:-.1em}
 @media (pointer:fine){#hpv::after,#arv::after{content:" / " attr(data-max)}}
 #hpv::before{clip-path:polygon(35% 0,65% 0,65% 35%,100% 35%,100% 65%,65% 65%,65% 100%,35% 100%,35% 65%,0 65%,0 35%,35% 35%)}
 #arv::before{clip-path:polygon(50% 0,100% 15%,92% 70%,50% 100%,8% 70%,0 15%)}#play::before{clip-path:polygon(15% 0,100% 50%,15% 100%)}
-.mode-ic{position:absolute;top:10px;left:14px;font-size:22px;color:#d9c79a}#menu #modes button{position:relative}
+.mode-ic{position:absolute;top:10px;left:14px;font-size:22px;color:#e8e6da}#menu #modes button{position:relative}
 /* ── HUD mobile en paysage ── */
 @media (pointer:coarse){
 #map{width:96px;height:96px;right:10px;top:8px}

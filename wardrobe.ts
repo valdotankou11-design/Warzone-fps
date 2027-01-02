@@ -210,7 +210,7 @@ export function createWardrobe(renderer: THREE.WebGLRenderer, sfx: (name: 'buy' 
   }
   function wallet() {
     const w = bank.wallet, p = career.progress, box = el('div', 'wallet');
-    const head = el('div', 'balance'); head.append(el('small', '', 'Solde WARZONE CREDITS'), el('b', '', credits(w.credits)), el('small', '', `Total gagné : ${credits(w.earned)}`));
+    const head = el('div', 'balance'); head.append(el('small', '', 'Solde VORAKEN CREDITS'), el('b', '', credits(w.credits)), el('small', '', `Total gagné : ${credits(w.earned)}`));
     const bar = el('i', 'bar'), fill = el('b'); fill.style.width = `${Math.round(p.ratio * 100)}%`; bar.append(fill);
     const tier = bank.level + 1, next = ITEMS.filter(i => i.level === tier).map(i => i.name);
     box.append(head, el('h3', '', `Niveau ${p.level} · ${RANKS[career.rank][0]}`), bar,

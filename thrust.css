@@ -1,9 +1,9 @@
 /* Propulsion : jauge sous le réticule (PC et mobile) et anneau autour du bouton tactile */
 #thrust{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:3;display:grid;justify-items:center;gap:3px;pointer-events:none;width:132px;font:700 10px Barlow,sans-serif;letter-spacing:1.4px;color:#dff7f2;text-shadow:0 1px 3px #000}
 #thrust .pips{display:flex;gap:4px}
-#thrust .pips i{width:16px;height:6px;transform:skewX(-24deg);border:1px solid #9eeee0aa;background:#0b0f0c80}
+#thrust .pips i{width:16px;height:6px;transform:skewX(-24deg);border:1px solid #9eeee0aa;background:#11161380}
 #thrust .pips i.on{background:#7fe9d6;box-shadow:0 0 6px #7fe9d6}
-#thrust .tank{width:100%;height:4px;background:#0b0f0ca0;border-radius:2px;overflow:hidden}
+#thrust .tank{width:100%;height:4px;background:#111613a0;border-radius:2px;overflow:hidden}
 #thrust .tank b{display:block;height:100%;background:linear-gradient(90deg,#3aa9c9,#9ff5e2)}
 #thrust[data-state=empty],#thrust[data-state=charge]{color:#ffb08a}
 #thrust[data-state=empty] .tank b,#thrust[data-state=charge] .tank b{background:#e0763c}

@@ -1,9 +1,9 @@
-#wpick{position:fixed;left:50%;bottom:max(96px,16vh);transform:translateX(-50%);z-index:30;width:min(560px,94vw);padding:10px;background:#10150fee;border-top:3px solid #d9c79a;color:#f1efe6;font:400 13px/1.4 Barlow,sans-serif;text-align:center;pointer-events:auto;touch-action:none}
+#wpick{position:fixed;left:50%;bottom:max(96px,16vh);transform:translateX(-50%);z-index:30;width:min(560px,94vw);padding:10px;background:#111613ee;border-top:3px solid #e8e6da;color:#e8e6da;font:400 13px/1.4 Barlow,sans-serif;text-align:center;pointer-events:auto;touch-action:none}
 #wpick[hidden]{display:none}
 #wpick p{margin:0 0 8px}
 #wpick .list{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
-#wpick button{min-width:96px;min-height:44px;padding:4px 8px;background:#1b2117;color:#f1efe6;border:1px solid #d9c79a66;font:700 15px "Saira Condensed",sans-serif;cursor:pointer}
-#wpick button small{display:block;font:400 11px Barlow,sans-serif;color:#d9c79a}
-#wpick .cancel{margin-top:8px;color:#d9c79a}
+#wpick button{min-width:96px;min-height:44px;padding:4px 8px;background:#1b211e;color:#e8e6da;border:1px solid #858c8766;font:700 15px "Saira Condensed",sans-serif;cursor:pointer}
+#wpick button small{display:block;font:400 11px Barlow,sans-serif;color:#e8e6da}
+#wpick .cancel{margin-top:8px;color:#e8e6da}
 body:not([data-ui=play]) #wpick{display:none}
 @media (max-height:520px){#wpick{bottom:64px;font-size:12px}#wpick button{min-height:38px}}

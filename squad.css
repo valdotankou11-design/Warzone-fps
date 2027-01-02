@@ -1,28 +1,28 @@
 /* Escouade : compact, sans masquer le viseur ni les commandes */
-#squad{position:fixed;left:14px;top:74px;display:flex;flex-direction:column;gap:5px;width:216px;pointer-events:none;color:#f1efe6;font:400 12px Barlow,sans-serif;z-index:4}
+#squad{position:fixed;left:14px;top:74px;display:flex;flex-direction:column;gap:5px;width:216px;pointer-events:none;color:#e8e6da;font:400 12px Barlow,sans-serif;z-index:4}
 #squad[hidden],#give[hidden],#healbar[hidden]{display:none}
 .mate{background:#0b0f0ab8;border-left:3px solid #2f8cff;padding:3px 6px}
 .mate .mh{display:flex;align-items:center;gap:5px;white-space:nowrap}.mate .me{display:flex}
 .mate b{font:700 14px "Saira Condensed",sans-serif;flex:none;max-width:96px;overflow:hidden;text-overflow:ellipsis}
-.mate em{font-style:normal;font-size:10px;color:#d9c79a;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}.mate small{margin-left:auto;opacity:.75;font-size:10px}
+.mate em{font-style:normal;font-size:10px;color:#e8e6da;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}.mate small{margin-left:auto;opacity:.75;font-size:10px}
 .mate .life{height:5px;background:#ffffff24;margin-top:2px}.mate .life i{display:block;height:100%;transition:width .25s,background .25s}
-.mate u{text-decoration:none;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:#d9c79a}
-.mate.low{border-color:#e8a03a}.mate.low u{color:#e8a03a}.mate.danger{border-color:#ff4a3a;background:#3a0d0ac8}.mate.danger u{color:#ff8a7a}
+.mate u{text-decoration:none;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:#e8e6da}
+.mate.low{border-color:#d58b3f}.mate.low u{color:#d58b3f}.mate.danger{border-color:#ff4a3a;background:#3a0d0ac8}.mate.danger u{color:#ff8a7a}
 .mate.down{opacity:.55;border-color:#666}
-#give{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);background:#0b0f0ae8;border:1px solid #d9c79a66;padding:6px 8px;z-index:6;color:#f1efe6;font:400 12px Barlow,sans-serif;white-space:nowrap}
-#give h4{margin:0 0 3px;font:700 13px "Saira Condensed",sans-serif;color:#e8c766;text-transform:uppercase;letter-spacing:1px}
+#give{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);background:#0b0f0ae8;border:1px solid #858c8766;padding:6px 8px;z-index:6;color:#e8e6da;font:400 12px Barlow,sans-serif;white-space:nowrap}
+#give h4{margin:0 0 3px;font:700 13px "Saira Condensed",sans-serif;color:#d58b3f;text-transform:uppercase;letter-spacing:1px}
 #give .gl{display:flex;align-items:center;gap:6px;margin-top:4px}#give .gl span{min-width:86px}#give .gl b{min-width:30px;text-align:center;font:700 16px "Saira Condensed",sans-serif}
-body #give button{width:auto;flex:none;margin:0;min-height:32px;min-width:36px;padding:0 8px;letter-spacing:0;background:#28301f;color:#f1efe6;border:1px solid #d9c79a66;font:700 16px "Saira Condensed",sans-serif;touch-action:manipulation;cursor:pointer}
-body #give button.go{padding:0 14px;background:#d9c79a;color:#10140f}
+body #give button{width:auto;flex:none;margin:0;min-height:32px;min-width:36px;padding:0 8px;letter-spacing:0;background:#26342b;color:#e8e6da;border:1px solid #858c8766;font:700 16px "Saira Condensed",sans-serif;touch-action:manipulation;cursor:pointer}
+body #give button.go{padding:0 14px;background:#e8e6da;color:#111613}
 #aid{position:fixed;left:50%;bottom:104px;width:54px;height:54px;margin:0 0 0 -27px;padding:9px;border-radius:50%;background:#1c2a18e6;border:2px solid #9fe39a;color:#d9f5d0;z-index:6;cursor:pointer;touch-action:manipulation;display:flex;align-items:center;justify-content:center}
 body #aid{width:54px;min-height:54px}
-#aid[hidden]{display:none}#aid svg{width:100%;height:100%}#aid small{position:absolute;right:-4px;top:-4px;background:#d9c79a;color:#10140f;border-radius:8px;font:700 11px/16px Barlow,sans-serif;width:16px}
-#give h4{display:flex;align-items:center;justify-content:space-between;gap:12px}body #give h4 button.x{min-height:28px;min-width:32px;background:none;border:0;font-size:20px;color:#f1efe6}
+#aid[hidden]{display:none}#aid svg{width:100%;height:100%}#aid small{position:absolute;right:-4px;top:-4px;background:#e8e6da;color:#111613;border-radius:8px;font:700 11px/16px Barlow,sans-serif;width:16px}
+#give h4{display:flex;align-items:center;justify-content:space-between;gap:12px}body #give h4 button.x{min-height:28px;min-width:32px;background:none;border:0;font-size:20px;color:#e8e6da}
 #healbar{position:fixed;left:50%;top:64%;width:180px;margin-left:-90px;text-align:center;color:#9fe39a;font:700 13px "Saira Condensed",sans-serif;text-transform:uppercase;letter-spacing:1px;text-shadow:0 0 4px #000;pointer-events:none;z-index:5;background:#0b0f0a99}
 #healbar i{display:block;height:6px;background:#6fd06a;width:0}
 body:not([data-ui=play]) :is(#squad,#give,#healbar,#aid){display:none!important}
 body.cine :is(#squad,#give,#healbar,#aid){display:none!important}
-body #touch #med::after{content:attr(data-n);position:absolute;right:-2px;top:-3px;min-width:18px;height:18px;border-radius:9px;background:#6fd06a;color:#10140f;font:700 12px/18px Barlow,sans-serif;text-align:center}
+body #touch #med::after{content:attr(data-n);position:absolute;right:-2px;top:-3px;min-width:18px;height:18px;border-radius:9px;background:#6fd06a;color:#111613;font:700 12px/18px Barlow,sans-serif;text-align:center}
 #ammo .extra .med{display:inline-flex;align-items:center;gap:2px;margin-left:8px;color:#9fe39a}
 @media (pointer:coarse){
 #touch #med{right:232px;bottom:14px}

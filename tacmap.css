@@ -1,15 +1,15 @@
 /* Carte tactique : panneau à droite de la carte, repères à l'écran */
-#tacpanel{position:fixed;z-index:7;display:none;box-sizing:border-box;right:max(8px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);width:min(250px,calc(50vw - min(39vh,36vw) - 14px));max-height:calc(100vh - 12px);overflow:auto;padding:10px;flex-direction:column;gap:8px;background:#0c100ce6;border:1px solid #d9c79a55;border-radius:10px;color:#e8e0c8;font:600 13px Barlow,sans-serif;touch-action:pan-y}
+#tacpanel{position:fixed;z-index:7;display:none;box-sizing:border-box;right:max(8px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);width:min(250px,calc(50vw - min(39vh,36vw) - 14px));max-height:calc(100vh - 12px);overflow:auto;padding:10px;flex-direction:column;gap:8px;background:#111613e6;border:1px solid #858c8755;border-radius:10px;color:#e8e6da;font:600 13px Barlow,sans-serif;touch-action:pan-y}
 body[data-ui=map] #tacpanel{display:flex}
 body[data-ui=map] :is(#thrust,#thrustflash,#squad,#matchbar){display:none!important}
-#tacpanel h3{margin:0;font:700 17px "Saira Condensed",sans-serif;letter-spacing:1px;color:#d9c79a;text-transform:uppercase}
+#tacpanel h3{margin:0;font:700 17px "Saira Condensed",sans-serif;letter-spacing:1px;color:#e8e6da;text-transform:uppercase}
 #tacpanel .tac-status{margin:0;min-height:32px;line-height:1.3;color:#fff}
-#tacpanel button{min-height:34px;padding:4px 8px;font:600 12px Barlow,sans-serif;color:#e8e0c8;background:#1a211a;border:1px solid #d9c79a44;border-radius:6px;cursor:pointer;touch-action:manipulation}
+#tacpanel button{min-height:34px;padding:4px 8px;font:600 12px Barlow,sans-serif;color:#e8e6da;background:#1b211e;border:1px solid #858c8744;border-radius:6px;cursor:pointer;touch-action:manipulation}
 #tacpanel button[hidden]{display:none}
 #tacpanel button:disabled{opacity:.5;cursor:default}
 #tacpanel .tac-kinds,#tacpanel .tac-row{display:flex;flex-wrap:wrap;gap:5px}
 #tacpanel .tac-kinds button{flex:1 1 44%;border-left:4px solid var(--k)}
-#tacpanel .tac-kinds button[aria-pressed=true]{background:color-mix(in srgb,var(--k) 30%,#10150f);border-color:var(--k)}
+#tacpanel .tac-kinds button[aria-pressed=true]{background:color-mix(in srgb,var(--k) 30%,#111613);border-color:var(--k)}
 #tacpanel .tac-row button{flex:1 1 40%}
 #tacpanel .tac-ok{background:#2f7d55;border-color:#7dff9a;color:#fff}
 #tacpanel .tac-del{border-color:#ff6b5e99}
@@ -19,7 +19,7 @@ body[data-ui=map] :is(#thrust,#thrustflash,#squad,#matchbar){display:none!import
 #tacpanel .tac-legend span::before{content:'';display:inline-block;width:8px;height:8px;margin-right:5px}
 .tac-legend .l-me::before{background:#8fe8ff;border:1px solid #fff;transform:rotate(45deg)}
 .tac-legend .l-ally::before{border:2px solid #8fe8ff;transform:rotate(45deg)}
-.tac-legend .l-obj::before{border:2px solid #ffc414;border-radius:50%}
+.tac-legend .l-obj::before{border:2px solid #d58b3f;border-radius:50%}
 .tac-legend .l-foe::before{background:#f33}
 body[data-ui=map] #map{touch-action:none;cursor:crosshair}
 #tacmarks{position:fixed;inset:0;z-index:2;pointer-events:none;overflow:hidden}
@@ -27,7 +27,7 @@ body:not([data-ui=play]) #tacmarks,body.cine #tacmarks,body.emoting #tacmarks{di
 #tacmarks .tag{position:absolute;left:0;top:0;display:grid;justify-items:center;gap:2px;font:700 11px Barlow,sans-serif;color:#fff;text-shadow:0 1px 3px #000,0 0 2px #000;white-space:nowrap}
 #tacmarks .tag[hidden]{display:none}
 #tacmarks svg{width:16px;height:16px;fill:var(--k);stroke:#fff;stroke-width:1.6}
-#tacmarks .ally svg{fill:#0b1016cc;stroke:var(--k);stroke-width:2.6}
+#tacmarks .ally svg{fill:#111613cc;stroke:var(--k);stroke-width:2.6}
 #tacmarks .off{opacity:.8}#tacmarks .off span{font-size:10px}
 body.aim #tacmarks{opacity:.35}
 @media (max-height:480px){#tacpanel{gap:5px;padding:7px;font-size:12px}#tacpanel h3,#tacpanel .tac-legend{display:none}#tacpanel button{min-height:30px;padding:2px 6px}#tacpanel .tac-status{min-height:30px}}
